@@ -2,3 +2,4 @@ tinyusb 0.17.0 (5217cee5de4cd555018da90f9f1bcc87fb1c1d3a) https://github.com/hat
 nrfx v2.11.0 (2527e3c8449cfd38aee41598e8af8492f410ed15) https://github.com/NordicSemiconductor/nrfx
 CMSIS_5 5.9.0 (2b7495b8535bdcb306dac29b9ded4cfb679d7e5c) https://github.com/ARM-software/CMSIS_5
 Only the files the doorman builds use are kept (see ai/doorman/README.md).
+tinyusb local change: src/portable/nordic/nrf5x/dcd_nrf5x.c EP0 fixes, marked "doorman:" (direction captured with the SETUP, a SETUP retires EP0 OUT; after TinyUSB #4059/#4164).

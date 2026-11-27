@@ -406,6 +406,10 @@ class Doorman : public testing::Test {
 };
 
 // Every interface of two dongles, interleaved and out of order.
+// The scans below go through the fake hid_enumerate on Windows too (the build there lists with
+// ListHid, which would see the real devices).
+const bool kHidapiScan = (lh::usb::g_doormanHidapiScan = true);
+
 std::vector<fake::Interface> Interleaved() {
   std::vector<fake::Interface> out;
   for (int i : {3, 1, 0, 2}) {
@@ -458,6 +462,53 @@ TEST(DoormanFind, SharedOrMissingSerialsAreNotGuessed) {
   EXPECT_EQ(found[0].serial, "OHDG-TESTA");
   EXPECT_EQ(shared, (std::map<std::string, int>{{"OHDG-", 2}, {"OHDG-TWIN", 2}}));
   fake::Reset();
+}
+
+// What ListHid gives on Windows: no device asked, the product string and version as Windows kept
+// them at plug-in. A dongle that stopped answering string requests is listed all the same.
+lh::usb::HidEntry Listed(const std::string& path, const std::wstring& serial, int iface, uint16_t release,
+                         const std::wstring& product = L"Doorman Dongle Pro Micro") {
+  lh::usb::HidEntry e;
+  e.path = path;
+  e.vid = 0x6767;
+  e.pid = 0x0727;
+  e.iface = iface;
+  e.serial = serial;
+  e.release = release;
+  e.product = product;
+  return e;
+}
+
+TEST(DoormanFind, FromAListingWithoutDeviceIo) {
+  std::vector<lh::usb::HidEntry> list;
+  for (int i : {4, 2, 0, 3, 1}) list.push_back(Listed("N" + std::to_string(i), L"NEW", i, 0x0030));
+  for (int i : {1, 3, 0, 2}) list.push_back(Listed("O" + std::to_string(i), L"OLD", i, 0x002A));
+  // Product string not kept (empty): its USB id is the Doorman's own, so it's taken.
+  for (int i = 0; i < 4; ++i) list.push_back(Listed("Q" + std::to_string(i), L"QUIET", i, 0x002A, L""));
+  // Another product on the same USB id, and another PID: left out.
+  for (int i = 0; i < 4; ++i) list.push_back(Listed("X" + std::to_string(i), L"OTHER", i, 0x002A, L"Some Gadget"));
+  list.push_back(Listed("P0", L"PID", 0, 0x002A));
+  list.back().pid = 0x0728;
+  std::map<std::string, int> shared;
+  const auto found = lh::usb::FindDoormanDongles(list, &shared);
+  ASSERT_EQ(found.size(), 3u);
+  EXPECT_EQ(found[0].serial, "OHDG-NEW");
+  EXPECT_EQ(found[0].paths, (std::array<std::string, 5>{"N0", "N1", "N2", "N3", "N4"}));
+  EXPECT_EQ(found[1].serial, "OHDG-OLD");
+  EXPECT_EQ(found[1].paths, (std::array<std::string, 5>{"O0", "O1", "O2", "O3", ""}));
+  EXPECT_EQ(found[2].serial, "OHDG-QUIET");
+  EXPECT_TRUE(shared.empty());
+}
+
+TEST(DoormanFind, AListingWithoutTheVersionTakesTheInterfacesListed) {
+  // Version unknown (0): five interfaces when a fifth is listed, four otherwise.
+  std::vector<lh::usb::HidEntry> list;
+  for (int i = 0; i < 5; ++i) list.push_back(Listed("U" + std::to_string(i), L"FIVE", i, 0));
+  for (int i = 0; i < 4; ++i) list.push_back(Listed("V" + std::to_string(i), L"FOUR", i, 0));
+  const auto found = lh::usb::FindDoormanDongles(list, nullptr);
+  ASSERT_EQ(found.size(), 2u);
+  EXPECT_EQ(found[0].paths, (std::array<std::string, 5>{"U0", "U1", "U2", "U3", "U4"}));
+  EXPECT_EQ(found[1].paths, (std::array<std::string, 5>{"V0", "V1", "V2", "V3", ""}));
 }
 
 TEST_F(Doorman, TwoDonglesEnumeratedInterleavedEachReadItsOwnSlots) {

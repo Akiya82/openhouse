@@ -34,6 +34,7 @@
 #include "lh/input_sink.hpp"
 #include "lh/log_level.hpp"
 #include "doorman_homes.hpp"
+#include "hid_list.hpp"
 #include "raw_capture.hpp"
 
 struct hid_device_;
@@ -46,6 +47,8 @@ class ReportDecoder;
 // Tests: DoormanDongle opens the dongle and writes its commands from the calling thread (no opener
 // or writer thread), so what was opened and written can be checked right after a reader pass.
 extern bool g_doormanInlineIo;
+// Tests: ScanDoormanDongles lists through hid_enumerate (theirs, fake) on Windows too.
+extern bool g_doormanHidapiScan;
 
 // The dongle's USB data interfaces: interface 0 carries commands and replies, slot s streams on
 // interface s % (its count) (dongle-fw usb_descriptors.c): five from firmware 0x002B, four before.
@@ -63,9 +66,15 @@ struct DoormanDongleFound {
 // serial is listed, wherever each is in the list. A serial carried by more than one interface
 // of a number (an empty serial counts as one) can't be matched: it is left out, and *shared
 // gets it with how many dongles share it.
+// An interface whose product string is known and isn't "Doorman ..." is left out; an unknown
+// (empty) one is taken, 6767:0727 being the Doorman's own.
+std::vector<DoormanDongleFound> FindDoormanDongles(const std::vector<HidEntry>& list,
+                                                   std::map<std::string, int>* shared = nullptr);
 std::vector<DoormanDongleFound> FindDoormanDongles(const hid_device_info* list,
                                                    std::map<std::string, int>* shared = nullptr);
-// hid_enumerate for the dongle's USB id, then FindDoormanDongles.
+// The dongle's USB id listed, then FindDoormanDongles. Windows: ListHid, which asks the devices
+// nothing (hid_enumerate reads each interface's strings from the dongle: one that stopped
+// answering them held every probe pass 60-75 s). Elsewhere hid_enumerate, which reads sysfs.
 std::vector<DoormanDongleFound> ScanDoormanDongles(std::map<std::string, int>* shared = nullptr);
 
 // Which dongle carries each device. A device paired to several dongles can show up on two at

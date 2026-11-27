@@ -69,22 +69,24 @@ bool RadioOutdated(uint32_t radio) {
   return false;
 }
 
-std::vector<DoormanDongleFound> FindDoormanDongles(const hid_device_info* list, std::map<std::string, int>* shared) {
-  // Every interface carries the dongle's USB serial: that groups them, whatever order hidapi lists them in.
+std::vector<DoormanDongleFound> FindDoormanDongles(const std::vector<HidEntry>& list, std::map<std::string, int>* shared) {
+  // Every interface carries the dongle's USB serial: that groups them, whatever order they're listed in.
   struct Listed { std::array<std::vector<std::string>, kDoormanInterfaces> paths; unsigned short firmware = 0; };
   std::map<std::string, Listed> bySerial;
-  for (const hid_device_info* d = list; d; d = d->next) {
-    if (d->vendor_id != kVid || d->product_id != kPid || !d->path) continue;
-    if (Narrow(d->product_string).rfind("Doorman ", 0) != 0) continue;   // "Doorman Dongle <board>", "Doorman Valve Index Radio"
-    if (d->interface_number < 0 || d->interface_number >= kDoormanInterfaces) continue;
-    auto& l = bySerial[Narrow(d->serial_number)];
-    l.paths[size_t(d->interface_number)].push_back(d->path);
-    l.firmware = std::max(l.firmware, d->release_number);
+  for (const HidEntry& d : list) {
+    if (d.vid != kVid || d.pid != kPid || d.path.empty()) continue;
+    // "Doorman Dongle <board>", "Doorman Valve Index Radio"; unknown (empty): taken
+    if (!d.product.empty() && Narrow(d.product.c_str()).rfind("Doorman ", 0) != 0) continue;
+    if (d.iface < 0 || d.iface >= kDoormanInterfaces) continue;
+    auto& l = bySerial[Narrow(d.serial.c_str())];
+    l.paths[size_t(d.iface)].push_back(d.path);
+    l.firmware = std::max(l.firmware, d.release);
   }
   std::vector<DoormanDongleFound> out;
   for (const auto& [usbSerial, found] : bySerial) {
     const std::string serial = "OHDG-" + usbSerial;
-    const int count = DoormanInterfaceCount(found.firmware);
+    // Version unknown (0, not in the listing): as many interfaces as are listed.
+    const int count = found.firmware ? DoormanInterfaceCount(found.firmware) : found.paths[4].empty() ? 4 : 5;
     size_t most = 0, fewest = SIZE_MAX;
     for (int i = 0; i < count; ++i) {
       most = std::max(most, found.paths[size_t(i)].size());
@@ -102,7 +104,29 @@ std::vector<DoormanDongleFound> FindDoormanDongles(const hid_device_info* list, 
   return out;
 }
 
+std::vector<DoormanDongleFound> FindDoormanDongles(const hid_device_info* list, std::map<std::string, int>* shared) {
+  std::vector<HidEntry> entries;
+  for (const hid_device_info* d = list; d; d = d->next) {
+    if (!d->path) continue;
+    HidEntry e;
+    e.path = d->path;
+    e.vid = d->vendor_id;
+    e.pid = d->product_id;
+    e.iface = d->interface_number;
+    if (d->serial_number) e.serial = d->serial_number;
+    e.release = d->release_number;
+    if (d->product_string) e.product = d->product_string;
+    entries.push_back(std::move(e));
+  }
+  return FindDoormanDongles(entries, shared);
+}
+
+bool g_doormanHidapiScan = false;
+
 std::vector<DoormanDongleFound> ScanDoormanDongles(std::map<std::string, int>* shared) {
+#ifdef _WIN32
+  if (!g_doormanHidapiScan) return FindDoormanDongles(ListHid(kVid), shared);
+#endif
   hid_device_info* list = hid_enumerate(kVid, kPid);
   auto found = FindDoormanDongles(list, shared);
   hid_free_enumeration(list);

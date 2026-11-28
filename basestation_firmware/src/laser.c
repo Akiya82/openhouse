@@ -243,6 +243,10 @@ static void apc_sample(int n)
      * past 230 (stock default 190; healthy units run 117-172): a power sense that
      * stopped following the current still ends here, in a fault. */
     int hi = boot_current[n] + 60, lo = boot_current[n] - 60;
+    /* A saved current that's far too low (left by older builds, or set by hand) put the cap
+     * under what the diode needs: 46512070 booted laser 1 at 54, faulted at 114 holding
+     * 13.5 mW of 30. The cap is never under 200 (healthy units run 117-172). */
+    if (hi < 200) hi = 200;
     if (hi > 230) hi = 230;
     /* never below 1: the current is a u8, and from a boot current under 60 the
      * decrement below wrapped 0 to 255, past the cap, with no fault (#21) */

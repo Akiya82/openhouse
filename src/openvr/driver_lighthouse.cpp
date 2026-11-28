@@ -1289,6 +1289,9 @@ class Provider : public IServerTrackedDeviceProvider {
     ApplyTuning(true);
     Log("openhouse " + std::string(lh::kVersion) + ": liblh session started (" + std::string(options.replayPath.empty() ? "live USB" : "replay " + options.replayPath) +
         "); head-mounted displays: tracked by us, displayed through the stock driver when one is present");
+    // A testing switch: it holds the filter only 20 ms behind the IMU, so light that comes later is dropped.
+    if (std::getenv("LH_STOCK_FILTER"))
+      Log("LH_STOCK_FILTER is set: running the stock filter (light more than 20 ms late is dropped). Remove it unless you're testing");
     Log(std::string("input components through ") +
         (ComponentInput() != VRDriverInput() ? "IVRDriverInput_005" : IVRDriverInput_Version));
     // SteamVR's dongle pairing menu: ours owns the dongles (registered before the stock

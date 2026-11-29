@@ -73,6 +73,7 @@ Detailed information about the tracking and the driver's log. Mostly useful when
 The overlay's and the driver's versions.
 
 ## Buttons on every page
+- **Save last 5 minutes**: saves a bug report with the last 5 minutes of tracking data, which openhouse always keeps. Use it right after something goes wrong. It says **Saving recording...** until the report is saved
 - **Record session**: records a session for a bug report. See [Reporting a bug](../README.md#reporting-a-bug)
 - **Reset room**: forgets the learned room and starts learning it again (you need to do Room Setup again if you've done it)
 - **Copy vrserver logs** (on Overview): copies SteamVR's `vrserver.txt` to your clipboard, so you can paste it into a bug report or a message

@@ -44,6 +44,7 @@ struct UsbTransportOptions {
   // Where to find SteamVR's cached device configs (lhr-xxxxxxxx/config.json).
   std::string steamLighthouseConfigDir;  // empty = $HOME/.local/share/Steam/config/lighthouse
   std::string capturePath;               // non-empty: write .lhraw capture
+  std::string recentCaptureDir;          // non-empty: keep the last minutes (SaveRecentCapture)
   // Called on the reader thread after dispatch. Never called with a transport lock held.
   std::function<void(const DeviceCommandResult&)> onCommandResult;
   bool fetchConfigIfMissing = true;      // feature 0x10/0x11 + zlib; cache remains preferred
@@ -103,6 +104,7 @@ class UsbTransport {
   // Starts (a path) or stops (empty) a .lhraw capture while running; every open device is
   // written first, so the file replays like one started with the session.
   void SetCapture(const std::string& path);
+  bool SaveRecentCapture(const std::string& path, std::string* error) { return capture_.SaveRecent(path, error); }
   // Queued to the HID reader: never issue feature reports from host callbacks.
   void Haptic(const DeviceId& serial, double frequency, double amplitude, double duration);
   void PowerOff(const DeviceId& serial);

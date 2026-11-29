@@ -12,6 +12,8 @@
 #include <sstream>
 #include <vector>
 
+#include <nlohmann/json.hpp>
+
 #include "lh/version.hpp"
 #include "platform/platform.hpp"
 
@@ -37,14 +39,22 @@ class ZipWriter {
     std::istringstream in(text);
     return Add(name, in);
   }
+  // An already compressed file (a gzip one: recordings are written that way) is stored as it is: compressing
+  // it again only took a long while (100+ MB after a recording stopped) for nothing.
   bool AddFile(const std::string& name, const fs::path& source) {
     std::ifstream in(source, std::ios::binary);
-    return in && Add(name, in);
+    if (!in) return false;
+    char magic[2] = {};
+    in.read(magic, 2);
+    const bool gzip = in.gcount() == 2 && uint8_t(magic[0]) == 0x1f && uint8_t(magic[1]) == 0x8b;
+    in.clear();
+    in.seekg(0);
+    return Add(name, in, gzip);
   }
   bool Close() {
     const uint64_t start = Offset();
     for (const auto& e : entries_) {
-      U32(0x02014b50); U16(20); U16(20); U16(0x0808); U16(8); U16(time_); U16(date_);
+      U32(0x02014b50); U16(20); U16(20); U16(0x0808); U16(e.method); U16(time_); U16(date_);
       U32(e.crc); U32(uint32_t(e.compressed)); U32(uint32_t(e.size));
       U16(uint16_t(e.name.size())); U16(0); U16(0); U16(0); U16(0); U32(0); U32(uint32_t(e.offset));
       out_.write(e.name.data(), std::streamsize(e.name.size()));
@@ -59,23 +69,34 @@ class ZipWriter {
 
  private:
   static constexpr uint64_t kMax = std::numeric_limits<uint32_t>::max();
-  struct Entry { std::string name; uint32_t crc = 0; uint64_t size = 0, compressed = 0, offset = 0; };
+  struct Entry { std::string name; uint32_t crc = 0; uint64_t size = 0, compressed = 0, offset = 0; uint16_t method = 8; };
 
   uint64_t Offset() { return uint64_t(out_.tellp()); }
   void U16(uint16_t v) { const char b[2] = {char(v), char(v >> 8)}; out_.write(b, 2); }
   void U32(uint32_t v) { U16(uint16_t(v)); U16(uint16_t(v >> 16)); }
 
-  bool Add(const std::string& name, std::istream& in) {
+  bool Add(const std::string& name, std::istream& in, bool store = false) {
     if (!time_) Stamp();
-    Entry e{name, 0, 0, 0, Offset()};
+    Entry e{name, 0, 0, 0, Offset(), uint16_t(store ? 0 : 8)};
     // Flag 0x0808: sizes and CRC follow the data (data descriptor), names are UTF-8.
-    U32(0x04034b50); U16(20); U16(0x0808); U16(8); U16(time_); U16(date_);
+    U32(0x04034b50); U16(20); U16(0x0808); U16(e.method); U16(time_); U16(date_);
     U32(0); U32(0); U32(0); U16(uint16_t(name.size())); U16(0);
     out_.write(name.data(), std::streamsize(name.size()));
-    z_stream z{};
-    if (deflateInit2(&z, 6, Z_DEFLATED, -15, 8, Z_DEFAULT_STRATEGY) != Z_OK) return false;
     std::vector<char> input(1 << 16), output(1 << 16);
     uLong crc = crc32(0, nullptr, 0);
+    if (store) {
+      for (;;) {
+        in.read(input.data(), std::streamsize(input.size()));
+        const auto got = size_t(in.gcount());
+        if (got == 0) break;
+        crc = crc32(crc, reinterpret_cast<const Bytef*>(input.data()), uInt(got));
+        out_.write(input.data(), std::streamsize(got));
+        e.size += got;
+      }
+      e.compressed = e.size;
+    } else {
+    z_stream z{};
+    if (deflateInit2(&z, 6, Z_DEFLATED, -15, 8, Z_DEFAULT_STRATEGY) != Z_OK) return false;
     int flush = Z_NO_FLUSH;
     do {
       in.read(input.data(), std::streamsize(input.size()));
@@ -95,6 +116,7 @@ class ZipWriter {
       } while (z.avail_out == 0);
     } while (flush != Z_FINISH);
     deflateEnd(&z);
+    }
     e.crc = uint32_t(crc);
     if (e.size > kMax || e.compressed > kMax || e.offset > kMax) return false;
     U32(0x08074b50); U32(e.crc); U32(uint32_t(e.compressed)); U32(uint32_t(e.size));
@@ -212,13 +234,23 @@ std::string SaveBugReportOnce(const BugReportOptions& options, std::string* erro
   // (name in the zip, source); a missing one is listed as such in info.txt.
   std::vector<std::pair<std::string, fs::path>> files;
   const fs::path config = platform::ConfigDirectory();
-  for (const char* name : {"roommap.json", "hostframe.json", "settings.json"})
+  for (const char* name : {"roommap.json", "hostframe.json", "settings.json", "overlay.json", "dongle.json", "ui.json", "viewer.json"})
     files.push_back({std::string("config/") + name, config / name});
+  // SteamVR's own: its base stations (calibration, 2.0 channels) and universes, without which a replay had to
+  // be pieced together by hand, and the play areas set up.
+  files.push_back({"steamvr/lighthousedb.json", platform::FsPath(platform::SteamConfigDirectory()) / "lighthousedb.json"});
+  files.push_back({"steamvr/chaperone_info.vrchap", platform::FsPath(platform::SteamRoot()) / "config" / "chaperone_info.vrchap"});
   for (const auto& e : fs::directory_iterator(config / "preinit", ec))
     if (e.path().extension() == ".json") files.push_back({"config/preinit/" + Utf8(e.path().filename()), e.path()});
   const fs::path recording = !options.recording.empty() ? platform::FsPath(options.recording)
                                                          : NewestRecording(platform::FsPath(platform::DataDirectory()) / "recordings");
-  if (!recording.empty()) files.push_back({"recording/" + Utf8(recording.filename()), recording});
+  if (!recording.empty()) {
+    files.push_back({"recording/" + Utf8(recording.filename()), recording});
+    // What SteamVR was given meanwhile (the driver writes it next to a Record session recording).
+    fs::path poses = recording;
+    poses.replace_extension(".driver.jsonl.gz");
+    if (fs::exists(poses, ec)) files.push_back({"recording/" + Utf8(poses.filename()), poses});
+  }
   const fs::path logs = platform::FsPath(platform::SteamRoot()) / "logs";
   for (const char* name : {"vrserver.txt", "vrserver.previous.txt"})
     files.push_back({std::string("steamvr/") + name, logs / name});
@@ -242,9 +274,24 @@ std::string SaveBugReportOnce(const BugReportOptions& options, std::string* erro
   }
   if (!options.summary.empty()) info << "\n" << options.summary << (options.summary.back() == '\n' ? "" : "\n");
 
+  // SteamVR's settings, the parts about tracking only (the rest names apps, accounts' preferences and so on).
+  std::string vrsettings;
+  {
+    std::ifstream in(platform::FsPath(platform::SteamRoot()) / "config" / "steamvr.vrsettings", std::ios::binary);
+    const auto all = nlohmann::json::parse(in, nullptr, false);
+    if (all.is_object()) {
+      nlohmann::json kept = nlohmann::json::object();
+      for (const auto& [key, value] : all.items())
+        if (key == "steamvr" || key == "lighthouse" || key.rfind("driver_", 0) == 0) kept[key] = value;
+      vrsettings = kept.dump(2);
+    }
+  }
+  if (vrsettings.empty()) info << "missing: steamvr.vrsettings\n";
+
   ZipWriter writer;
   if (!writer.Open(zip)) return fail("cannot write " + Utf8(zip));
   bool ok = writer.AddText("info.txt", info.str());
+  if (!vrsettings.empty()) ok = ok && writer.AddText("steamvr/steamvr.vrsettings", vrsettings);
   if (!options.log.empty()) ok = ok && writer.AddText("openhouse-log.txt", options.log);
   for (const auto& [name, source] : present) ok = ok && writer.AddFile(name, source);
   ok = writer.Close() && ok;

@@ -54,4 +54,62 @@ TEST(RawCapture, ReportsBufferedWriteFailuresOnClose) {
   writer.Close();
   EXPECT_FALSE(writer.Healthy());
 }
+// Files from before compression (plain "LHRAW001" + records) still read.
+TEST(RawCapture, ReadsUncompressedFiles) {
+  TemporaryFile file;
+  {
+    std::ofstream out(file.path, std::ios::binary);
+    out.write("LHRAW001", 8);
+    const uint8_t type = 2; const double t = 7.25; const uint16_t ep = 4; const uint8_t last = 0; const uint16_t len = 2;
+    const uint8_t data[2] = {9, 8};
+    out.write(reinterpret_cast<const char*>(&type), 1); out.write(reinterpret_cast<const char*>(&t), 8);
+    out.write(reinterpret_cast<const char*>(&ep), 2); out.write(reinterpret_cast<const char*>(&last), 1);
+    out.write(reinterpret_cast<const char*>(&len), 2); out.write(reinterpret_cast<const char*>(data), 2);
+  }
+  lh::usb::RawCaptureReader reader;
+  ASSERT_TRUE(reader.Open(file.path));
+  int reports = 0;
+  ASSERT_TRUE(reader.ReadAll([](const auto&) {}, [&](const auto& r) { ++reports; EXPECT_EQ(r.hostTime, 7.25); EXPECT_EQ(r.ep, 4); }));
+  EXPECT_EQ(reports, 1);
+}
+
+// The recent capture: segments of a set length, the oldest dropped, saved as one file that reads like
+// a recording made over that time (each endpoint once, every report in order).
+TEST(RawCapture, RecentCaptureKeepsTheLastSegmentsAndSavesThemAsOne) {
+  const auto dir = (std::filesystem::temp_directory_path() / ("lh-recent-test-" + std::to_string(lh::platform::ProcessId()))).string();
+  TemporaryFile saved;
+  lh::usb::RawCaptureWriter writer;
+  writer.SetRecent(dir, 10, 3);  // 10 s segments, 3 kept
+  lh::usb::EndpointInfo a;
+  a.ep = 1; a.serial = "LHR-A"; a.configJson = "{}";
+  writer.WriteEndpoint(a);
+  const uint8_t bytes[] = {1, 2, 3};
+  for (int i = 0; i < 60; ++i) {  // 60 s: segments at 0, 10, ... 50; the last three kept
+    if (i == 25) {
+      lh::usb::EndpointInfo b;
+      b.ep = 2; b.serial = "LHR-B"; b.configJson = "{}";
+      writer.WriteEndpoint(b);
+    }
+    writer.WriteReport(100.0 + i, i >= 25 && i % 2 ? 2 : 1, true, bytes, sizeof bytes);
+  }
+  int files = 0;
+  for (const auto& e : std::filesystem::directory_iterator(dir)) files += e.path().filename().string().rfind("recent-", 0) == 0;
+  EXPECT_EQ(files, 3);
+  ASSERT_TRUE(writer.SaveRecent(saved.path));
+  writer.WriteReport(160.0, 1, true, bytes, sizeof bytes);  // recording goes on after a save
+  lh::usb::RawCaptureReader reader;
+  ASSERT_TRUE(reader.Open(saved.path));
+  std::vector<std::string> endpoints;
+  std::vector<double> times;
+  ASSERT_TRUE(reader.ReadAll([&](const auto& e) { endpoints.push_back(e.serial); }, [&](const auto& r) { times.push_back(r.hostTime); }));
+  EXPECT_EQ(endpoints, (std::vector<std::string>{"LHR-A", "LHR-B"}));
+  ASSERT_EQ(times.size(), 30u);
+  for (size_t i = 0; i < times.size(); ++i) EXPECT_EQ(times[i], 130.0 + double(i));
+  writer.SetRecent("");
+  files = 0;
+  for (const auto& e : std::filesystem::directory_iterator(dir)) files += e.path().filename().string().rfind("recent-", 0) == 0;
+  EXPECT_EQ(files, 0) << "turned off: its segments removed";
+  std::error_code ec;
+  std::filesystem::remove_all(dir, ec);
+}
 }  // namespace

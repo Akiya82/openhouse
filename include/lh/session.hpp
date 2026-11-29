@@ -249,6 +249,8 @@ struct SessionOptions {
   std::string preinitDirectory;
   // Live USB: also record every raw report to this .lhraw (replayable).
   std::string capturePath;
+  // Live USB: always keep the last few minutes of raw reports here (SaveRecentCapture); empty: off.
+  std::string recentCaptureDir;
   // 1.0 and 2.0 base stations together, from the start (SetMixedLight changes it). In a replay
   // it sorts the recorded LH1 pulses; the light modes are the recording's.
   MixedLightOptions mixedLight;
@@ -327,6 +329,12 @@ class Session {
   // Live USB: starts recording every raw report to this .lhraw (replayable with
   // `lhtool session`), or stops with an empty path. False when there is nothing to record.
   virtual bool SetCapture(const std::string& path) = 0;
+  // Live USB with recentCaptureDir: the last minutes (Options::recentCaptureDir) as a .lhraw at path.
+  virtual bool SaveRecentCapture(const std::string& path, std::string* error) {
+    (void)path;
+    if (error) *error = "no recent capture here";
+    return false;
+  }
   // Index only. Returns true when queued, not a hardware acknowledgement.
   // Replay/disabled devices return false. Frequency 0 selects a default.
   virtual bool Haptic(const std::string& serial, double frequency, double amplitude, double duration) = 0;

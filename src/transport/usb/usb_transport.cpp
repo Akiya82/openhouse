@@ -491,6 +491,7 @@ bool UsbTransport::Start() {
     Log(LogLevel::Error, "cannot open capture %s\n", opts_.capturePath.c_str());
     return false;
   }
+  capture_.SetRecent(opts_.recentCaptureDir, 60, 6);  // 5-6 minutes
   nextEp_ = 0;
   stop_ = false;
   {

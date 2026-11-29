@@ -18,6 +18,7 @@
 //   LH_CAPTURE=/path/dir records a diagnostic session while running in the host:
 //   input.lhraw (raw USB, replayable with lhviz/lhtool), driver.jsonl (every pose
 //   handed to the host, haptic events, session events) and lighthousedb.json.
+#include <zlib.h>
 #include <openvr_driver.h>
 
 #include <Eigen/Geometry>
@@ -129,22 +130,38 @@ IVRDriverInput* ComponentInput() {
   return input;
 }
 
-// LH_CAPTURE's driver.jsonl: what the host was given, on the session's host clock.
+// LH_CAPTURE's driver.jsonl (and Record session's recording-*.driver.jsonl.gz, gzip-compressed): what the host
+// was given, on the session's host clock.
 class Recorder {
  public:
   bool Open(const std::string& path) {
     std::lock_guard lock(mutex_);
-    file_ = std::fopen(path.c_str(), "w");
-    return file_ != nullptr;
+    CloseLocked();
+    if (path.size() > 3 && path.compare(path.size() - 3, 3, ".gz") == 0) {
+#ifdef _WIN32
+      gz_ = gzopen_w(std::filesystem::u8path(path).wstring().c_str(), "wb1");
+#else
+      gz_ = gzopen(path.c_str(), "wb1");
+#endif
+      on_ = gz_ != nullptr;
+    } else {
+      file_ = std::fopen(path.c_str(), "w");
+      on_ = file_ != nullptr;
+    }
+    return on_;
   }
   void Close() {
     std::lock_guard lock(mutex_);
-    if (file_) std::fclose(file_);
-    file_ = nullptr;
+    CloseLocked();
   }
-  bool On() const { return file_ != nullptr; }
+  bool On() const { return on_; }
   void Line(const std::string& json) {
     std::lock_guard lock(mutex_);
+    if (gz_) {
+      gzwrite(gz_, json.data(), unsigned(json.size()));
+      gzputc(gz_, '\n');
+      return;
+    }
     if (!file_) return;
     std::fputs(json.c_str(), file_);
     std::fputc('\n', file_);
@@ -160,8 +177,17 @@ class Recorder {
     return out + "\"";
   }
  private:
+  void CloseLocked() {
+    if (file_) std::fclose(file_);
+    if (gz_) gzclose(gz_);
+    file_ = nullptr;
+    gz_ = nullptr;
+    on_ = false;
+  }
   std::mutex mutex_;
   std::FILE* file_ = nullptr;
+  gzFile gz_ = nullptr;
+  std::atomic<bool> on_{false};
   uint64_t lines_ = 0;
 };
 Recorder g_recorder;
@@ -1239,6 +1265,10 @@ class Provider : public IServerTrackedDeviceProvider {
         options.capturePath = captureDir + "/input.lhraw";  // a replay already is one
       }
     }
+    // The last few minutes, always (openhouse-overlay's Save last 5 minutes): a problem is usually over by the
+    // time Record session is turned on. LH_NO_RECENT_CAPTURE=1: off.
+    if (options.replayPath.empty() && !std::getenv("LH_NO_RECENT_CAPTURE"))
+      options.recentCaptureDir = lh::platform::DataDirectory() + "/recordings/recent";
     // Keep the host's chaperone frame separate from our optimizable room frame.
     std::string reference;
     if (const char* p = std::getenv("LH_REFERENCE_DB")) reference = p;
@@ -2023,6 +2053,7 @@ class Provider : public IServerTrackedDeviceProvider {
     j["recording"] = !recording_.empty();
     j["recordingPath"] = recording_;
     j["reportBusy"] = !reportDone_.load();
+    j["recentCapture"] = !replay_ && !std::getenv("LH_NO_RECENT_CAPTURE");
     {
       std::lock_guard lock(reportMutex_);
       j["report"] = {{"count", reportCount_}, {"path", lastReport_}, {"error", lastReportError_}};
@@ -2130,6 +2161,21 @@ class Provider : public IServerTrackedDeviceProvider {
       *error = on ? "recording needs the USB devices (not available here)" : "couldn't stop";
       return false;
     }
+    if (cmd == "saveRecent") {
+      // The last minutes as a recording, and a bug report with it.
+      if (!session_ || replay_) { *error = "nothing recorded here"; return false; }
+      if (!reportDone_) { *error = "a bug report is still being saved"; return false; }
+      const std::time_t t = std::time(nullptr);
+      char name[64];
+      std::strftime(name, sizeof name, "recording-%Y%m%d-%H%M%S-last.lhraw", std::localtime(&t));
+      const std::string dir = lh::platform::DataDirectory() + "/recordings";
+      std::error_code ec;
+      std::filesystem::create_directories(dir, ec);
+      if (!session_->SaveRecentCapture(dir + "/" + name, error)) return false;
+      Log("saved the last minutes: " + dir + "/" + name + "; saving the bug report");
+      SaveReport(dir + "/" + name);
+      return true;
+    }
     if (cmd == "calibrate") return Calibrate(j, error);
     if (cmd == "resetRoom") {
       Log("room reset from openhouse-overlay");
@@ -2229,6 +2275,19 @@ class Provider : public IServerTrackedDeviceProvider {
                     b.sigma * 1000, b.observations);
       out += line;
     }
+    out += "\nreceivers:\n";
+    if (session_)
+      for (const auto& r : session_->Receivers()) {
+        std::snprintf(line, sizeof line, "  %s %s%s%s: %s, %.1f kB/s, %.0f frames/s", r.serial.c_str(), r.kind.c_str(),
+                      r.slot >= 0 ? " slot " : "", r.slot >= 0 ? std::to_string(r.slot).c_str() : "",
+                      r.connected.empty() ? "nothing connected" : r.connected.c_str(), r.kBytesPerSec, r.framesPerSec);
+        out += line;
+        if (r.lossPercent >= 0) { std::snprintf(line, sizeof line, ", loss %.1f %%", r.lossPercent); out += line; }
+        if (r.rssiDongle || r.rssiDevice) { std::snprintf(line, sizeof line, ", RSSI %d/%d dBm", r.rssiDongle, r.rssiDevice); out += line; }
+        if (r.firmware) { std::snprintf(line, sizeof line, ", firmware 0x%04X", unsigned(r.firmware)); out += line; }
+        if (r.radio) { std::snprintf(line, sizeof line, ", radio 0x%08X", unsigned(r.radio)); out += line; }
+        out += "\n";
+      }
     return out;
   }
   double lastTuning_ = -1e300;
@@ -2406,12 +2465,16 @@ class Provider : public IServerTrackedDeviceProvider {
         if (!ec && session_->SetCapture(dir + "/" + name)) {
           recording_ = dir + "/" + name;
           Log("recording to " + recording_);
+          // What SteamVR was given alongside (a replay shows what tracking does with the data, this what the user
+          // saw); not when LH_CAPTURE already writes it.
+          if (!g_recorder.On() && g_recorder.Open(DriverLogFor(recording_))) recorderForRecording_ = true;
         } else {
           Log("cannot record to " + dir);
           recordWanted_ = false;
         }
       } else {
         session_->SetCapture("");
+        if (recorderForRecording_) { g_recorder.Close(); recorderForRecording_ = false; }
         Log("recording stopped: " + recording_ + "; saving the bug report");
         SaveReport(recording_);
         recording_.clear();
@@ -2419,6 +2482,10 @@ class Provider : public IServerTrackedDeviceProvider {
     }
   }
   bool recordWanted_ = false;
+  bool recorderForRecording_ = false;  // g_recorder opened for Record session (not LH_CAPTURE)
+  static std::string DriverLogFor(const std::string& recording) {
+    return recording.substr(0, recording.size() - std::string(".lhraw").size()) + ".driver.jsonl.gz";
+  }
 };
 
 Provider g_provider;

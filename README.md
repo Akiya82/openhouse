@@ -235,11 +235,14 @@ It shows your devices (tracking state, battery, which base stations see them), y
 Your settings, the learned room and the rest are in `~/.config/lh/` on Linux and `%APPDATA%\lh\` on Windows. Most of the settings can be changed from the overlay. For the files themselves, device roles, disabling devices and the environment variables, see [docs/configuration.md](docs/configuration.md).
 
 ## Reporting a bug
+If the problem just happened, click **Save last 5 minutes** in openhouse-overlay. openhouse always keeps the last few minutes of tracking data, so the moment is already recorded.
+
+To record a longer session instead:
 1. Click **Record session** in openhouse-overlay.
 2. Play until the problem happens and keep using it for a minute after it.
 3. Click **Stop recording**. The overlay shows where the bug report was saved.
 
-That saves a zip into `Documents/openhouse reports` with the recording, your room, openhouse's settings and SteamVR's logs. Send me the zip on GitHub issues or through Discord. If the problem happens right when SteamVR starts, see [Recording from the start](docs/configuration.md#recording-from-the-start).
+Either way, a zip is saved into `Documents/openhouse reports` with the recording, your room, openhouse's and SteamVR's settings for tracking, SteamVR's base station database and the logs. Send me the zip on GitHub issues or through Discord. If the problem happens right when SteamVR starts, see [Recording from the start](docs/configuration.md#recording-from-the-start).
 
 ## More documentation
 

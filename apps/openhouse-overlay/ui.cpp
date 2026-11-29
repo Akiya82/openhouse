@@ -344,8 +344,8 @@ void Ui::Sidebar(float height) {
                                {Page::Debug, "Debug", Icon::Debug},         {Page::About, "About", Icon::About}};
   // Tall rows (easy to hit with a laser pointer), as tall as fits above the room actions.
   const float gap = 4 * lh::ui::Scale();
-  const float bottom = ImGui::GetTextLineHeightWithSpacing() * 2.2f + ImGui::GetFrameHeight() * 1.25f * 2 +
-                       ImGui::GetStyle().ItemSpacing.y * 4;
+  const float bottom = ImGui::GetTextLineHeightWithSpacing() * 2.2f + ImGui::GetFrameHeight() * 1.25f * 3 +
+                       ImGui::GetStyle().ItemSpacing.y * 5;
   const float room = ImGui::GetWindowHeight() - ImGui::GetCursorPosY() - bottom;
   const float rowHeight = std::clamp(room / float(std::size(items)) - gap, ImGui::GetFrameHeight(), ImGui::GetFrameHeight() * 1.3f);
   ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(ImGui::GetStyle().ItemSpacing.x, gap));
@@ -354,7 +354,7 @@ void Ui::Sidebar(float height) {
   ImGui::PopStyleVar();
   // Recording and the room reset, then the connection, at the bottom.
   const float line = ImGui::GetTextLineHeightWithSpacing();
-  const float actions = ImGui::GetFrameHeight() * 1.25f * 2 + ImGui::GetStyle().ItemSpacing.y * 3;
+  const float actions = ImGui::GetFrameHeight() * 1.25f * 3 + ImGui::GetStyle().ItemSpacing.y * 4;
   ImGui::SetCursorPosY(std::max(ImGui::GetCursorPosY(), ImGui::GetWindowHeight() - line * 2.2f - actions));
   RoomActions();
   ImGui::Separator();
@@ -365,8 +365,15 @@ void Ui::Sidebar(float height) {
 
 void Ui::RoomActions() {
   const bool connected = client_.Connected();
-  const bool recording = connected && Settings(client_.Current()).value("recording", false);
-  ImGui::BeginDisabled(!connected);
+  const json settings = connected ? Settings(client_.Current()) : json::object();
+  const bool recording = settings.value("recording", false);
+  const bool saving = settings.value("reportBusy", false);
+  ImGui::BeginDisabled(!connected || saving || !settings.value("recentCapture", false));
+  if (BigButton(saving ? "Saving recording..." : "Save last 5 minutes", -1))
+    Send(R"({"cmd":"saveRecent"})", "Save last 5 minutes");
+  Tip("Saves a bug report with the last 5 minutes of tracking data");
+  ImGui::EndDisabled();
+  ImGui::BeginDisabled(!connected || (saving && !recording));
   if (recording) {
     ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.75f, 0.16f, 0.14f, 1));
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.90f, 0.24f, 0.20f, 1));
@@ -375,6 +382,8 @@ void Ui::RoomActions() {
     Send(json{{"cmd", "record"}, {"on", !recording}}.dump(), recording ? "Stop recording" : "Record session");
   if (recording) ImGui::PopStyleColor(2);
   Tip(recording ? "Stops and saves a bug report with the recording" : "Records the raw tracking data for a bug report");
+  ImGui::EndDisabled();
+  ImGui::BeginDisabled(!connected);
   if (BigButton("Reset room", -1)) ImGui::OpenPopup("Reset the room?");
   ImGui::EndDisabled();
   if (Confirm("Reset the room?", "All base stations will be learned again.")) Send(R"({"cmd":"resetRoom"})", "Reset room");

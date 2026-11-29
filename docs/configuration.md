@@ -76,6 +76,7 @@ You don't need any of these normally. On Linux, put them in SteamVR's launch opt
 | `LH_LOG_LEVEL=DEBUG` | Shows DEBUG logs in SteamVR's logs (`INFO` by default, also `WARN` and `ERR`) |
 | `LH_TELEMETRY_PORT=N` | The port openhouse-overlay connects to (36840 by default, `0` turns it off, and the overlay with it) |
 | `LH_CAPTURE=DIR` | Records the whole session from the start into a folder |
+| `LH_NO_RECENT_CAPTURE=1` | Don't keep the last few minutes of tracking data (**Save last 5 minutes** in the overlay). It uses up to about 100 MB in openhouse's `recordings/recent` folder |
 | `LH_NO_POWER_OFF_ON_EXIT=1` | Don't turn off devices when SteamVR exits, overrides SteamVR's setting |
 | `LH_STOCK_HMD=1` / `LH_NO_STOCK_HMD=1` | Always/never load SteamVR's display driver for the headset |
 | `LH_STOCK_DRIVER=PATH` | Where SteamVR's original driver is, if it's not next to ours |
@@ -90,3 +91,5 @@ You don't need any of these normally. On Linux, put them in SteamVR's launch opt
 | `LH_REPLAY=FILE.lhraw` | Run the driver on a recording instead of your devices |
 | `LH_STOCK_FILTER=1` | Turns off openhouse's tracking improvements and uses the stock driver's tracking |
 | `LH_EVALUATE_ROOM=1` | Freezes the room (development) |
+| `LH_SOLVER_THREADS=N` | Threads for the room solver (4 by default). `1` makes replays come out the same every time (development) |
+| `LH_NO_LH2_KEYFRAMES=1` | Turns off the room solver for 2.0 base stations, as in earlier versions (development, for comparisons) |

@@ -1197,6 +1197,34 @@ TEST_F(Doorman, ADongleThatOpensWhileUnpluggedOrStoppedIsNotSetUp) {
   for (const auto& h : fake::handles) EXPECT_TRUE(h->closed) << h->path;
 }
 
+// A dongle whose control requests time out (#158) is still listed, and opening it takes ~90 s
+// (Windows' hidapi reads every handle's strings, 15 s each). The other dongles must not wait for
+// it: with one such dongle at SteamVR's start, the rest opened 90 s late.
+TEST_F(Doorman, ADongleSlowToOpenDoesNotHoldUpTheOthersOpening) {
+  lh::usb::g_doormanInlineIo = false;   // opened on threads of their own, as in the driver
+  fake::Hang("B");
+  Plug("B", L"TESTB");
+  ASSERT_TRUE(WaitFor([&] { Step(); std::lock_guard lock(fake::m); return fake::hanging == 1; }));   // B's open is stuck
+  Plug("A", L"TESTA");
+  Plug("C", L"TESTC");
+  bool bStuck = false;   // when both had opened
+  ASSERT_TRUE(WaitFor([&] {
+    Step();
+    if (sink.Count("Doorman Dongle OHDG-TESTA opened") != 1 || sink.Count("Doorman Dongle OHDG-TESTC opened") != 1) return false;
+    std::lock_guard lock(fake::m);
+    bStuck = fake::hanging == 1;
+    return true;
+  })) << "A and C waited for B's open";
+  EXPECT_TRUE(bStuck) << "A and C opened only once B's open ended";
+  EXPECT_EQ(sink.Count("Doorman Dongle OHDG-TESTB opened"), 0u);
+
+  fake::Release();   // B answers again: it opens too
+  EXPECT_TRUE(WaitFor([&] { Step(); return sink.Count("Doorman Dongle OHDG-TESTB opened") == 1; }));
+  transport->Stop();
+  std::lock_guard lock(fake::m);
+  for (const auto& h : fake::handles) EXPECT_TRUE(h->closed) << h->path;
+}
+
 // A Watchman dongle that stopped answering (#149's case: two processes' device-info requests at
 // once wedged it, and every HID call on it then waited): starting must not wait for it, or
 // SteamVR aborts the driver while it loads. The others are set up right away, it's not opened a

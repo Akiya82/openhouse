@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <future>
 #include <utility>
 
 #include "device_config.hpp"
@@ -155,17 +156,30 @@ DoormanDongle::DoormanDongle(std::string serial, IInputSink* sink, ReportDecoder
 DoormanDongle::~DoormanDongle() { Close(); }
 
 namespace {
-// One dongle open at a time, as when the reader thread opened them: hid_open_path resets and sets
-// hidapi's process-wide error string.
+// One hid_open_path at a time: it resets and sets hidapi's process-wide error string, which
+// parallel opens would free twice.
 std::mutex g_openMutex;
+// ... but not for as long as a device takes to answer. On Windows, hid_open_path reads the
+// serial, manufacturer and product strings from the device last, after every write of that error
+// string: a dongle whose control requests time out (#158) takes 15 s per handle there, ~90 s per
+// dongle, and every other dongle waited that long to open. Still waiting after this long, an open
+// is in those reads (all before them is local), so the next one goes ahead. (Linux reads no
+// strings: its opens don't take this long.)
+constexpr auto kOpenAlone = std::chrono::seconds(1);
+
+hid_device_* OpenPath(const std::string& path) {
+  std::unique_lock lock(g_openMutex);
+  auto open = std::async(std::launch::async, [&path] { return hid_open_path(path.c_str()); });
+  if (open.wait_for(kOpenAlone) == std::future_status::timeout) lock.unlock();
+  return open.get();
+}
 
 // Every interface of a dongle, or none (a slot on a missing interface would never be heard); with
 // writeHandle, a second handle on interface 0 for the writer thread too.
 void OpenInterfaces(const std::array<std::string, kDoormanInterfaces>& paths,
                     std::array<hid_device_*, kDoormanInterfaces>* devs, hid_device_** writeDev, bool writeHandle) {
-  std::lock_guard lock(g_openMutex);
   for (size_t i = 0; i < paths.size() && !paths[i].empty(); ++i) {
-    (*devs)[i] = hid_open_path(paths[i].c_str());
+    (*devs)[i] = OpenPath(paths[i]);
     if (!(*devs)[i]) {
       for (auto& d : *devs) if (d) { hid_close(d); d = nullptr; }
       return;
@@ -174,7 +188,7 @@ void OpenInterfaces(const std::array<std::string, kDoormanInterfaces>& paths,
   }
   // Blocking: the writer thread waits in hid_write, not the reader. None: Send writes from the
   // reader thread, as before.
-  if (writeHandle) *writeDev = hid_open_path(paths[0].c_str());
+  if (writeHandle) *writeDev = OpenPath(paths[0]);
 }
 }  // namespace
 

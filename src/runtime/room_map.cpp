@@ -566,7 +566,9 @@ void RoomMap::Observe(const std::string& device, uint32_t primary, uint32_t alt,
     mpv = a->second.positionVariance + positionVariance;
     mrv = a->second.rotationVariance + rotationVariance;
   }
-  if (Locked(*target)) return;
+  // Relearning: the room solver re-places it from fresh keyframes; against the old pose meanwhile, every device's
+  // view disagreed and loosened it over and over (a base 30 cm off, called knocked by the solver).
+  if (Locked(*target) || target->relearn) return;
   const double dp = (measured.translation() - target->worldFromBase.translation()).norm();
   const double dr = Angle(measured.rotation(), target->worldFromBase.rotation());
   const bool uncertain = target->positionVariance > 0.01;
@@ -602,6 +604,19 @@ void RoomMap::Observe(const std::string& device, uint32_t primary, uint32_t alt,
   ++target->observations;
   if (seenResetCount_.count(target->serial)) target->resetCount = seenResetCount_[target->serial];
   Changed();
+}
+
+bool RoomMap::Stuck(uint32_t serial) {
+  const double now = clock_;
+  // A device's filter calling a base off (Observe) loosens it at once; the room solver takes it from there.
+  // Taking mixed keyframes for every such base had the solver nudging it from one keyframe at a time, and the
+  // next device calling it off again, over and over (mixed-1127 from scratch: 2 relearns -> 15).
+  constexpr double kStuckFor = 20;
+  const RoomBase* b = Base(serial);
+  if (!b || b->origin || (!b->relearn && b->positionVariance < 0.01)) { untrustedSince_.erase(serial); return false; }
+  const auto since = untrustedSince_.emplace(serial, now).first->second;
+  if (now < since) untrustedSince_[serial] = now;
+  return now - since >= kStuckFor;
 }
 
 uint32_t RoomMap::Origin() const {
@@ -779,6 +794,12 @@ void RoomMap::ApplySolved(uint32_t serial, const Eigen::Isometry3d& pose, double
   // fastmotionindex's jumps > 5 cm 92 -> 28, spin-01's 258 -> 49 (12; 5-10 also helped);
   // vrchat-01 and ms4-01 unchanged.
   if (found == room->bases.end() && keyframes < kMinLocateKeyframes) return;
+  // One the room has stopped trusting (relearning, or called off by a device) is placed as anew, from as many: a
+  // solve from one keyframe (rms 621 urad) made a station called off by 10 cm learned at once, every device then
+  // taking its light.
+  if (found != room->bases.end() && !found->second.origin && (found->second.relearn || found->second.positionVariance >= 0.01) &&
+      keyframes < kMinLocateKeyframes)
+    return;
   if (found == room->bases.end()) {
     RoomBase base;
     base.serial = serial;

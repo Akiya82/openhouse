@@ -11,6 +11,7 @@
 //     on any located base.
 #pragma once
 
+#include <cstdlib>
 #include <algorithm>
 #include <array>
 
@@ -179,6 +180,7 @@ class DeviceTracker {
   std::vector<std::shared_ptr<const Keyframe>> keyframes_;
   double lastKeyframe_ = -1e300;
   bool lh1Keyframes_ = true;  // SetLh1Keyframes
+  bool lh2KeyframesOff_ = std::getenv("LH_NO_LH2_KEYFRAMES") != nullptr;  // A/B: the old gate for 2.0 light
   bool lh1SweepCheck_ = false;  // SetLh1SweepCheck
   uint64_t foreignSweepSamples_ = 0;
   RotorOffset rotorOffset_;  // SetRotorReference

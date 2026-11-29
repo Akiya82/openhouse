@@ -322,8 +322,11 @@ void DeviceTracker::HandleFrame(const OpticalFrame& incoming) {
   const int rejectsBefore = filter_->Filter().rejectCount;
   const double lastOpticalBefore = filter_->LastOpticalTime();
   // (diagnostics: the frame's light time, against the filter's and the newest IMU's, before the update)
-  double lightTime = frame.syncTime;
-  for (const auto& s : frame.samples) lightTime = std::min(lightTime > 0 ? lightTime : s.time, s.time);
+  // The time the filter takes it at (its first hit): a 2.0 frame's sync is its revolution's start, about
+  // 10 ms before its second plane's light, which counted second-plane frames of one station as too late
+  // behind another's.
+  double lightTime = 0;
+  for (const auto& s : frame.samples) lightTime = lightTime > 0 ? std::min(lightTime, s.time + 0.5 * s.width) : s.time + 0.5 * s.width;
   const double filterBefore = filter_->Time();
   const bool wasBootstrapped = filter_->Bootstrapped();
   LighthouseDirect::RecoveryEvidence recovery;
@@ -408,8 +411,13 @@ void DeviceTracker::CollectKeyframe(const OpticalFrame& frame) {
   // the newest IMU sample's: the sorted light comes ~65 ms behind the IMU (held back for the 2.0 stations'
   // batched reports), so no keyframe was ever taken of it, and a 1.0 station too weakly seen to bootstrap on,
   // which only the room solver could place, never was (four 2.0 stations and two 1.0: the second 1.0 one).
-  // (2.0 light alone comes as late, and the same would switch the room solver on in every 2.0 room: left.)
-  const double lightAt = mixedScatter_[0] > 0 ? frame.syncTime : Now();
+  // 2.0 light alone comes as late: measured the same way, or a 2.0 room's solver never got a keyframe, its bases
+  // were placed only by one device's filter at a time (live: one locked 25 cm off, its light refused by every
+  // device; bases called off stuck at 141 mm for good, waiting on solves that never came).
+  double frameAt = frame.syncTime;
+  for (const auto& s : frame.samples) frameAt = std::min(frameAt > 0 ? frameAt : s.time, s.time);
+  const bool late = mixedScatter_[0] > 0 || (frame.nominalSyncWidth == 0 && !lh2KeyframesOff_);
+  const double lightAt = late ? frameAt : Now();
   if (f.updateCount < 110 || std::abs(lightAt - filter_->LastOpticalTime()) > 0.05) { frameBuffer_.clear(); return; }
   if (!frameBuffer_.empty() && frameBuffer_.back().primary != primary) frameBuffer_.clear();
   // Pose of the device at time t from the filter state right now (the same
@@ -456,7 +464,10 @@ void DeviceTracker::CollectKeyframe(const OpticalFrame& frame) {
   // 1.0 station 7 cm and called it knocked (its light then refused by every device, 24 cm off).
   if (mixedScatter_[0] > 0) {
     bool unplaced = false;
-    for (const auto& [base, h] : hits) unplaced |= h[0] >= 4 && h[1] >= 4 && !room_->Base(base);
+    // Or one the room has stopped trusting for a while (RoomMap::Stuck: relearning, or called off at 141 mm): only
+    // a solve places it again, and without one it stayed unlearned for good (a user's 2.0 station, every session).
+    for (const auto& [base, h] : hits)
+      unplaced |= h[0] >= 4 && h[1] >= 4 && (!room_->Base(base) || room_->Stuck(base));
     if (!unplaced) return;
   }
   const Eigen::Vector3d v(f.x[3], f.x[4], f.x[5]), w(f.x[13], f.x[14], f.x[15]);

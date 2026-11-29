@@ -82,6 +82,10 @@ class RoomMap {
   void SetConflictedBases(std::set<uint32_t> bases);
   bool Conflicted(uint32_t serial) const { return conflictedBases_.contains(serial); }
   const RoomBase* Base(uint32_t serial) const;
+  // Placed but not trusted (relearning, or 1 cm+ uncertain) for kStuckFor running (host time, SetClock):
+  // only a room solve places it again. Mixing light, keyframes are taken for it then (DeviceTracker).
+  bool Stuck(uint32_t serial);
+  void SetClock(double now) { clock_ = now; }
   std::vector<RoomBase> Bases() const;
   bool Empty() const;
   // Locked: placed well (100+ keyframes, this session or saved), and not bumped. Only a
@@ -127,6 +131,8 @@ class RoomMap {
   // The room's level has stopped changing (no new level for a minute) and is applied: nothing gliding in.
   bool LevelSettled() const;
   // An origin's level from a base accelerometer or from SteamVR's database: devices will refine it.
+  std::map<uint32_t, double> untrustedSince_;  // Stuck
+  double clock_ = 0;
   static constexpr double kImportedLevelVariance = 1.5e-4;
   static constexpr int kSettledSamples = 30;   // device tilt estimates (one per 2 s) before the level counts as settled
   // The other bases of a room imported from SteamVR: a starting guess (3 cm, 1 deg), refined by the light.

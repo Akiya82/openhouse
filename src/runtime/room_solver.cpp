@@ -380,7 +380,7 @@ RoomSolveOutput SolveRoom(const RoomSolveInput& in) {
     options.linear_solver_type = ceres::DENSE_SCHUR;
     options.linear_solver_ordering.reset(ordering);
     options.max_num_iterations = 40;
-    options.num_threads = 4;
+    options.num_threads = std::getenv("LH_SOLVER_THREADS") ? std::atoi(std::getenv("LH_SOLVER_THREADS")) : 4;
     options.function_tolerance = 1e-9;
     ceres::Solver::Summary summary;
     ceres::Solve(options, &problem, &summary);

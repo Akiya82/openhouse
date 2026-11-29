@@ -235,6 +235,15 @@ class SessionImpl final : public Session, public InputSinkBase {
     return false;
 #endif
   }
+  bool SaveRecentCapture(const std::string& path, std::string* error) override {
+#ifdef LH_RUNTIME_USB
+    if (usb_) return usb_->SaveRecentCapture(path, error);
+#else
+    (void)path;
+#endif
+    if (error) *error = "no USB devices here";
+    return false;
+  }
   bool SetReceiverName(const std::string& receiver, const std::string& name) override {
     return usb_ && usb_->SetReceiverName(receiver, name);
   }
@@ -501,6 +510,7 @@ bool SessionImpl::Start(std::string* error) {
     usb::UsbTransportOptions o;
     o.steamLighthouseConfigDir = options_.steamConfigDir;
     o.capturePath = options_.capturePath;
+    o.recentCaptureDir = options_.replayPath.empty() ? options_.recentCaptureDir : std::string();
     o.onCommandResult = [this](const usb::DeviceCommandResult& result) {
       // A power-off is rare and worth seeing in the host log whatever happened to it.
       const bool routine = std::string(result.status) == "written" && !result.powerOff;
@@ -1209,6 +1219,7 @@ void SessionImpl::Process(const DeviceId& id, Device& d) {
   }
   if (newIdentity) PushIdentities();
   for (const auto& [config, dynamic] : decoded) ObserveBaseConfig(id, config, dynamic);
+  room_.SetClock(now_);
   d.tracker->Process();
   ShareMultiLayout(id, d);
   TakeKeyframes(d);

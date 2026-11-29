@@ -1439,8 +1439,41 @@ class Provider : public IServerTrackedDeviceProvider {
 
   const char* const* GetInterfaceVersions() override { return k_InterfaceVersions; }
 
+  // RunFrame is on SteamVR's main thread: a stall in it is a stall of SteamVR's frame. The slow-call log only
+  // takes 100 ms and more; a frame is 11 ms at 90 Hz, and shorter stalls showed only as stutter (a Pimax with
+  // CustomHeadsetOpenVR). Every 10 s with any over a frame: how many, the longest, and the stock driver's share.
+  struct FrameStats {
+    double since = -1, longest = 0, longestStock = 0;
+    int calls = 0, overFrame = 0, over20 = 0, stockOverFrame = 0;
+  } frameStats_;
+  void CountRunFrame(double took, double stock) {
+    auto& f = frameStats_;
+    const double now = SteadyNow();
+    if (f.since < 0) f.since = now;
+    ++f.calls;
+    f.overFrame += took > 0.011;
+    f.over20 += took > 0.02;
+    f.stockOverFrame += stock > 0.011;
+    if (took > f.longest) { f.longest = took; f.longestStock = stock; }
+    if (now - f.since < 10) return;
+    if (f.overFrame) {
+      char text[200];
+      std::snprintf(text, sizeof text, "RunFrame (10 s): %d of %d calls over 11 ms, %d over 20 ms, longest %.0f ms (stock driver %.0f ms); "
+                    "stock driver over 11 ms in %d", f.overFrame, f.calls, f.over20, f.longest * 1000, f.longestStock * 1000, f.stockOverFrame);
+      Log(f.over20 ? lh::LogLevel::Warn : lh::LogLevel::Info, text);
+    }
+    f = FrameStats{};
+    f.since = now;
+  }
+
   void RunFrame() override {
     SlowCall slow("RunFrame");
+    const double frameStart = SteadyNow();
+    double stockTook = 0;
+    struct Counted {
+      Provider* self; const double& start; const double& stock;
+      ~Counted() { self->CountRunFrame(SteadyNow() - start, stock); }
+    } counted{this, frameStart, stockTook};
     VREvent_t event;
     while (VRServerDriverHost()->PollNextEvent(&event, sizeof(event))) {
       stock_.PushEvent(event);  // the stock driver (headset display) sees the host's events too
@@ -1459,7 +1492,9 @@ class Provider : public IServerTrackedDeviceProvider {
       else stock_.Load(path, context_, [](const std::string& text) { Log(text); });
     }
     slow.Step("events, stock load");
+    const double stockStart = SteadyNow();
     stock_.RunFrame();
+    stockTook = SteadyNow() - stockStart;
     slow.Step("stock driver");
     if (session_) {
       std::string expected;

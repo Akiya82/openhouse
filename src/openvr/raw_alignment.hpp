@@ -30,6 +30,9 @@ class RawAlignment {
   double trimDegrees_ = 0, trimTime_ = -1, firstTime_ = -1;
   std::string trimRoom_;  // the room the trim was decided against
   int trimDecisions_ = 0;
+  static constexpr double kConfirmAboveDegrees = 3.0, kConfirmAgreeDegrees = 0.5, kConfirmSeconds = 10;
+  Eigen::Vector3d pendingUp_ = Eigen::Vector3d::Zero();  // a large trim's first look, waiting for its confirmation
+  double confirmAt_ = -1;
   Eigen::Matrix3d trimTarget_ = Eigen::Matrix3d::Identity(), trim_ = Eigen::Matrix3d::Identity();
 };
 }

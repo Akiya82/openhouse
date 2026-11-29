@@ -704,6 +704,15 @@ bool StoredRadioNeedsUpdate(const DongleSlot& s) {
 }
 
 // The dongles, each with how many of its connected devices' radios have an update (Home, the pick page).
+// "OHDG-1041EDCB..." -> "1041EDCB", as the dongle manager shows it.
+std::string ShortSerial(const std::string& s) { return s.rfind("OHDG-", 0) == 0 ? s.substr(5, 8) : s.substr(0, 8); }
+// "Holyiot 21017 1041EDCB": the board and its serial in short, as the dongle manager names a dongle.
+std::string DongleLabel(const DoormanDongleInfo& d) {
+  const auto* b = d.Board();
+  const std::string name = !b ? "Doorman Dongle" : b->indexRadio ? "Valve Index Radio" : b->display;
+  return name + " " + ShortSerial(d.serial);
+}
+
 std::vector<DoormanDongleInfo> FindDongleUpdates() {
   auto dongles = FindDoormanDongles();
   for (auto& d : dongles) {
@@ -1912,7 +1921,7 @@ void Ui::DonglePage() {
             seen = true;
             if (d.firmware) {
               char text[96];
-              std::snprintf(text, sizeof text, "Dongle %s is working (firmware %04X)", d.serial.c_str(), d.firmware);
+              std::snprintf(text, sizeof text, "%s is working (firmware %04X)", DongleLabel(d).c_str(), d.firmware);
               j.Log(text);
               j.Status(1, "Done");
               return true;
@@ -2005,7 +2014,7 @@ void Ui::DonglePage() {
         for (const auto& d : seen.dongles) {
           if (!d.IndexRadio()) continue;
           ours = true;   // one radio already runs Doorman: never a second one
-          const std::string label = "Doorman Valve Index Radio " + d.serial;
+          const std::string label = DongleLabel(d);
           ImGui::PushID(d.path.c_str());
           if (!indexRestoreOnly_ && BigButton(label.c_str(), bw)) ask("", [d] { return RebootToBootloader(d); }, false);
           if (BigButton("Restore SteamVR's radio firmware", bw)) ask("", [d] { return RebootToBootloader(d); }, true);
@@ -2055,9 +2064,8 @@ void Ui::DonglePage() {
         if (BigButton(label.c_str(), ImGui::GetFontSize() * 34)) start([port, board = dongleBoard_](Job& j) { return flashDfu(j, port, board); });
       }
       for (const auto& d : seen.dongles) {
-        char label[128];
-        std::snprintf(label, sizeof label, "Doorman Dongle %s", d.serial.c_str());
-        if (!BigButton(label, ImGui::GetFontSize() * 34)) continue;
+        const std::string label = DongleLabel(d);
+        if (!BigButton(label.c_str(), ImGui::GetFontSize() * 34)) continue;
         const DoormanDongleInfo dongle = d;
         if (dongle.Banked()) {   // updates itself: the firmware for the bank it isn't running
           start([dongle](Job& j) {
@@ -2277,7 +2285,7 @@ void Ui::RadioWirelessPage(bool restore) {
     if (!allowed) checked_.erase(d.Key());
     bool on = checked_.count(d.Key()) > 0;
     ImGui::BeginDisabled(!supported || !allowed);
-    const std::string label = d.model.name + "  " + d.serial + "  (" + (d.route == Route::Doorman ? "Doorman Dongle " : "dongle ") + d.dongle + ")";
+    const std::string label = d.model.name + "  " + d.serial + "  (" + (d.route == Route::Doorman ? "Doorman Dongle " + ShortSerial(d.dongle) : "dongle " + d.dongle) + ")";
     const RadioState radio = DescribeRadio(d.radioVersion, d.model.family);
     if (radio.color) ImGui::PushStyleColor(ImGuiCol_Text, *radio.color);
     if (ImGui::Checkbox(label.c_str(), &on)) { if (on) checked_.insert(d.Key()); else checked_.erase(d.Key()); }
@@ -2350,7 +2358,7 @@ void Ui::DongleUpdatePick() {
     char sub[96];
     if (update) std::snprintf(sub, sizeof sub, "Update available (firmware %04X)", d.firmware);
     else std::snprintf(sub, sizeof sub, "Up to date (firmware %04X)", d.firmware);
-    const std::string title = (d.IndexRadio() ? "Doorman Valve Index Radio " : "Doorman Dongle ") + d.serial;
+    const std::string title = DongleLabel(d);
     ImGui::PushID(d.serial.c_str());
     if (TileGrid({{d.IndexRadio() ? Icon::Headset : Icon::Dongle, title.c_str(), sub, update ? Tint::Yellow : Tint::None}}, 1) == 0) {   // sized to its text
       updateDongle_ = d;
@@ -2467,7 +2475,7 @@ void Ui::StartDongleUpdate(const std::vector<DongleSlot>& slots) {
 }
 
 void Ui::DongleUpdatePage() {
-  Title(((updateDongle_.IndexRadio() ? "Update Doorman Valve Index Radio " : "Update Doorman Dongle ") + updateDongle_.serial).c_str());
+  Title(("Update " + DongleLabel(updateDongle_)).c_str());
   const bool started = job_.Running() || job_.Finished();
   std::vector<DongleSlot> slots;
   std::map<int, SlotResult> results;

@@ -374,6 +374,19 @@ bool ButtonsReportParser::Parse(double, const uint8_t* data, size_t len) {
     if (len > 14) sink_->OnBattery(dev_->id, {time, data[14]});
     return true;
   }
+  // Mapped-input firmware (Shiftall FlipVR) sends its raw input record in type 0x0900: [3] its length, then the
+  // record from [4], laid out as on the radio (the device's input profile names the bits). The rest of the 64
+  // bytes is whatever was in its buffer. Read on hardware (LHR-03475E91), against its profile: stick [4]/[5],
+  // trigger [6], grip [7], A/B click 0x10/0x20 and stick touch 0x08 in [8], grip click 0x01 and stick click 0x02 in [9].
+  if (type == 0x0900) {
+    if (len < 4 || data[3] == 0 || size_t(data[3]) > len - 4) return true;
+    InputReport in;
+    in.time = time;
+    in.format = InputFormat::Raw;
+    in.raw.assign(data + 4, data + 4 + data[3]);
+    sink_->OnInput(dev_->id, in);
+    return true;
+  }
   // Index controllers report their state in type 0x0700 (~23 Hz), with the radio's 0xa1 record
   // at [20]: trigger byte [12], int16 axes [16]/[18], then touch bits, fingers, grip and pad
   // force, as on the radio (read on hardware: LHR-13DA81D1). Wands and trackers send 0x0700 as

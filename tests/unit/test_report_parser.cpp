@@ -205,6 +205,26 @@ TEST(ButtonsParser, ReadsBatteryAndIgnoresOtherReports) {
   EXPECT_TRUE(rec.inputs.empty());
 }
 
+// Reports read from a Shiftall FlipVR on USB (LHR-03475E91): type 0x0900 carries the mapped-input record
+// (length at [3], the record from [4]) followed by leftover buffer bytes.
+TEST(ButtonsParser, PassesAMappedInputRecordThrough) {
+  auto dev = std::make_shared<lh::usb::DeviceState>();
+  dev->id = "LHR-F";
+  InputRecorder rec;
+  lh::usb::ButtonsReportParser p(dev, &rec);
+  // Grip squeezed to the end (grip click), A pressed; stick pushed and touched.
+  uint8_t r[64] = {0x01, 0x00, 0x09, 0x06, 0x4e, 0x78, 0x00, 0xff, 0x10 | 0x08, 0x01, 0x90, 0xeb, 0x43, 0x00};
+  ASSERT_TRUE(p.Parse(0, r, sizeof r));
+  ASSERT_EQ(rec.inputs.size(), 1u);
+  const auto& in = rec.inputs[0];
+  EXPECT_EQ(in.format, lh::InputFormat::Raw);
+  EXPECT_EQ(in.raw, (std::vector<uint8_t>{0x4e, 0x78, 0x00, 0xff, 0x18, 0x01}));  // the buffer's leftovers not in it
+  // A length past the report is not a record.
+  uint8_t bad[64] = {0x01, 0x00, 0x09, 0x7f};
+  EXPECT_TRUE(p.Parse(0, bad, sizeof bad));
+  EXPECT_EQ(rec.inputs.size(), 1u);
+}
+
 // A report read from an Index controller on USB (LHR-13DA81D1), thumbstick touched and pushed.
 TEST(ButtonsParser, ReadsTheIndexControllersStateReport) {
   auto dev = std::make_shared<lh::usb::DeviceState>();

@@ -680,14 +680,22 @@ void SessionImpl::OnDeviceAttached(const DeviceId& id, const std::string& config
   d.preinitConnected = false;
   d.info.serial = id;
   d.lastData = now_;
+  // A device that (re)connects starts in its default light mode: the mode is chosen and sent again, here and
+  // not only with its first IMU sample. A Shiftall FlipVR on a Doorman Dongle sends nothing, IMU included,
+  // until the host's mode and verbosity reach it (as on a cable), so it waited for us and we for its IMU.
+  d.lightMode = -1;
   if (config.empty() || (wasAttached && d.tracker && d.info.configJson == config)) {
-    if (d.tracker) Emit(SessionEventType::DeviceConnected, id, id + " connected");
+    if (d.tracker) {
+      Emit(SessionEventType::DeviceConnected, id, id + " connected");
+      UpdateLightMode(id, d);
+    }
     return;
   }
   // A radio reconnect is a new timestamp/protocol epoch, even when the device
   // JSON is identical; never take the duplicate-attach shortcut above for it.
   Emit(SessionEventType::Log, id, id + (wasAttached ? ": reattached with a new radio epoch" : ": attached"));
   if (SetUpDevice(id, config) && !configJson.empty()) UpdatePreinit(id, configJson);
+  if (d.tracker) UpdateLightMode(id, d);
 }
 
 bool SessionImpl::SetUpDevice(const DeviceId& id, const std::string& config) {

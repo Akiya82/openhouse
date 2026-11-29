@@ -1460,7 +1460,7 @@ class Provider : public IServerTrackedDeviceProvider {
       char text[200];
       std::snprintf(text, sizeof text, "RunFrame (10 s): %d of %d calls over 11 ms, %d over 20 ms, longest %.0f ms (stock driver %.0f ms); "
                     "stock driver over 11 ms in %d", f.overFrame, f.calls, f.over20, f.longest * 1000, f.longestStock * 1000, f.stockOverFrame);
-      Log(f.over20 ? lh::LogLevel::Warn : lh::LogLevel::Info, text);
+      Log(f.longest >= 0.1 ? lh::LogLevel::Warn : lh::LogLevel::Info, text);  // a warning at the slow-call limit only
     }
     f = FrameStats{};
     f.since = now;
@@ -1521,10 +1521,10 @@ class Provider : public IServerTrackedDeviceProvider {
     return {};
   }
 
-  // Only leaving standby reaches the stock driver: it powers the headset's panels back up
-  // there (the headset's own EnterStandby, through DeviceProxy, turned them off). Without
-  // it a headset that went to sleep stayed dark. Its provider EnterStandby isn't
-  // forwarded: it would power off controllers it doesn't own here.
+  // Both standby calls reach the stock driver. Entering turns the headset's panels off: SteamVR
+  // calls it first when quitting, and without it the panels stayed lit for the seconds SteamVR
+  // spends closing apps. Leaving powers them back up (a headset that went to sleep stayed dark
+  // without it). It sees only the headset, so it has no controllers of ours to power off.
   bool ShouldBlockStandbyMode() override { return false; }
   // SteamVR calls this first when it quits, Cleanup later. The devices are powered off
   // here, as the stock driver does: if vrserver goes down on its way out, Cleanup may
@@ -1533,6 +1533,8 @@ class Provider : public IServerTrackedDeviceProvider {
     SlowCall slow("EnterStandby");
     Log("SteamVR entering standby");
     PowerOffForExit("SteamVR entering standby");
+    stock_.EnterStandby();
+    slow.Step("stock driver");
   }
 
   // SteamVR's "Turn off controllers when exiting SteamVR" (power/powerOffOnExit, default

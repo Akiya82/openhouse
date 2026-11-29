@@ -13,9 +13,10 @@
 //    the stock driver a copy), so neither steals the other's.
 // Its IVRProperties is a proxy too: the stock driver's writes of the headset's universe
 // are dropped (ours sets it); every other property passes.
-// Of the stock provider's standby calls only LeaveStandby is forwarded (it turns the
-// headset's panels back on); EnterStandby would power off controllers it doesn't own
-// here. The headset's own device calls are forwarded, except GetPose (PublishedPose).
+// The stock provider's standby calls are forwarded: EnterStandby turns the headset's panels
+// off (at once when SteamVR quits, as with its own driver), LeaveStandby back on. It sees only
+// the headset here, so it has no controllers to power off. The headset's own device calls are
+// forwarded, except GetPose (PublishedPose).
 #pragma once
 
 #include <atomic>
@@ -143,8 +144,9 @@ class StockHmd {
   // Host thread: our RunFrame calls these.
   void PushEvent(const vr::VREvent_t& event);
   void RunFrame();
-  // The host's LeaveStandby on our provider: the stock driver turns the headset's panels
-  // back on in it.
+  // The host's EnterStandby / LeaveStandby on our provider: the stock driver turns the
+  // headset's panels off / back on in them.
+  void EnterStandby();
   void LeaveStandby();
 
   // A headset the stock driver added and the host activated: (serial, object id). alive

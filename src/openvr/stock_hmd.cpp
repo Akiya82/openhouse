@@ -882,6 +882,10 @@ void StockHmd::RunFrame() {
   if (provider_) provider_->RunFrame();
 }
 
+void StockHmd::EnterStandby() {
+  if (provider_) provider_->EnterStandby();
+}
+
 void StockHmd::LeaveStandby() {
   if (provider_) provider_->LeaveStandby();
 }

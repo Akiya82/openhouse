@@ -490,7 +490,8 @@ void InstallDriver(const fs::path& steamvr, const InstallOptions& options, const
     // Replaced as a whole: a library an older version had and this one doesn't must not linger.
     fs::remove_all(p.directory / "lh-libs", ec);
     fs::create_directories(p.directory / "lh-libs", ec);
-    for (const auto& e : fs::directory_iterator(libs, ec)) CopyOver(e.path(), p.directory / "lh-libs" / e.path().filename());
+    for (const auto& e : fs::directory_iterator(libs, ec))
+      if (e.is_regular_file(ec)) CopyOver(e.path(), p.directory / "lh-libs" / e.path().filename());
   }
 #endif
   CopyOver(ours, p.target);
@@ -519,7 +520,8 @@ void InstallDriver(const fs::path& steamvr, const InstallOptions& options, const
       if (fs::exists(here / name, ec)) CopyOver(here / name, saved / name);
     if (fs::exists(here / "lh-libs", ec)) {
       fs::create_directories(saved / "lh-libs", ec);
-      for (const auto& e : fs::directory_iterator(here / "lh-libs", ec)) CopyOver(e.path(), saved / "lh-libs" / e.path().filename());
+      for (const auto& e : fs::directory_iterator(here / "lh-libs", ec))
+        if (e.is_regular_file(ec)) CopyOver(e.path(), saved / "lh-libs" / e.path().filename());
     }
     if (const fs::path o = tools / (std::string("openhouse-overlay") + kExe); fs::exists(o, ec)) CopyOver(o, saved / "apps" / o.filename());
     if (const fs::path b = tools / kBleLibrary; fs::exists(b, ec)) CopyOver(b, saved / "apps" / b.filename());
@@ -529,7 +531,10 @@ void InstallDriver(const fs::path& steamvr, const InstallOptions& options, const
       const fs::path from = here / "firmwares" / sub;
       if (!fs::is_directory(from, ec)) continue;
       fs::create_directories(saved / "firmwares" / sub, ec);
-      for (const auto& e : fs::directory_iterator(from, ec)) CopyOver(e.path(), saved / "firmwares" / sub / e.path().filename());
+      // Files only: a package unpacked over an older one keeps its folders (the old dongle/bank one), and
+      // copying a folder as a file failed the whole install with "access denied".
+      for (const auto& e : fs::directory_iterator(from, ec))
+        if (e.is_regular_file(ec)) CopyOver(e.path(), saved / "firmwares" / sub / e.path().filename());
     }
     // The menu entries' apps and logos: a repair from this package puts them back too.
     if (const fs::path m = tools / (std::string("doorman-dongle-manager") + kExe); fs::exists(m, ec)) {
@@ -537,7 +542,8 @@ void InstallDriver(const fs::path& steamvr, const InstallOptions& options, const
     }
     if (fs::is_directory(tools / "icons", ec)) {
       fs::create_directories(saved / "apps" / "icons", ec);
-      for (const auto& e : fs::directory_iterator(tools / "icons", ec)) CopyOver(e.path(), saved / "apps" / "icons" / e.path().filename());
+      for (const auto& e : fs::directory_iterator(tools / "icons", ec))
+        if (e.is_regular_file(ec)) CopyOver(e.path(), saved / "apps" / "icons" / e.path().filename());
     }
 #ifndef _WIN32
     fs::permissions(saved / "openhouse-installer", fs::perms::owner_all | fs::perms::group_read | fs::perms::group_exec |

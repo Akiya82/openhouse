@@ -820,6 +820,7 @@ void DeviceTracker::CheckHealth() {
       }
       ResetFilter();
       switchedAt_ = Now();
+      handedOverAt_ = Now();
       if (seed) {
         seed->carry = &*carry_;
         seed->calibrated = carry_->updateCount > 200;
@@ -979,7 +980,7 @@ void DeviceTracker::UpdateOutput() {
     output_ = raw;
     return;
   }
-  constexpr double kCoastTau = 0.12, kCoastAfter = 0.06;
+  constexpr double kCoastTau = 0.12, kCoastAfter = 0.06, kHandoverGlide = 0.06, kHandoverGlideFor = 0.5;
   const Eigen::Vector3d p = raw.worldFromImu.translation();
   const Eigen::Quaterniond q(raw.worldFromImu.rotation());
   if (!haveSmooth_) {
@@ -1012,13 +1013,21 @@ void DeviceTracker::UpdateOutput() {
       if (Eigen::AngleAxisd(jumpQ).angle() > threshQ)
         offsetQ_ = offsetQ_ * jumpQ.conjugate();
       // Corrections over 10 cm glide 2.5x slower (they were jumps of a wrong pose).
-      const double tauP = offsetP_.norm() > 0.1 ? 2.5 * smoothPosition_ : smoothPosition_;
+      double tauP = offsetP_.norm() > 0.1 ? 2.5 * smoothPosition_ : smoothPosition_;
+      double tauQ = smoothRotation_;
+      // After a switch of primary base the new base's light moves the pose by what the two bases disagree on
+      // (a Beyond in a 4-base room: 10 mm median, up to 36 mm). That glides whatever the smoothing setting: at
+      // 5 ms each switch was a snap of the view (and back with the next), at the default 60 ms none showed.
+      if (Now() - handedOverAt_ < kHandoverGlideFor) {
+        tauP = std::max(tauP, kHandoverGlide);
+        tauQ = std::max(tauQ, kHandoverGlide);
+      }
       // The glide runs on output time: dt is filter time, and across a reacquire it
       // spans the whole dark gap, so a 41 cm correction went 37 % through in one frame
       // (vrchat-01: an 18 cm step).
       const double step = std::clamp(Now() - lastSmoothAt_, 0.0, dt);
       const double keepP = tauP > 0 ? std::exp(-step / tauP) : 0.0;
-      const double keepQ = smoothRotation_ > 0 ? std::exp(-step / smoothRotation_) : 0.0;
+      const double keepQ = tauQ > 0 ? std::exp(-step / tauQ) : 0.0;
       offsetP_ *= keepP;
       offsetQ_ = Eigen::Quaterniond::Identity().slerp(keepQ, offsetQ_);
     } else if (dt >= 0.25 || dt < -0.25) {

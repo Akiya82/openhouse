@@ -229,6 +229,7 @@ class DeviceTracker {
   int reacquireBurst_ = 0;                 // reacquires since the tracker last settled
   std::map<uint32_t, std::deque<std::pair<double, int>>> recentUsed_;  // (sync time, sensors) of used frames, 0.5 s
   std::optional<double> switchedAt_;
+  double handedOverAt_ = -1e9;  // the last switch of primary base: its correction glides (UpdateOutput)
   double acquiredAt_ = 0;
   double firstTrackedAt_ = 0;  // first acquire since this device attached (keyframe votes)
   static constexpr double kVoteSettle = 10;  // s from it before its keyframes may vote a base moved

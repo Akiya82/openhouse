@@ -898,19 +898,33 @@ std::string IndexRadioPackage(const std::string& steamvrRoot) {
   return std::string(u8.begin(), u8.end());
 }
 
+namespace {
+std::string g_dfuWhy;  // why TriggerIndexRadioDfu got nowhere, for FlashIndexRadio's error
+}  // namespace
+
 bool TriggerIndexRadioDfu(const std::string& serial) {
-  // Valve's "reboot into ISP" feature report; it can live on any of the radio's interfaces.
-  uint8_t report[64]{0xFF, 0x90, 0x04, 'z', 'o', 't', '!'};
+  // Valve's "reboot into ISP" feature report; it can live on any of the radio's interfaces. Windows takes a
+  // feature report only at the length the interface declares for it, which isn't the same on every radio:
+  // sent at 64 bytes and at 65.
+  uint8_t report[65]{0xFF, 0x90, 0x04, 'z', 'o', 't', '!'};
   bool sent = false;
+  int found = 0, opened = 0;
+  std::string refused;
   hid_device_info* list = hid_enumerate(kValve, kWatchmanV2);
-  for (hid_device_info* d = list; d; d = d->next) {
+  for (hid_device_info* d = list; d && !sent; d = d->next) {
     if (Upper(Narrow(d->serial_number)) != Upper(serial)) continue;
-    if (hid_device* h = hid_open_path(d->path)) {
-      sent |= hid_send_feature_report(h, report, sizeof report) >= 0;   // it resets: an error proves nothing
-      hid_close(h);
+    ++found;
+    hid_device* h = hid_open_path(d->path);
+    if (!h) continue;
+    ++opened;
+    for (size_t size : {size_t(64), size_t(65)}) {
+      if (hid_send_feature_report(h, report, size) >= 0) { sent = true; break; }   // it resets: an error proves nothing
+      if (const wchar_t* e = hid_error(h)) refused = Narrow(e);
     }
+    hid_close(h);
   }
   hid_free_enumeration(list);
+  g_dfuWhy = sent ? "" : found == 0 ? "not found" : opened == 0 ? "in use" : "refused" + (refused.empty() ? "" : ": " + refused);
   return sent;
 }
 
@@ -950,7 +964,11 @@ bool FlashIndexRadio(const std::string& serial, const std::function<bool()>& ent
     if (!serial.empty() && match(p)) port = p.port;   // already in its bootloader
   if (port.empty()) {
     progress(0, "Restarting the radio into its bootloader");
-    if (!enterDfu()) { *error = "couldn't reach the radio, close SteamVR and try again"; return false; }
+    g_dfuWhy.clear();
+    if (!enterDfu()) {
+      *error = "couldn't reach the radio" + (g_dfuWhy.empty() ? "" : " (" + g_dfuWhy + ")") + ", close SteamVR and try again";
+      return false;
+    }
     for (int i = 0; i < 60 && port.empty(); ++i) {
       Sleep(250);
       for (const auto& p : dfu::FindValveBootloaders())

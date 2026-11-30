@@ -35,3 +35,12 @@ cmake -S "$repo" -B "$build" -G Ninja \
   -DLH_BUILD_TESTS=ON -DLH_BUILD_VIEWER=ON -DLH_BUILD_TOOLS=ON -DLH_STATIC_GLFW=ON
 cmake --build "$build" -j"${VCPKG_MAX_CONCURRENCY}"
 "$repo/scripts/package-linux.sh" "$build"
+# The newest glibc the driver needs: SteamVR loads it into vrserver on whatever distro the user has, and a
+# build on a rolling distro needs its glibc (2.44 on CachyOS) where Ubuntu 24.04, CI's, has 2.39. A release
+# must not need more than that; a local build only says so.
+max_glibc=2.39
+need=$(objdump -T "$build/openvr/lighthouse/bin/linux64/driver_lighthouse.so" | grep -oE 'GLIBC_2\.[0-9]+' | sort -t. -k2 -n -u | tail -1 | sed 's/GLIBC_//')
+if [[ -n "$need" ]] && [[ "$(printf '%s\n%s\n' "$max_glibc" "$need" | sort -V | tail -1)" != "$max_glibc" ]]; then
+  echo "WARNING: driver_lighthouse.so needs glibc $need; distros with older glibc (up to $max_glibc on Ubuntu 24.04) can't load it" >&2
+  [[ -z "${OPENHOUSE_RELEASE:-}" ]] || { echo "a release must come from CI's build" >&2; exit 1; }
+fi

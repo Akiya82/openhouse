@@ -79,6 +79,19 @@ ceiling ≈ 8 devices per dongle (needs `DML_SLOTS` and the USB split changed); 
   usb_service(); stale for 2 s, it records the stuck pc/lr as crash type 6 ("hang") and resets. The boot
   after a hang runs in safe mode (no radio, USB only; cmd 0x01 byte 58) until a power cycle.
 
+## Local tinyusb change: EP0 after a misread SETUP (openhouse #158)
+
+* `third_party/tinyusb/src/portable/nordic/nrf5x/dcd_nrf5x.c` carries a local change, marked `doorman:` and
+  listed in `third_party/VERSIONS.txt`. Without it, dongles wedged: EP0 OUT stayed armed for a data stage that
+  never came, so every later control-IN status stage failed `TU_ASSERT(!xfer->started)` and string requests
+  timed out (5 s each) until a reset, while the HID endpoints kept working. This fits a GET_DESCRIPTOR whose
+  direction bit read as OUT during an OUT EasyDMA (tinyusb #4060); 0.17's usbd doesn't check that bit.
+* The change: wait (bounded) for a running EasyDMA's END before reading SETUP (tinyusb #4164); a new SETUP
+  retires EP0 OUT; the status stage and EP0DATADONE use the direction captured with the SETUP; an OUT END for
+  a retired transfer skips that endpoint (tinyusb #4059).
+* Updating tinyusb: drop the change once the new version has #4164 (merged after 0.21.0); otherwise carry it
+  over, or the wedge comes back with nothing in the diff to explain it.
+
 ## Kuroshin dongle (nRF52840, Nordic SDK open USB bootloader)
 
 * Runs the PCA10059 image. Pads: shorting pad 1 and pad 5 (RESET P0.18 and GND, the 5-pad row on the

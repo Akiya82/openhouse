@@ -123,6 +123,10 @@ static struct {
 
   // Track whether sof has been manually enabled
   bool sof_enabled;
+
+  // doorman: direction of the latest SETUP (TUSB_DIR_IN/OUT), captured with it in the ISR. BMREQUESTTYPE
+  // read later can belong to a newer SETUP, or read wrong while an OUT EasyDMA runs (TinyUSB #4060).
+  volatile uint8_t setup_dir;
 } _dcd;
 
 /*------------------------------------------------------------------*/
@@ -438,7 +442,10 @@ bool dcd_edpt_xfer(uint8_t rhport, uint8_t ep_addr, uint8_t* buffer, uint16_t to
   xfer->actual_len = 0;
 
   // Control endpoint with zero-length packet and opposite direction to 1st request byte --> status stage
-  bool const control_status = (epnum == 0 && total_bytes == 0 && dir != tu_edpt_dir(NRF_USBD->BMREQUESTTYPE));
+  // doorman: from the SETUP's direction captured in the ISR (the one usbd got), not BMREQUESTTYPE now (see
+  // _dcd.setup_dir). An EP0 OUT left started fails TU_ASSERT(!xfer->started) above for every later status stage
+  // of a control IN: the host then timed out each control request (strings) after 5 s, until a reset.
+  bool const control_status = (epnum == 0 && total_bytes == 0 && dir != _dcd.setup_dir);
 
   if (control_status) {
     // The nRF doesn't interrupt on status transmit so we queue up a success response.
@@ -663,10 +670,31 @@ void dcd_int_handler(uint8_t rhport) {
 
   // Setup tokens are specific to the Control endpoint.
   if (int_status & USBD_INTEN_EP0SETUP_Msk) {
+    // doorman: the SETUP registers can read wrong while an EasyDMA runs (TinyUSB #4060, fixed upstream in #4164;
+    // a wedged dongle here had a GET_DESCRIPTOR with only its direction bit read as OUT: usbd armed an OUT data
+    // stage that never came, and EP0 stayed dead until a reset).
+    // If one runs and its END isn't in this pass, wait for the END (left latched for the next pass), bounded:
+    // a DMA a bus reset aborted may never end.
+    if (!(int_status & EDPT_END_ALL_MASK)) {
+      bool const running = atomic_flag_test_and_set(&_dcd.dma_running);
+      if (!running) atomic_flag_clear(&_dcd.dma_running);   // only looked (no higher-priority code touches dma_running)
+      for (int scan = 0; running && scan < 21; scan++) {
+        bool ended = false;
+        for (uint8_t i = 0; i < USBD_INTEN_EPDATA_Pos + 1 && !ended; i++)
+          if (tu_bit_test(EDPT_END_ALL_MASK, i) && regevt[i]) ended = true;
+        if (ended) break;
+      }
+    }
     uint8_t const setup[8] = {
         NRF_USBD->BMREQUESTTYPE, NRF_USBD->BREQUEST, NRF_USBD->WVALUEL, NRF_USBD->WVALUEH,
         NRF_USBD->WINDEXL, NRF_USBD->WINDEXH, NRF_USBD->WLENGTHL, NRF_USBD->WLENGTHH
     };
+
+    // doorman: a new SETUP ends whatever EP0 was doing: an OUT stage left started (a misread SETUP, or the host
+    // gave up on it) can't block every later control transfer.
+    _dcd.setup_dir = tu_edpt_dir(setup[0]);
+    _dcd.xfer[0][TUSB_DIR_OUT].started = false;
+    _dcd.xfer[0][TUSB_DIR_OUT].data_received = false;
 
     // nrf5x hw auto handle set address, there is no need to inform usb stack
     tusb_control_request_t const* request = (tusb_control_request_t const*) setup;
@@ -723,6 +751,9 @@ void dcd_int_handler(uint8_t rhport) {
   for (uint8_t epnum = 0; epnum < EP_CBI_COUNT + 1; epnum++) {
     if (tu_bit_test(int_status, USBD_INTEN_ENDEPOUT0_Pos + epnum)) {
       xfer_td_t* xfer = get_td(epnum, TUSB_DIR_OUT);
+      // doorman: retired since its DMA started (a new SETUP on EP0): nothing to complete. The TU_ASSERT below
+      // returned from the whole handler instead, dropping this pass's IN completions (TinyUSB #4059).
+      if (!xfer->started) continue;
       uint16_t const xact_len = NRF_USBD->EPOUT[epnum].AMOUNT;
 
       xfer->buffer += xact_len;
@@ -738,7 +769,6 @@ void dcd_int_handler(uint8_t rhport) {
           // nothing to do
         }
       } else {
-        TU_ASSERT(xfer->started,);
         xfer->total_len = xfer->actual_len;
         xfer->started = false;
 
@@ -759,9 +789,9 @@ void dcd_int_handler(uint8_t rhport) {
 
     // EP0DATADONE is set with either Control Out on IN Data
     // Since EPDATASTATUS cannot be used to determine whether it is control OUT or IN.
-    // We will use BMREQUESTTYPE in setup packet to determine the direction
-    bool const is_control_in = (int_status & USBD_INTEN_EP0DATADONE_Msk) && (NRF_USBD->BMREQUESTTYPE & TUSB_DIR_IN_MASK);
-    bool const is_control_out = (int_status & USBD_INTEN_EP0DATADONE_Msk) && !(NRF_USBD->BMREQUESTTYPE & TUSB_DIR_IN_MASK);
+    // doorman: the direction captured with the SETUP, not BMREQUESTTYPE now (see _dcd.setup_dir)
+    bool const is_control_in = (int_status & USBD_INTEN_EP0DATADONE_Msk) && _dcd.setup_dir == TUSB_DIR_IN;
+    bool const is_control_out = (int_status & USBD_INTEN_EP0DATADONE_Msk) && _dcd.setup_dir == TUSB_DIR_OUT;
 
     // CBI In: Endpoint -> Host (transaction complete)
     for (uint8_t epnum = 0; epnum < EP_CBI_COUNT; epnum++) {

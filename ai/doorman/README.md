@@ -36,7 +36,7 @@ string "Doorman Dongle", lhviz badge "OH"). Ask before renaming identifiers.
 | `doorman/common/doorman_codec.h` | lossless air codec for IMU/light frames (both ends) |
 | `doorman/dongle-fw/` | dongle firmware: `src/` (main, link, USB descriptors, tinyusb config), `ld/` (two linker scripts), `tools/uf2conv.py` |
 | `doorman/radio-fw/` | radio firmware: `src/main.c` (whole app), `src/startup.c`, `radio.ld` (nRF51), `radio_idx.ld` (nRF52) |
-| `doorman/third_party/` | **only the files the builds use** from tinyusb 0.17.0, nrfx v2.11.0 and CMSIS_5 5.9.0, plus their licenses. Commits are in `VERSIONS.txt`. To update: clone those tags, build with `-M`, copy the listed files |
+| `doorman/third_party/` | **only the files the builds use** from tinyusb 0.17.0, nrfx v2.11.0 and CMSIS_5 5.9.0, plus their licenses. Commits are in `VERSIONS.txt`. To update: clone those tags, build with `-M`, copy the listed files, then carry over the local changes `VERSIONS.txt` lists (`dongle-fw.md`) |
 | `doorman/tools/` | Python host tools (below) |
 | `scripts/build-doorman.sh` | clean build of both firmwares and the radio emulator test |
 | `scripts/stage-firmwares.py` | puts the dongle UF2s and both radio images (with lhbs) in a package's `firmwares/`, for openhouse-installer |

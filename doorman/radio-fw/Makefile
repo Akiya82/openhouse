@@ -38,7 +38,7 @@ FIX =
 OUT = $(B)/radio.bin
 endif
 all: $(OUT)
-$(B)/radio.elf: $(SRCS) $(LD) ../common/doorman_link.h ../common/doorman_codec.h ../common/doorman_lh2p.h
+$(B)/radio.elf: $(SRCS) $(LD) ../common/*.h
 	@mkdir -p $(B)
 	arm-none-eabi-gcc $(CFLAGS) $(SRCS) -nostartfiles -nostdlib -lgcc -Wl,--gc-sections -T$(LD) -Wl,-Map=$(B)/radio.map -o $@ -lc -lgcc
 	arm-none-eabi-size $@
@@ -47,7 +47,7 @@ $(B)/radio.bin: $(B)/radio.elf
 	python3 ../tools/radio_image.py fix $(FIX) $@
 $(B)/radio_idx.fw: $(B)/radio.bin
 	python3 ../tools/radio_image.py container $< $@
-$(B)/radio_fake_%.elf: $(SRCS) src/fake/*.c src/fake/*.h radio_fake_%.ld ../common/doorman_link.h ../common/doorman_codec.h ../common/doorman_lh2p.h ../common/doorman_lh2gen.h
+$(B)/radio_fake_%.elf: $(SRCS) src/fake/*.c src/fake/*.h radio_fake_%.ld ../common/*.h
 	@mkdir -p $(B)
 	arm-none-eabi-gcc $(CFLAGS) $(SRCS) -nostartfiles -nostdlib -lgcc -Wl,--gc-sections -Tradio_fake_$*.ld -Wl,-Map=$(B)/radio_fake_$*.map -o $@ -lc -lgcc
 	arm-none-eabi-size $@

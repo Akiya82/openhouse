@@ -677,7 +677,7 @@ void dcd_int_handler(uint8_t rhport) {
     // a DMA a bus reset aborted may never end.
     if (!(int_status & EDPT_END_ALL_MASK)) {
       bool const running = atomic_flag_test_and_set(&_dcd.dma_running);
-      if (!running) atomic_flag_clear(&_dcd.dma_running);   // only looked (nothing preempts this ISR's work here)
+      if (!running) atomic_flag_clear(&_dcd.dma_running);   // only looked (no higher-priority code touches dma_running)
       for (int scan = 0; running && scan < 21; scan++) {
         bool ended = false;
         for (uint8_t i = 0; i < USBD_INTEN_EPDATA_Pos + 1 && !ended; i++)

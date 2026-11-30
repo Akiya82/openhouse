@@ -1508,3 +1508,86 @@ TEST_F(Doorman, MainAndRepeaterStatusAndRates) {
   EXPECT_LT(b->viaRepeaterPerSec, 0);
   EXPECT_FALSE(transport->SetPairing("OHDG-TESTB/0", 1000));   // a repeater can't be a pairing target
 }
+
+namespace {
+// The seq of the last command `cmd` written to `path`.
+uint8_t LastSeq(const std::string& path, uint8_t cmd) {
+  std::lock_guard lock(fake::m);
+  for (auto h = fake::handles.rbegin(); h != fake::handles.rend(); ++h)
+    if ((*h)->path == path)
+      for (auto w = (*h)->written.rbegin(); w != (*h)->written.rend(); ++w)
+        if (w->size() > 3 && (*w)[1] == cmd) return (*w)[2];
+  return 0;
+}
+// Command 0x23's reply: a slot's counters since the dongle started.
+std::vector<uint8_t> LinkStats(uint8_t seq, uint32_t polls, uint32_t ok, uint32_t bytes, uint32_t drops) {
+  std::vector<uint8_t> r(63, 0);
+  r[0] = 0x23;
+  r[1] = seq;
+  uint32_t v[15] = {polls, ok, 0, 0, 0, 0, bytes, drops};
+  std::memcpy(r.data() + 3, v, sizeof v);
+  return r;
+}
+}  // namespace
+
+// A dongle that restarted (reset, replugged) counts from 0 again: the next 30 s line must not be
+// the new counts taken from the old (that came out as 143,000 kB/s and 143M drops/s).
+TEST_F(Doorman, ADongleThatRestartedStartsItsLinkStatsOver) {
+  Plug("A", L"TESTA");
+  Step();
+  Connect("A", 0, kA1, 0b1);
+  Queue("A0", Live(0b1, 0b1));   // slot 0 alone: every stats request is for it
+  Step();
+  const double t0 = t;
+  // At `at`: a pass (its 30 s line, if due, and a stats request), then the reply read 10 ms later.
+  const auto stats = [&](double at, uint32_t polls, uint32_t ok, uint32_t bytes, uint32_t drops) {
+    t = at;
+    Access::Pump(*transport, t);
+    Queue("A0", LinkStats(LastSeq("A0", 0x23), polls, ok, bytes, drops));
+    t += 0.01;
+    Access::Pump(*transport, t);
+  };
+  stats(t0 + 40, 1000, 990, 150000, 5);
+  stats(t0 + 70, 100, 98, 1000, 0);   // restarted
+  stats(t0 + 100, 3100, 3038, 151000, 0);
+  EXPECT_EQ(sink.CountContaining("link (30 s)"), 0u) << "the old counts taken from the new";
+  t = t0 + 130;
+  Access::Pump(*transport, t);
+  EXPECT_EQ(sink.CountContaining("link (30 s)"), 1u);
+  EXPECT_EQ(sink.CountContaining("link (30 s): slot 0: loss 2.0%, 5.0 kB/s, drops 0.0/s"), 1u);
+}
+
+// Replugged, a dongle starts from 0 too, but by its first stats reply its totals can already be past
+// the old ones (it had only just started before): its stats start over when it's opened again.
+TEST_F(Doorman, ADongleOpenedAgainStartsItsLinkStatsOver) {
+  Plug("A", L"TESTA");
+  Step();
+  Connect("A", 0, kA1, 0b1);
+  Queue("A0", Live(0b1, 0b1));
+  Step();
+  const double t0 = t;
+  const auto stats = [&](double at, uint32_t polls, uint32_t ok, uint32_t bytes, uint32_t drops) {
+    t = at;
+    Access::Pump(*transport, t);
+    Queue("A0", LinkStats(LastSeq("A0", 0x23), polls, ok, bytes, drops));
+    t += 0.01;
+    Access::Pump(*transport, t);
+  };
+  stats(t0 + 40, 100, 99, 1000, 0);
+  t = t0 + 50;
+  fake::Unplug("A");
+  Access::Pump(*transport, t);
+  ASSERT_EQ(sink.Count("Doorman Dongle OHDG-TESTA closed"), 1u);
+  Plug("A", L"TESTA");
+  for (int i = 0; i < 8 && !fake::Open("A0"); ++i) Step();
+  ASSERT_EQ(sink.Count("Doorman Dongle OHDG-TESTA opened"), 2u);
+  Queue("A0", Live(0b1, 0b1));
+  Step();
+  stats(t0 + 70, 2000, 1960, 100000, 0);   // up for 20 s: every total past the old ones
+  stats(t0 + 100, 5000, 4900, 250000, 0);
+  EXPECT_EQ(sink.CountContaining("link (30 s)"), 0u) << "the new counts taken from the old";
+  t = t0 + 130;
+  Access::Pump(*transport, t);
+  EXPECT_EQ(sink.CountContaining("link (30 s)"), 1u);
+  EXPECT_EQ(sink.CountContaining("link (30 s): slot 0: loss 2.0%, 5.0 kB/s, drops 0.0/s"), 1u);
+}

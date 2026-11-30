@@ -271,6 +271,7 @@ bool DoormanDongle::TakeOpened() {
   for (auto& s : slots_) {
     s.used = s.active = s.noIdent = false; s.identSeq = -1; s.identTries = 0;
     s.relayedPs = s.takenPs = -1;
+    s.haveStats = s.logHave = false;   // a reopened dongle may have restarted: its link stats start over
   }
   for (int i = 0; i < kSlots; ++i) { frag_[i].clear(); packSeq_[i] = -1; }
   const uint8_t on = 1;
@@ -680,6 +681,10 @@ void DoormanDongle::OnReport(double t, const uint8_t* r, int n, bool last) {
     statsSeq_ = -1;
     uint32_t v[15];
     std::memcpy(v, d, sizeof v);
+    // A dongle that restarted (reset, replugged) counts from 0 again: against the old totals the
+    // first rates came out as ~4e9 (140,000 kB/s, 143M drops/s in the 30 s line). Both start over.
+    if (v[0] < s.polls || v[1] < s.respOk || v[5] < s.framesUp || v[6] < s.bytesUp || v[7] < s.drops)
+      s.haveStats = s.logHave = false;
     if (s.haveStats && t > s.statsT) {
       const double dt = t - s.statsT;
       const uint32_t dp = v[0] - s.polls, dok = v[1] - s.respOk;

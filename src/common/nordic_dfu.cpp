@@ -566,13 +566,14 @@ bool ValveBootloaderInfo(const std::string& portName, uint32_t* version, uint32_
   if (!alive) { *error = "the bootloader on " + portName + " didn't answer"; return false; }
   // Firmware version, by image: 0 the bootloader, then the SoftDevice when there is one, then the application
   // (type 1) when its bank is valid. Image 1 is the SoftDevice on an Index radio (at 0x1000, its own version).
-  // No valid application (an interrupted update): it goes where the SoftDevice ends, the version is 0.
+  // No valid application (an interrupted update): it goes where the SoftDevice ends (its reported size is that end
+  // address, SD_SIZE_GET), the version is 0 (ValveInitPacket then takes the reference's).
   uint32_t sdEnd = 0x1000;
   for (uint8_t image = 1; image <= 3; ++image) {
     std::vector<uint8_t> r;
     if (!dfu.Request({0x0B, image}, &r, 2.0, error)) return false;
     if (r.size() < 13) { *error = "short version reply"; return false; }
-    if (r[0] == 0x00) sdEnd = Get32(r.data() + 5) + Get32(r.data() + 9);   // SoftDevice: address + size
+    if (r[0] == 0x00) sdEnd = (Get32(r.data() + 9) + 0xFFF) & ~0xFFFu;
     if (r[0] == 0x01) {
       *version = Get32(r.data() + 1);
       *appAddress = Get32(r.data() + 5);
@@ -613,10 +614,11 @@ bool ValveInitPacket(const std::vector<uint8_t>& dat, uint32_t version, const st
     }
   std::vector<PbField> in;
   if (init.empty() || sig.size() != 64 || !ParsePb(init, &in)) { *error = "the reference package has no signed init packet"; return false; }
-  uint32_t hw = 0, type = 0, hashType = 3;
+  uint32_t hw = 0, type = 0, hashType = 3, refVersion = 0;
   std::vector<uint8_t> sdReq;
   for (const auto& h : in) {
-    if (h.field == 2 && h.wire == 0) hw = uint32_t(h.v);
+    if (h.field == 1 && h.wire == 0) refVersion = uint32_t(h.v);
+    else if (h.field == 2 && h.wire == 0) hw = uint32_t(h.v);
     else if (h.field == 3 && h.wire == 2) sdReq = h.b;   // packed varints, as they are
     else if (h.field == 4 && h.wire == 0) type = uint32_t(h.v);
     else if (h.field == 8 && h.wire == 2) {
@@ -627,6 +629,9 @@ bool ValveInitPacket(const std::vector<uint8_t>& dat, uint32_t version, const st
     }
   }
   *hwVersion = hw;
+  // No application to read the version from (an interrupted update): the bootloader still holds the last one
+  // and takes the same or newer. Ours always keeps the stock version, so that's the reference's.
+  if (!version) version = refVersion;
   std::vector<uint8_t> digest = Sha256(app);
   std::reverse(digest.begin(), digest.end());
   std::vector<uint8_t> ours, hash;

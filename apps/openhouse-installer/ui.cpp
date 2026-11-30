@@ -1976,7 +1976,9 @@ void Ui::DonglePage() {
         }
         // serial: the radio's USB serial ("" for ours: the bootloader that appears). enter: into its bootloader.
         // restore: SteamVR's stock radio firmware back on it.
-        const auto ask = [this](const std::string& serial, std::function<bool()> enter, bool restore) {
+        // The popup is opened after the buttons: some of them are inside a PushID, which its id would then include.
+        bool openPopup = false;
+        const auto ask = [this, &openPopup](const std::string& serial, std::function<bool()> enter, bool restore) {
           indexRestore_ = restore;
           confirmedIndexFlash_ = false;
           indexFlash_ = [serial, enter, restore, steam = Utf8(steamvr_.root)](Job& j) {
@@ -2007,7 +2009,7 @@ void Ui::DonglePage() {
             j.Fail("the radio didn't come back, power cycle the headset");
             return false;
           };
-          ImGui::OpenPopup("Flash the Index?");
+          openPopup = true;
         };
         const float bw = ImGui::GetFontSize() * 34;
         bool ours = false;
@@ -2029,6 +2031,7 @@ void Ui::DonglePage() {
             if (BigButton(("Restore SteamVR's radio firmware on " + serial).c_str(), bw)) ask(serial, [] { return true; }, true);
             ImGui::PopID();
           }
+        if (openPopup) ImGui::OpenPopup("Flash the Index?");
         ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
         if (ImGui::BeginPopupModal("Flash the Index?", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoTitleBar)) {
           const float fs = ImGui::GetFontSize();

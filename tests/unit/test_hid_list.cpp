@@ -5,6 +5,7 @@
 #include <gtest/gtest.h>
 
 using lh::usb::ParseHidPath;
+using lh::usb::RevisionFromHardwareId;
 using lh::usb::SerialFromInstanceId;
 
 TEST(HidList, ParsesVendorProductAndInterfaceFromWindowsPaths) {
@@ -38,4 +39,16 @@ TEST(HidList, TakesTheSerialFromTheUsbDeviceInstanceId) {
   // Not USB at all.
   EXPECT_EQ(SerialFromInstanceId(L"HID\\VID_28DE&PID_2101&MI_00\\8&2C6E7E1C&0&0000"), L"");
   EXPECT_EQ(SerialFromInstanceId(L"USB\\VID_28DE&PID_2101\\"), L"");
+}
+
+TEST(HidList, TakesTheVersionFromTheUsbHardwareId) {
+  // A Doorman Dongle on firmware 0x0030 and 0x002A: their interface count depends on it.
+  EXPECT_EQ(RevisionFromHardwareId(L"USB\\VID_6767&PID_0727&REV_0030"), 0x0030);
+  EXPECT_EQ(RevisionFromHardwareId(L"usb\\vid_6767&pid_0727&rev_002a"), 0x002A);
+  EXPECT_EQ(RevisionFromHardwareId(L"HID\\VID_6767&PID_0727&REV_002B&MI_00"), 0x002B);
+  // None, cut short, or not hex.
+  EXPECT_EQ(RevisionFromHardwareId(L"USB\\VID_6767&PID_0727"), 0);
+  EXPECT_EQ(RevisionFromHardwareId(L"USB\\VID_6767&PID_0727&REV_00"), 0);
+  EXPECT_EQ(RevisionFromHardwareId(L"USB\\VID_6767&PID_0727&REV_00G0"), 0);
+  EXPECT_EQ(RevisionFromHardwareId(L""), 0);
 }

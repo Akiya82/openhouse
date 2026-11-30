@@ -980,7 +980,7 @@ void DeviceTracker::UpdateOutput() {
     output_ = raw;
     return;
   }
-  constexpr double kCoastTau = 0.12, kCoastAfter = 0.06, kHandoverGlide = 0.06, kHandoverGlideFor = 0.5;
+  constexpr double kCoastTau = 0.12, kCoastAfter = 0.06, kHandoverGlide = 0.25, kHandoverGlideFor = 0.5;
   const Eigen::Vector3d p = raw.worldFromImu.translation();
   const Eigen::Quaterniond q(raw.worldFromImu.rotation());
   if (!haveSmooth_) {
@@ -1015,9 +1015,11 @@ void DeviceTracker::UpdateOutput() {
       // Corrections over 10 cm glide 2.5x slower (they were jumps of a wrong pose).
       double tauP = offsetP_.norm() > 0.1 ? 2.5 * smoothPosition_ : smoothPosition_;
       double tauQ = smoothRotation_;
-      // After a switch of primary base the new base's light moves the pose by what the two bases disagree on
-      // (a Beyond in a 4-base room: 10 mm median, up to 36 mm). That glides whatever the smoothing setting: at
-      // 5 ms each switch was a snap of the view (and back with the next), at the default 60 ms none showed.
+      // After a switch of primary base the new base's light moves the pose by what the filter's own view of that
+      // base, refined from this device's light, disagrees with the room's (a Beyond in a 4-base room: 12-45 mm).
+      // That glides, slowly and whatever the smoothing setting: at 5 ms each switch was a snap of the view, at 60 ms
+      // still a wobble (worst kick per switch 2.6 mm median), at 0.25 s 0.9 mm, under the frame-to-frame motion.
+      // Holding the filter to the room instead, to avoid the disagreement, made tracking worse everywhere else.
       if (Now() - handedOverAt_ < kHandoverGlideFor) {
         tauP = std::max(tauP, kHandoverGlide);
         tauQ = std::max(tauQ, kHandoverGlide);

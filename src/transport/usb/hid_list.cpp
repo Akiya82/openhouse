@@ -15,6 +15,7 @@
 #endif
 #include <windows.h>
 #include <cfgmgr32.h>
+#include <devpropdef.h>
 extern "C" {
 #include <hidsdi.h>
 }
@@ -62,6 +63,20 @@ std::wstring SerialFromInstanceId(const std::wstring& id) {
   return serial;
 }
 
+uint16_t RevisionFromHardwareId(const std::wstring& id) {
+  std::wstring upper = id;
+  for (wchar_t& c : upper) c = static_cast<wchar_t>(std::towupper(c));
+  const size_t at = upper.find(L"&REV_");
+  if (at == std::wstring::npos || at + 9 > upper.size()) return 0;
+  uint16_t rev = 0;
+  for (size_t i = at + 5; i < at + 9; ++i) {
+    const wchar_t c = upper[i];
+    if (!std::iswxdigit(c)) return 0;
+    rev = static_cast<uint16_t>(rev * 16 + (c <= L'9' ? c - L'0' : c - L'A' + 10));
+  }
+  return rev;
+}
+
 #ifdef _WIN32
 namespace {
 std::wstring InstanceId(DEVINST inst) {
@@ -70,19 +85,42 @@ std::wstring InstanceId(DEVINST inst) {
   return id;
 }
 
-// The USB serial: the instance ID of the first ancestor that's a whole USB device (the HID
-// interface's parent is the USB interface on a composite device, and its parent the device).
-std::wstring UsbSerial(DEVINST inst) {
+// DEVPKEY_Device_BusReportedDeviceDesc (devpkey.h): the product string the device gave when it
+// was plugged in, kept by Windows.
+const DEVPROPKEY kBusReportedDeviceDesc = {
+    {0x540b947e, 0x8b40, 0x45bc, {0xa8, 0xa2, 0x6a, 0x0b, 0x89, 0x4c, 0xbd, 0xa2}}, 4};
+
+// The first ancestor that's a whole USB device (the HID interface's parent is the USB interface
+// on a composite device, and its parent the device), or 0; *id gets its instance ID.
+DEVINST UsbDevice(DEVINST inst, std::wstring* id) {
   for (int depth = 0; depth < 4; ++depth) {
     DEVINST parent = 0;
-    if (CM_Get_Parent(&parent, inst, 0) != CR_SUCCESS) return {};
+    if (CM_Get_Parent(&parent, inst, 0) != CR_SUCCESS) return 0;
     inst = parent;
-    const std::wstring id = InstanceId(inst);
-    std::wstring upper = id;
+    *id = InstanceId(inst);
+    std::wstring upper = *id;
     for (wchar_t& c : upper) c = static_cast<wchar_t>(std::towupper(c));
-    if (upper.rfind(L"USB\\", 0) == 0 && upper.find(L"&MI_") == std::wstring::npos) return SerialFromInstanceId(id);
+    if (upper.rfind(L"USB\\", 0) == 0 && upper.find(L"&MI_") == std::wstring::npos) return inst;
   }
-  return {};
+  return 0;
+}
+
+// The bcdDevice, from the first of the USB device's hardware IDs ("USB\VID_..&PID_..&REV_xxxx").
+uint16_t UsbRevision(DEVINST usb) {
+  wchar_t ids[512] = {};
+  ULONG size = sizeof ids - sizeof(wchar_t);
+  if (CM_Get_DevNode_Registry_PropertyW(usb, CM_DRP_HARDWAREID, nullptr, ids, &size, 0) != CR_SUCCESS) return 0;
+  return RevisionFromHardwareId(ids);
+}
+
+std::wstring UsbProduct(DEVINST usb) {
+  wchar_t text[256] = {};
+  ULONG size = sizeof text - sizeof(wchar_t);
+  DEVPROPTYPE type = 0;
+  if (CM_Get_DevNode_PropertyW(usb, &kBusReportedDeviceDesc, &type, reinterpret_cast<PBYTE>(text), &size, 0) != CR_SUCCESS ||
+      type != DEVPROP_TYPE_STRING)
+    return {};
+  return text;
 }
 
 std::string Narrow(const std::wstring& w) {
@@ -116,7 +154,12 @@ std::vector<HidEntry> ListHid(uint16_t vid) {
     e.path = Narrow(detail->DevicePath);
     if (!ParseHidPath(e.path, &e.vid, &e.pid, &e.iface)) continue;
     if (vid != 0 && e.vid != vid) continue;
-    e.serial = UsbSerial(dev.DevInst);
+    std::wstring id;
+    if (const DEVINST usb = UsbDevice(dev.DevInst, &id)) {
+      e.serial = SerialFromInstanceId(id);
+      e.release = UsbRevision(usb);
+      e.product = UsbProduct(usb);
+    }
     out.push_back(std::move(e));
   }
   SetupDiDestroyDeviceInfoList(set);
@@ -134,6 +177,8 @@ std::vector<HidEntry> ListHid(uint16_t vid) {
     e.pid = d->product_id;
     e.iface = d->interface_number;
     if (d->serial_number) e.serial = d->serial_number;
+    e.release = d->release_number;
+    if (d->product_string) e.product = d->product_string;
     out.push_back(std::move(e));
   }
   hid_free_enumeration(list);

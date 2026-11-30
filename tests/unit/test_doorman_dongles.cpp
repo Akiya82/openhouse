@@ -343,6 +343,7 @@ class Doorman : public testing::Test {
 
   void SetUp() override {
     lh::usb::g_doormanInlineIo = true;   // what was opened and written is checked right after each pass
+    lh::usb::g_doormanNoOpenThread = false;
     fake::Reset();
     configs = fs::temp_directory_path() / ("lh-doorman-dongles-test-" + std::to_string(uint64_t(Now() * 1e6)));
     for (uint32_t id : {kA1, kA2, kB1}) {   // the fake Steam config cache: no config is read over the radio
@@ -406,6 +407,10 @@ class Doorman : public testing::Test {
 };
 
 // Every interface of two dongles, interleaved and out of order.
+// The scans below go through the fake hid_enumerate on Windows too (the build there lists with
+// ListHid, which would see the real devices).
+const bool kHidapiScan = (lh::usb::g_doormanHidapiScan = true);
+
 std::vector<fake::Interface> Interleaved() {
   std::vector<fake::Interface> out;
   for (int i : {3, 1, 0, 2}) {
@@ -458,6 +463,53 @@ TEST(DoormanFind, SharedOrMissingSerialsAreNotGuessed) {
   EXPECT_EQ(found[0].serial, "OHDG-TESTA");
   EXPECT_EQ(shared, (std::map<std::string, int>{{"OHDG-", 2}, {"OHDG-TWIN", 2}}));
   fake::Reset();
+}
+
+// What ListHid gives on Windows: no device asked, the product string and version as Windows kept
+// them at plug-in. A dongle that stopped answering string requests is listed all the same.
+lh::usb::HidEntry Listed(const std::string& path, const std::wstring& serial, int iface, uint16_t release,
+                         const std::wstring& product = L"Doorman Dongle Pro Micro") {
+  lh::usb::HidEntry e;
+  e.path = path;
+  e.vid = 0x6767;
+  e.pid = 0x0727;
+  e.iface = iface;
+  e.serial = serial;
+  e.release = release;
+  e.product = product;
+  return e;
+}
+
+TEST(DoormanFind, FromAListingWithoutDeviceIo) {
+  std::vector<lh::usb::HidEntry> list;
+  for (int i : {4, 2, 0, 3, 1}) list.push_back(Listed("N" + std::to_string(i), L"NEW", i, 0x0030));
+  for (int i : {1, 3, 0, 2}) list.push_back(Listed("O" + std::to_string(i), L"OLD", i, 0x002A));
+  // Product string not kept (empty): its USB id is the Doorman's own, so it's taken.
+  for (int i = 0; i < 4; ++i) list.push_back(Listed("Q" + std::to_string(i), L"QUIET", i, 0x002A, L""));
+  // Another product on the same USB id, and another PID: left out.
+  for (int i = 0; i < 4; ++i) list.push_back(Listed("X" + std::to_string(i), L"OTHER", i, 0x002A, L"Some Gadget"));
+  list.push_back(Listed("P0", L"PID", 0, 0x002A));
+  list.back().pid = 0x0728;
+  std::map<std::string, int> shared;
+  const auto found = lh::usb::FindDoormanDongles(list, &shared);
+  ASSERT_EQ(found.size(), 3u);
+  EXPECT_EQ(found[0].serial, "OHDG-NEW");
+  EXPECT_EQ(found[0].paths, (std::array<std::string, 5>{"N0", "N1", "N2", "N3", "N4"}));
+  EXPECT_EQ(found[1].serial, "OHDG-OLD");
+  EXPECT_EQ(found[1].paths, (std::array<std::string, 5>{"O0", "O1", "O2", "O3", ""}));
+  EXPECT_EQ(found[2].serial, "OHDG-QUIET");
+  EXPECT_TRUE(shared.empty());
+}
+
+TEST(DoormanFind, AListingWithoutTheVersionTakesTheInterfacesListed) {
+  // Version unknown (0): five interfaces when a fifth is listed, four otherwise.
+  std::vector<lh::usb::HidEntry> list;
+  for (int i = 0; i < 5; ++i) list.push_back(Listed("U" + std::to_string(i), L"FIVE", i, 0));
+  for (int i = 0; i < 4; ++i) list.push_back(Listed("V" + std::to_string(i), L"FOUR", i, 0));
+  const auto found = lh::usb::FindDoormanDongles(list, nullptr);
+  ASSERT_EQ(found.size(), 2u);
+  EXPECT_EQ(found[0].paths, (std::array<std::string, 5>{"U0", "U1", "U2", "U3", "U4"}));
+  EXPECT_EQ(found[1].paths, (std::array<std::string, 5>{"V0", "V1", "V2", "V3", ""}));
 }
 
 TEST_F(Doorman, TwoDonglesEnumeratedInterleavedEachReadItsOwnSlots) {
@@ -1142,6 +1194,56 @@ TEST_F(Doorman, ADongleThatOpensWhileUnpluggedOrStoppedIsNotSetUp) {
   ASSERT_TRUE(WaitFor([] { return HandlesOf("B") == 5; }));   // its four interfaces and the writer's
   transport->Stop();   // before a pass takes it
   EXPECT_EQ(sink.Count("Doorman Dongle OHDG-TESTB opened"), 0u);
+  std::lock_guard lock(fake::m);
+  for (const auto& h : fake::handles) EXPECT_TRUE(h->closed) << h->path;
+}
+
+// A dongle whose control requests time out (#158) is still listed, and opening it takes ~90 s
+// (Windows' hidapi reads every handle's strings, 15 s each). The other dongles must not wait for
+// it: with one such dongle at SteamVR's start, the rest opened 90 s late.
+TEST_F(Doorman, ADongleSlowToOpenDoesNotHoldUpTheOthersOpening) {
+#if !(defined(HID_API_VERSION_MAJOR) && defined(HID_API_VERSION_MINOR) && HID_API_VERSION_MAJOR == 0 && HID_API_VERSION_MINOR == 15)
+  GTEST_SKIP() << "with this hidapi version an open holds the mutex for the whole call (kReleaseEarly)";
+#endif
+  lh::usb::g_doormanInlineIo = false;   // opened on threads of their own, as in the driver
+  fake::Hang("B");
+  Plug("B", L"TESTB");
+  ASSERT_TRUE(WaitFor([&] { Step(); std::lock_guard lock(fake::m); return fake::hanging == 1; }));   // B's open is stuck
+  Plug("A", L"TESTA");
+  Plug("C", L"TESTC");
+  bool bStuck = false;   // when both had opened
+  ASSERT_TRUE(WaitFor([&] {
+    Step();
+    if (sink.Count("Doorman Dongle OHDG-TESTA opened") != 1 || sink.Count("Doorman Dongle OHDG-TESTC opened") != 1) return false;
+    std::lock_guard lock(fake::m);
+    bStuck = fake::hanging == 1;
+    return true;
+  })) << "A and C waited for B's open";
+  EXPECT_TRUE(bStuck) << "A and C opened only once B's open ended";
+  EXPECT_EQ(sink.Count("Doorman Dongle OHDG-TESTB opened"), 0u);
+
+  fake::Release();   // B answers again: it opens too
+  EXPECT_TRUE(WaitFor([&] { Step(); return sink.Count("Doorman Dongle OHDG-TESTB opened") == 1; }));
+  // B's slow open is logged; A's and C's wait for the lock isn't.
+  EXPECT_EQ(sink.CountContaining("Doorman Dongle OHDG-TESTB: slow to open: interface 0 "), 1u);
+  EXPECT_EQ(sink.CountContaining("slow to open"), 1u);
+  EXPECT_EQ(sink.CountContaining("(failed)"), 0u);
+  transport->Stop();
+  std::lock_guard lock(fake::m);
+  for (const auto& h : fake::handles) EXPECT_TRUE(h->closed) << h->path;
+}
+
+// With no thread to spare for an open (std::async throws std::system_error), the dongle is opened
+// with the mutex held for the whole call, as before; the exception doesn't end the opener thread
+// (and the driver with it).
+TEST_F(Doorman, ADongleOpensWhenNoThreadCanBeStartedForItsOpen) {
+  lh::usb::g_doormanInlineIo = false;
+  lh::usb::g_doormanNoOpenThread = true;
+  Plug("A", L"TESTA");
+  ASSERT_TRUE(WaitFor([&] { Step(); return sink.Count("Doorman Dongle OHDG-TESTA opened") == 1; }));
+  EXPECT_EQ(HandlesOf("A"), 5u);   // its four interfaces and the writer's
+  transport->Stop();
+  lh::usb::g_doormanNoOpenThread = false;
   std::lock_guard lock(fake::m);
   for (const auto& h : fake::handles) EXPECT_TRUE(h->closed) << h->path;
 }

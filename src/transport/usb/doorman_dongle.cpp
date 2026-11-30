@@ -181,24 +181,35 @@ constexpr bool kReleaseEarly = false;
 // An open that took longer goes into `slow` ("interface 2 15.0 s"), with "(failed)" if it then
 // failed: that would mean it set the error string late, which the above says it doesn't.
 hid_device_* OpenPath(const std::string& path, const std::string& what, std::string* slow) {
+  using Clock = std::chrono::steady_clock;
   std::unique_lock lock(g_openMutex);
-  const auto start = std::chrono::steady_clock::now();
+  std::promise<Clock::time_point> began;   // when the call starts on its thread
+  std::future<Clock::time_point> begun;
   std::future<hid_device_*> open;
   if constexpr (kReleaseEarly) {
     try {
       if (g_doormanNoOpenThread) throw std::system_error(std::make_error_code(std::errc::resource_unavailable_try_again));
-      open = std::async(std::launch::async, [&path] { return hid_open_path(path.c_str()); });
+      begun = began.get_future();
+      open = std::async(std::launch::async, [&path, &began] {
+        began.set_value(Clock::now());
+        return hid_open_path(path.c_str());
+      });
     } catch (const std::exception&) {   // no thread to run it on: opened below, as before
     }
   }
+  Clock::time_point start;
   hid_device_* dev = nullptr;
   if (open.valid()) {
-    if (open.wait_for(kOpenAlone) == std::future_status::timeout) lock.unlock();
+    // The second counts from the call's start: a thread that starts late doesn't let the mutex go
+    // before the call has even begun.
+    start = begun.get();
+    if (open.wait_until(start + kOpenAlone) == std::future_status::timeout) lock.unlock();
     dev = open.get();
   } else {
+    start = Clock::now();
     dev = hid_open_path(path.c_str());   // the whole call under the mutex
   }
-  const std::chrono::duration<double> took = std::chrono::steady_clock::now() - start;
+  const std::chrono::duration<double> took = Clock::now() - start;
   if (took > kOpenAlone) {
     char b[80];
     std::snprintf(b, sizeof b, "%s%s %.1f s%s", slow->empty() ? "" : ", ", what.c_str(), took.count(), dev ? "" : " (failed)");

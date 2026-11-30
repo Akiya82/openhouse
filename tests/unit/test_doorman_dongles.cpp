@@ -1220,6 +1220,10 @@ TEST_F(Doorman, ADongleSlowToOpenDoesNotHoldUpTheOthersOpening) {
 
   fake::Release();   // B answers again: it opens too
   EXPECT_TRUE(WaitFor([&] { Step(); return sink.Count("Doorman Dongle OHDG-TESTB opened") == 1; }));
+  // B's slow open is logged; A's and C's wait for the lock isn't.
+  EXPECT_EQ(sink.CountContaining("Doorman Dongle OHDG-TESTB: slow to open: interface 0 "), 1u);
+  EXPECT_EQ(sink.CountContaining("slow to open"), 1u);
+  EXPECT_EQ(sink.CountContaining("(failed)"), 0u);
   transport->Stop();
   std::lock_guard lock(fake::m);
   for (const auto& h : fake::handles) EXPECT_TRUE(h->closed) << h->path;

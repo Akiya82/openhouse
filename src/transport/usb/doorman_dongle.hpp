@@ -262,6 +262,7 @@ class DoormanDongle {
   std::atomic<bool> openerDone_{false};
   std::array<hid_device_*, kDoormanInterfaces> openedDevs_{};   // the opener's result: every interface or none
   hid_device_* openedWriteDev_ = nullptr;
+  std::string openedSlow_;   // the opener's opens that took over a second, logged when it's taken
   bool TakeOpened();   // reader thread: the dongle, once the opener has opened it
   double nextOpen_ = 0, nextLive_ = 0, nextStats_ = 0, nextLinkLog_ = 0;
   int statsSlot_ = 0, statsSeq_ = -1;

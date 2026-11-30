@@ -167,19 +167,30 @@ std::mutex g_openMutex;
 // strings: its opens don't take this long.)
 constexpr auto kOpenAlone = std::chrono::seconds(1);
 
-hid_device_* OpenPath(const std::string& path) {
+// An open that took longer goes into `slow` ("interface 2 15.0 s"), with "(failed)" if it then
+// failed: that would mean it set the error string late, which the above says it doesn't.
+hid_device_* OpenPath(const std::string& path, const std::string& what, std::string* slow) {
   std::unique_lock lock(g_openMutex);
+  const auto start = std::chrono::steady_clock::now();
   auto open = std::async(std::launch::async, [&path] { return hid_open_path(path.c_str()); });
   if (open.wait_for(kOpenAlone) == std::future_status::timeout) lock.unlock();
-  return open.get();
+  hid_device_* dev = open.get();
+  const std::chrono::duration<double> took = std::chrono::steady_clock::now() - start;
+  if (took > kOpenAlone) {
+    char b[80];
+    std::snprintf(b, sizeof b, "%s%s %.1f s%s", slow->empty() ? "" : ", ", what.c_str(), took.count(), dev ? "" : " (failed)");
+    *slow += b;
+  }
+  return dev;
 }
 
 // Every interface of a dongle, or none (a slot on a missing interface would never be heard); with
 // writeHandle, a second handle on interface 0 for the writer thread too.
 void OpenInterfaces(const std::array<std::string, kDoormanInterfaces>& paths,
-                    std::array<hid_device_*, kDoormanInterfaces>* devs, hid_device_** writeDev, bool writeHandle) {
+                    std::array<hid_device_*, kDoormanInterfaces>* devs, hid_device_** writeDev, bool writeHandle,
+                    std::string* slow) {
   for (size_t i = 0; i < paths.size() && !paths[i].empty(); ++i) {
-    (*devs)[i] = OpenPath(paths[i]);
+    (*devs)[i] = OpenPath(paths[i], "interface " + std::to_string(i), slow);
     if (!(*devs)[i]) {
       for (auto& d : *devs) if (d) { hid_close(d); d = nullptr; }
       return;
@@ -188,7 +199,7 @@ void OpenInterfaces(const std::array<std::string, kDoormanInterfaces>& paths,
   }
   // Blocking: the writer thread waits in hid_write, not the reader. None: Send writes from the
   // reader thread, as before.
-  if (writeHandle) *writeDev = OpenPath(paths[0]);
+  if (writeHandle) *writeDev = OpenPath(paths[0], "writer", slow);
 }
 }  // namespace
 
@@ -197,12 +208,12 @@ bool DoormanDongle::Open(const DoormanDongleFound& found, double now) {
   if (opener_.joinable() || now < nextOpen_) return false;   // still opening, or tried less than 2 s ago
   nextOpen_ = now + 2.0;
   if (g_doormanInlineIo) {
-    OpenInterfaces(found.paths, &openedDevs_, &openedWriteDev_, false);
+    OpenInterfaces(found.paths, &openedDevs_, &openedWriteDev_, false, &openedSlow_);
     return TakeOpened();
   }
   openerDone_ = false;
   opener_ = std::thread([this, paths = found.paths] {
-    OpenInterfaces(paths, &openedDevs_, &openedWriteDev_, true);
+    OpenInterfaces(paths, &openedDevs_, &openedWriteDev_, true, &openedSlow_);
     openerDone_ = true;
   });
   return false;
@@ -213,6 +224,7 @@ bool DoormanDongle::TakeOpened() {
     if (!openerDone_) return false;
     opener_.join();
   }
+  if (!openedSlow_.empty()) log_(LogLevel::Warn, "Doorman Dongle " + serial_ + ": slow to open: " + std::exchange(openedSlow_, {}));
   if (!openedDevs_[0]) return false;   // not opened (all or nothing)
   devs_ = std::exchange(openedDevs_, {});
   dev_ = devs_[0];

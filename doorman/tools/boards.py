@@ -225,6 +225,7 @@ def make_zip(b, build, out):
     files = {}
     if b['kind'] == 'index_radio':
         files['image.bin'] = build / f'{stem}.bin'
+        files['image-nosd.bin'] = build / f'{stem}_nosd.bin'   # for a radio with no SoftDevice (app at 0x1000)
     else:
         files[install_entry(b)] = build / (f'{stem}.uf2' if b['bootloader'] == 'uf2' else f'{stem}.hex')
         files['bank-a.bin'] = build / f'{stem}_a.bin'

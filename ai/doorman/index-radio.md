@@ -132,6 +132,9 @@ Dongles for one already running Doorman). It does what `radiotool flash` does, i
 * the reference `.dat` from SteamVR's newest `drivers/indexhmd/resources/firmware/radio/gd_*_dfu.zip`;
 * one radio only: the `-RYB` radio (Bluetooth, base station power) is kept, the other is flashed;
   none is offered while one already runs Doorman;
-* refuses (and exits the bootloader) unless the bootloader's application starts at `0x26000` and the
-  reference is hardware `0x2102`; the version is the one the bootloader holds;
+* refuses (and exits the bootloader) unless the bootloader's application starts at `0x26000` (S140 kept below
+  it) or `0x1000` (no SoftDevice: some headsets' non-Bluetooth radio ships that way) and the reference is
+  hardware `0x2102`; the version is the one the bootloader holds. `0x1000` takes `image-nosd.bin`, the same
+  image linked there (`ld/app_idx_nosd.ld`); restoring stock there is refused (SteamVR's package only has the
+  application for the S140 layout);
 * the image is `firmwares/dongle/doorman-index.bin` (`build/doorman_dongle_idx.bin`).

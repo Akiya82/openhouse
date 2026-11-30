@@ -65,7 +65,7 @@ build/zips/%.zip: ../boards/%.json ../tools/boards.py ../common/doorman_versions
 	@mkdir -p build/zips
 	python3 ../tools/boards.py zip $* build $@
 $(foreach v,$(VARIANTS),$(eval build/zips/$(v).zip: build/doorman_dongle_$(v).hex build/doorman_dongle_$(v)_a.bin build/doorman_dongle_$(v)_b.bin $(if $(filter uf2,$(bootloader_$(v))),build/doorman_dongle_$(v).uf2)))
-build/zips/idx.zip: build/doorman_dongle_idx.bin
+build/zips/idx.zip: build/doorman_dongle_idx.bin build/doorman_dongle_idx_nosd.bin
 zips: $(foreach v,$(VARIANTS),build/zips/$(v).zip) build/zips/idx.zip
 
 # The nRF52833 builds (the generic boards): both banks and the install image.
@@ -81,7 +81,16 @@ build/doorman_dongle_idx.elf: Makefile build/board_idx.h $(call sources,nrf52840
 build/doorman_dongle_idx.bin: build/doorman_dongle_idx.elf
 	$(OBJCOPY) -O binary $< $@
 	truncate -s %4 $@
-idx: build/doorman_dongle_idx.bin
+# The same image linked at 0x1000, for an Index radio whose bootloader has no SoftDevice below the application.
+build/doorman_dongle_idx_nosd.elf: Makefile build/board_idx.h $(call sources,nrf52840) $(call startup,idx) src/*.h ../common/*.h $(NRFX)/mdk/nrf_common.ld ld/app_idx_nosd.ld
+	@mkdir -p build
+	$(CC) $(CFLAGS) $(call chip_flags,idx) $(call board_flags,idx) $(call sources,nrf52840) $(call startup,idx) \
+	  $(LDFLAGS) -Tld/app_idx_nosd.ld -Wl,-Map=build/doorman_dongle_idx_nosd.map -o $@
+	arm-none-eabi-size $@
+build/doorman_dongle_idx_nosd.bin: build/doorman_dongle_idx_nosd.elf
+	$(OBJCOPY) -O binary $< $@
+	truncate -s %4 $@
+idx: build/doorman_dongle_idx.bin build/doorman_dongle_idx_nosd.bin
 
 # a bank image as raw bytes from its first address, padded to whole words
 build/%_a.bin: build/%_a.elf

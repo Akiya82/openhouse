@@ -679,10 +679,14 @@ std::vector<uint8_t> BankImage(const DoormanDongleInfo& d) {
 // The dongle firmware this package carries (its boards' zips), 0 if it has none.
 uint16_t PackagedDongleVersion() { return lh::dongle_firmware::PackageVersion(DongleFolder()); }
 
-// The Index radio's image (its zip's image.bin).
+// The Index radio's image (its zip's image.bin), and beside it image-nosd.bin, the same linked for a radio
+// without a SoftDevice (FlashIndexRadio picks by what the bootloader reports).
 fs::path IndexImage() {
   for (const auto& b : lh::doorman_boards::kBoards)
-    if (b.indexRadio) return Extracted(b, "image.bin");
+    if (b.indexRadio) {
+      Extracted(b, "image-nosd.bin");   // openhouse-idx-image-nosd.bin; an older package has none
+      return Extracted(b, "image.bin");
+    }
   return {};
 }
 

@@ -857,7 +857,7 @@ void ReleaseDeviceHandles() {
 // ---- the Index HMD's radio ----
 
 namespace {
-constexpr uint32_t kIndexAppBase = 0x26000, kIndexHw = 0x2102;   // S140 6.1.1 layout; Valve's radio hardware id
+constexpr uint32_t kIndexAppBase = 0x26000, kIndexAppBaseNoSd = 0x1000, kIndexHw = 0x2102;   // S140 6.1.1 layout; Valve's radio hardware id
 
 std::string Upper(std::string s) {
   for (auto& c : s) c = char(std::toupper(static_cast<unsigned char>(c)));
@@ -930,7 +930,10 @@ bool TriggerIndexRadioDfu(const std::string& serial) {
   }
   hid_free_enumeration(list);
   g_dfuWhy = sent ? "" : found == 0 ? "not found" : opened == 0 ? "in use" : "refused" + (refused.empty() ? "" : ": " + refused);
-  return sent;
+  // The radio resets into its bootloader as it takes the command, often before the request completes: Windows then
+  // fails it ("a device attached to the system is not functioning", 0x1F). Reached is enough; whether it worked
+  // is whether the bootloader shows up (FlashIndexRadio waits for it).
+  return sent || opened > 0;
 }
 
 bool FlashIndexRadio(const std::string& serial, const std::function<bool()>& enterDfu, const std::string& imagePath,
@@ -979,15 +982,36 @@ bool FlashIndexRadio(const std::string& serial, const std::function<bool()>& ent
       for (const auto& p : dfu::FindValveBootloaders())
         if (match(p)) port = p.port;
     }
-    if (port.empty()) { *error = "the radio didn't come up in its bootloader, power cycle the headset and try again"; return false; }
+    if (port.empty()) {
+      *error = "the radio didn't come up in its bootloader" + (g_dfuWhy.empty() ? "" : " (" + g_dfuWhy + ")") +
+               ", power cycle the headset and try again";
+      return false;
+    }
     Sleep(500);   // let the port settle
   }
   // Only an Index radio: its bootloader's application starts at 0x26000 and the reference is Valve's radio.
   uint32_t version = 0, appBase = 0, hw = 0;
   if (!dfu::ValveBootloaderInfo(port, &version, &appBase, error)) { dfu::ValveBootloaderExit(port); return false; }
+  // Some headsets' non-Bluetooth radio has no SoftDevice: its bootloader starts the application at 0x1000. Ours
+  // doesn't use the SoftDevice, so the same image linked there (image-nosd.bin, extracted beside image.bin) runs as well.
+  // SteamVR's package only holds the application for the SoftDevice layout: no restore there yet.
+  if (appBase == kIndexAppBaseNoSd) {
+    if (imagePath.empty()) {
+      dfu::ValveBootloaderExit(port);
+      *error = "restoring this radio isn't supported yet (no SoftDevice on it), nothing was written";
+      return false;
+    }
+    auto nosd = std::filesystem::path(std::u8string(imagePath.begin(), imagePath.end()));   // ...-image.bin -> ...-image-nosd.bin
+    nosd.replace_filename(nosd.stem().u8string() + u8"-nosd" + nosd.extension().u8string());
+    std::ifstream in(nosd, std::ios::binary);
+    image.data.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    if (image.data.size() < 1024) { dfu::ValveBootloaderExit(port); *error = "this package has no image for this radio, nothing was written"; return false; }
+    image.data.resize((image.data.size() + 3) & ~size_t(3), 0xFF);
+    image.base = kIndexAppBaseNoSd;
+  }
   std::vector<uint8_t> packet;
   if (!dfu::ValveInitPacket(dat, version, image.data, &packet, &hw, error)) { dfu::ValveBootloaderExit(port); return false; }
-  if (appBase != kIndexAppBase || hw != kIndexHw) {
+  if (appBase != image.base || hw != kIndexHw) {
     dfu::ValveBootloaderExit(port);
     char text[128];
     std::snprintf(text, sizeof text, "this isn't an Index radio (application at 0x%X, hardware 0x%X), nothing was written", appBase, hw);

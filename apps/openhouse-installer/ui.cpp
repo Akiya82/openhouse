@@ -2022,7 +2022,8 @@ void Ui::DonglePage() {
           if (BigButton("Restore SteamVR's radio firmware", bw)) ask("", [d] { return RebootToBootloader(d); }, true);
           ImGui::PopID();
         }
-        const std::string pick = ours || indexRestoreOnly_ ? "" : PickIndexRadio(seen.indexRadios);
+        // A radio in its bootloader is the one to recover: offer no other until it's back.
+        const std::string pick = ours || indexRestoreOnly_ || !seen.indexBootloaders.empty() ? "" : PickIndexRadio(seen.indexRadios);
         if (!pick.empty() && BigButton(("Valve Index radio " + pick).c_str(), bw)) ask(pick, [pick] { return TriggerIndexRadioDfu(pick); }, false);
         if (!ours)
           for (const auto& serial : seen.indexBootloaders) {

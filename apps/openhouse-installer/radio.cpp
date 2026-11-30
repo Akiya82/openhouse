@@ -879,12 +879,14 @@ std::vector<std::string> FindIndexRadios() {
   return out;
 }
 
-// The "-RYB" radio carries the headset's Bluetooth (base station power): keep it. Then the lowest
-// serial, so the same one is picked every time.
+// A headset's radios come in a pair: "-RYB" carries the Bluetooth (base station power) and is never flashed;
+// the other one is. No "-RYB" beside it: not a headset's pair (another Valve receiver), nothing offered.
 std::string PickIndexRadio(const std::vector<std::string>& serials) {
+  const auto ryb = [](const std::string& s) { return s.size() >= 4 && s.compare(s.size() - 4, 4, "-RYB") == 0; };
+  if (std::none_of(serials.begin(), serials.end(), ryb)) return "";
   for (const auto& s : serials)
-    if (s.size() < 4 || s.compare(s.size() - 4, 4, "-RYB") != 0) return s;
-  return serials.empty() ? "" : serials.front();
+    if (!ryb(s)) return s;
+  return "";
 }
 
 std::string IndexRadioPackage(const std::string& steamvrRoot) {

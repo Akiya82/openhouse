@@ -564,11 +564,24 @@ bool ValveBootloaderInfo(const std::string& portName, uint32_t* version, uint32_
   bool alive = false;
   for (int i = 0; i < 6 && !alive; ++i) alive = dfu.Request({kPing, uint8_t(i + 1)}, nullptr, 0.5, error);
   if (!alive) { *error = "the bootloader on " + portName + " didn't answer"; return false; }
-  std::vector<uint8_t> r;
-  if (!dfu.Request({0x0B, 1}, &r, 2.0, error)) return false;   // firmware version of image 1: the application
-  if (r.size() < 13) { *error = "short version reply"; return false; }
-  *version = Get32(r.data() + 1);
-  *appAddress = Get32(r.data() + 5);
+  // Firmware version, by image: 0 the bootloader, then the SoftDevice when there is one, then the application
+  // (type 1) when its bank is valid. Image 1 is the SoftDevice on an Index radio (at 0x1000, its own version).
+  // No valid application (an interrupted update): it goes where the SoftDevice ends, the version is 0.
+  uint32_t sdEnd = 0x1000;
+  for (uint8_t image = 1; image <= 3; ++image) {
+    std::vector<uint8_t> r;
+    if (!dfu.Request({0x0B, image}, &r, 2.0, error)) return false;
+    if (r.size() < 13) { *error = "short version reply"; return false; }
+    if (r[0] == 0x00) sdEnd = Get32(r.data() + 5) + Get32(r.data() + 9);   // SoftDevice: address + size
+    if (r[0] == 0x01) {
+      *version = Get32(r.data() + 1);
+      *appAddress = Get32(r.data() + 5);
+      return true;
+    }
+    if (r[0] != 0x00) break;
+  }
+  *version = 0;
+  *appAddress = sdEnd;
   return true;
 }
 

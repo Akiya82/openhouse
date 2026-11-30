@@ -857,7 +857,7 @@ void ReleaseDeviceHandles() {
 // ---- the Index HMD's radio ----
 
 namespace {
-constexpr uint32_t kIndexAppBase = 0x26000, kIndexAppBaseNoSd = 0x1000, kIndexHw = 0x2102;   // S140 6.1.1 layout; Valve's radio hardware id
+constexpr uint32_t kIndexAppBase = 0x26000, kIndexHw = 0x2102;   // S140 6.1.1 layout; Valve's radio hardware id
 
 std::string Upper(std::string s) {
   for (auto& c : s) c = char(std::toupper(static_cast<unsigned char>(c)));
@@ -992,26 +992,9 @@ bool FlashIndexRadio(const std::string& serial, const std::function<bool()>& ent
   // Only an Index radio: its bootloader's application starts at 0x26000 and the reference is Valve's radio.
   uint32_t version = 0, appBase = 0, hw = 0;
   if (!dfu::ValveBootloaderInfo(port, &version, &appBase, error)) { dfu::ValveBootloaderExit(port); return false; }
-  // Some headsets' non-Bluetooth radio has no SoftDevice: its bootloader starts the application at 0x1000. Ours
-  // doesn't use the SoftDevice, so the same image linked there (image-nosd.bin, extracted beside image.bin) runs as well.
-  // SteamVR's package only holds the application for the SoftDevice layout: no restore there yet.
-  if (appBase == kIndexAppBaseNoSd) {
-    if (imagePath.empty()) {
-      dfu::ValveBootloaderExit(port);
-      *error = "restoring this radio isn't supported yet (no SoftDevice on it), nothing was written";
-      return false;
-    }
-    auto nosd = std::filesystem::path(std::u8string(imagePath.begin(), imagePath.end()));   // ...-image.bin -> ...-image-nosd.bin
-    nosd.replace_filename(nosd.stem().u8string() + u8"-nosd" + nosd.extension().u8string());
-    std::ifstream in(nosd, std::ios::binary);
-    image.data.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
-    if (image.data.size() < 1024) { dfu::ValveBootloaderExit(port); *error = "this package has no image for this radio, nothing was written"; return false; }
-    image.data.resize((image.data.size() + 3) & ~size_t(3), 0xFF);
-    image.base = kIndexAppBaseNoSd;
-  }
   std::vector<uint8_t> packet;
   if (!dfu::ValveInitPacket(dat, version, image.data, &packet, &hw, error)) { dfu::ValveBootloaderExit(port); return false; }
-  if (appBase != image.base || hw != kIndexHw) {
+  if (appBase != kIndexAppBase || hw != kIndexHw) {
     dfu::ValveBootloaderExit(port);
     char text[128];
     std::snprintf(text, sizeof text, "this isn't an Index radio (application at 0x%X, hardware 0x%X), nothing was written", appBase, hw);

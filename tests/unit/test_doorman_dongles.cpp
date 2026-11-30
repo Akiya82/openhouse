@@ -343,6 +343,7 @@ class Doorman : public testing::Test {
 
   void SetUp() override {
     lh::usb::g_doormanInlineIo = true;   // what was opened and written is checked right after each pass
+    lh::usb::g_doormanNoOpenThread = false;
     fake::Reset();
     configs = fs::temp_directory_path() / ("lh-doorman-dongles-test-" + std::to_string(uint64_t(Now() * 1e6)));
     for (uint32_t id : {kA1, kA2, kB1}) {   // the fake Steam config cache: no config is read over the radio
@@ -1201,6 +1202,9 @@ TEST_F(Doorman, ADongleThatOpensWhileUnpluggedOrStoppedIsNotSetUp) {
 // (Windows' hidapi reads every handle's strings, 15 s each). The other dongles must not wait for
 // it: with one such dongle at SteamVR's start, the rest opened 90 s late.
 TEST_F(Doorman, ADongleSlowToOpenDoesNotHoldUpTheOthersOpening) {
+#if !(defined(HID_API_VERSION_MAJOR) && defined(HID_API_VERSION_MINOR) && HID_API_VERSION_MAJOR == 0 && HID_API_VERSION_MINOR == 15)
+  GTEST_SKIP() << "with this hidapi version an open holds the mutex for the whole call (kReleaseEarly)";
+#endif
   lh::usb::g_doormanInlineIo = false;   // opened on threads of their own, as in the driver
   fake::Hang("B");
   Plug("B", L"TESTB");
@@ -1225,6 +1229,21 @@ TEST_F(Doorman, ADongleSlowToOpenDoesNotHoldUpTheOthersOpening) {
   EXPECT_EQ(sink.CountContaining("slow to open"), 1u);
   EXPECT_EQ(sink.CountContaining("(failed)"), 0u);
   transport->Stop();
+  std::lock_guard lock(fake::m);
+  for (const auto& h : fake::handles) EXPECT_TRUE(h->closed) << h->path;
+}
+
+// With no thread to spare for an open (std::async throws std::system_error), the dongle is opened
+// with the mutex held for the whole call, as before; the exception doesn't end the opener thread
+// (and the driver with it).
+TEST_F(Doorman, ADongleOpensWhenNoThreadCanBeStartedForItsOpen) {
+  lh::usb::g_doormanInlineIo = false;
+  lh::usb::g_doormanNoOpenThread = true;
+  Plug("A", L"TESTA");
+  ASSERT_TRUE(WaitFor([&] { Step(); return sink.Count("Doorman Dongle OHDG-TESTA opened") == 1; }));
+  EXPECT_EQ(HandlesOf("A"), 5u);   // its four interfaces and the writer's
+  transport->Stop();
+  lh::usb::g_doormanNoOpenThread = false;
   std::lock_guard lock(fake::m);
   for (const auto& h : fake::handles) EXPECT_TRUE(h->closed) << h->path;
 }

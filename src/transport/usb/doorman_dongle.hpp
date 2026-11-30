@@ -49,6 +49,8 @@ class ReportDecoder;
 extern bool g_doormanInlineIo;
 // Tests: ScanDoormanDongles lists through hid_enumerate (theirs, fake) on Windows too.
 extern bool g_doormanHidapiScan;
+// Tests: no thread can be started for a dongle's hid_open_path (as when std::async throws).
+extern bool g_doormanNoOpenThread;
 
 // The dongle's USB data interfaces: interface 0 carries commands and replies, slot s streams on
 // interface s % (its count) (dongle-fw usb_descriptors.c): five from firmware 0x002B, four before.

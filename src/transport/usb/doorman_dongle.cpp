@@ -10,6 +10,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <future>
+#include <system_error>
 #include <utility>
 
 #include "device_config.hpp"
@@ -155,6 +156,8 @@ DoormanDongle::DoormanDongle(std::string serial, IInputSink* sink, ReportDecoder
 
 DoormanDongle::~DoormanDongle() { Close(); }
 
+bool g_doormanNoOpenThread = false;
+
 namespace {
 // One hid_open_path at a time: it resets and sets hidapi's process-wide error string, which
 // parallel opens would free twice.
@@ -163,18 +166,38 @@ std::mutex g_openMutex;
 // serial, manufacturer and product strings from the device last, after every write of that error
 // string: a dongle whose control requests time out (#158) takes 15 s per handle there, ~90 s per
 // dongle, and every other dongle waited that long to open. Still waiting after this long, an open
-// is in those reads (all before them is local), so the next one goes ahead. (Linux reads no
-// strings: its opens don't take this long.)
+// is in those reads (all before them is local), so the next one goes ahead. On Linux,
+// hid_open_path writes the error string after open() and one ioctl, which return at once: the
+// early release doesn't come into play there.
 constexpr auto kOpenAlone = std::chrono::seconds(1);
+// That order is hidapi 0.15's code, not something hidapi promises: with another version each open
+// holds the mutex for the whole call, as before.
+#if defined(HID_API_VERSION_MAJOR) && defined(HID_API_VERSION_MINOR) && HID_API_VERSION_MAJOR == 0 && HID_API_VERSION_MINOR == 15
+constexpr bool kReleaseEarly = true;
+#else
+constexpr bool kReleaseEarly = false;
+#endif
 
 // An open that took longer goes into `slow` ("interface 2 15.0 s"), with "(failed)" if it then
 // failed: that would mean it set the error string late, which the above says it doesn't.
 hid_device_* OpenPath(const std::string& path, const std::string& what, std::string* slow) {
   std::unique_lock lock(g_openMutex);
   const auto start = std::chrono::steady_clock::now();
-  auto open = std::async(std::launch::async, [&path] { return hid_open_path(path.c_str()); });
-  if (open.wait_for(kOpenAlone) == std::future_status::timeout) lock.unlock();
-  hid_device_* dev = open.get();
+  std::future<hid_device_*> open;
+  if constexpr (kReleaseEarly) {
+    try {
+      if (g_doormanNoOpenThread) throw std::system_error(std::make_error_code(std::errc::resource_unavailable_try_again));
+      open = std::async(std::launch::async, [&path] { return hid_open_path(path.c_str()); });
+    } catch (const std::exception&) {   // no thread to run it on: opened below, as before
+    }
+  }
+  hid_device_* dev = nullptr;
+  if (open.valid()) {
+    if (open.wait_for(kOpenAlone) == std::future_status::timeout) lock.unlock();
+    dev = open.get();
+  } else {
+    dev = hid_open_path(path.c_str());   // the whole call under the mutex
+  }
   const std::chrono::duration<double> took = std::chrono::steady_clock::now() - start;
   if (took > kOpenAlone) {
     char b[80];

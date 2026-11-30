@@ -560,6 +560,9 @@ static void handle_lpc_frame(const uint8_t *f, uint32_t n)
 #ifdef DML_IDX
   case 'l': reply2('l', n >= 2 ? f[1] : 0); lead0 = n >= 2 && f[1] != 0; return;   /* reply, then switch */
   case 0x81: reply2(0x82, 0x01); return;                   /* stock constant (0x9434) */
+  case 'u': reply2('u', 0x03); return;                     /* stock constant (radio 1632527453, 0x8ae8): Shiftall's
+                                                              FlipVR main firmware asks it, and streams nothing until
+                                                              it's answered (Valve's and Tundra's never ask) */
   case 0x83: gpio_request(f, (uint8_t)n); return;
   case 0xA0: case 'o': case 'W': case '^': case 'a': case 'b': case 'e': case 'k': case '_': case '`':
   case '"': case 0x90: case 'f': case 'd': case 'm':

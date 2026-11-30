@@ -457,6 +457,8 @@ RadioModel ModelFor(uint32_t hwid) {
       {0x84020109, "VIVE Tracker 3.0", RadioFamily::Newer},
       {0x81020006, "VIVE Pro Controller", RadioFamily::Newer},
       {0xf0000109, "Tundra Tracker", RadioFamily::Newer},
+      {0xe8000009, "Shiftall FlipVR Controller", RadioFamily::Newer},
+      {0xe8010009, "Shiftall GripVR Controller", RadioFamily::Newer},
       {0x84010004, "VIVE Tracker 1.0", RadioFamily::Tracker10},
       {0x81010500, "VIVE Controller", RadioFamily::Tracker10},
   };
@@ -496,6 +498,9 @@ fs::path StockRadioImage(const fs::path& steamvr, uint32_t hwid) {
   if (f.empty() && IndexControllerRadio(hwid)) f = StockRadioImageExact(steamvr, 0x110f0009);
   // A Tundra revision SteamVR has no entry for: Tundra's own radio file.
   if (f.empty() && TundraTracker(hwid)) f = StockRadioImageExact(steamvr, 0xf0000109);
+  // Shiftall's FlipVR and GripVR run Valve's radio build 1632527453, byte for byte Tundra's file (their own
+  // manifest names nrf52_20210924v1632527453.fw): without Shiftall's driver installed, Tundra's.
+  if (f.empty() && (hwid == 0xe8000009 || hwid == 0xe8010009)) f = StockRadioImageExact(steamvr, 0xf0000109);
   // HTC's 3.0 tracker (0x84020109) isn't in SteamVR's manifests, but it runs the Index controller's
   // radio build (1562882729), so it gets that file.
   if (f.empty() && (hwid >> 24) == 0x84 && ((hwid >> 16) & 0xff) >= 0x02) f = StockRadioImageExact(steamvr, 0x110f0009);

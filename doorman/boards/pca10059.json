@@ -8,8 +8,13 @@
   "led": {
     "pin": "P0.06",
     "active_low": true,
-    "rgb": ["P0.08", "P1.09", "P0.12"]
+    "rgb": [
+      "P0.08",
+      "P1.09",
+      "P0.12"
+    ]
   },
   "regout0_3v0": true,
-  "pair_page": "0xDA000"
+  "pair_page": "0xDA000",
+  "slimevr_board": "nrf52840dongle"
 }

@@ -1,0 +1,19 @@
+{
+  "id": 22,
+  "display": "etee Dongle",
+  "product": "Dongle etee",
+  "note": "SlimeVR receiver (UF2)",
+  "soc": "nrf52840",
+  "bootloader": "uf2",
+  "led": {
+    "pin": "P0.07",
+    "active_low": true,
+    "rgb": [
+      "P1.09",
+      "P1.15",
+      "P0.07"
+    ]
+  },
+  "pair_page": "0xEC000",
+  "slimevr_board": "etee_dongle_uf2"
+}

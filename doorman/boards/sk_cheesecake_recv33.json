@@ -1,0 +1,22 @@
+{
+  "id": 9,
+  "display": "SK Cheesecake Receiver 33",
+  "product": "Dongle SK Cheesecake RECV33",
+  "note": "SlimeVR receiver (UF2)",
+  "soc": "nrf52833",
+  "bootloader": "uf2",
+  "led": {
+    "ws2812_spi": {
+      "mosi": "P1.09",
+      "sck": "P0.02"
+    }
+  },
+  "fem": {
+    "ctx": "P0.17",
+    "crx": "P0.15",
+    "txpower": "Neg4dBm"
+  },
+  "regout0_3v0": true,
+  "pair_page": "0x5F000",
+  "slimevr_board": "sk_cheesecake_recv33"
+}

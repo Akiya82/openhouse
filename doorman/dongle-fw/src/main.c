@@ -37,16 +37,49 @@ extern uint32_t __isr_vector[];
 /* LEDs on PWM0 at 1 kHz, so they can pulse. A first-edge-rising PWM is low for COMP of TOP counts: an active-low
    LED is lit for COMP, an active-high one for TOP - COMP. A board with an RGB LED (the PCA10059 and the Holyiot
    21017, a copy of it) shows everything on it; other boards on their one LED. */
-#define HAVE_RGB BOARD_HAS_RGB
+#ifndef BOARD_HAS_WS2812_SPI
+#define BOARD_HAS_WS2812_SPI 0
+#endif
+#define HAVE_RGB (BOARD_HAS_RGB || BOARD_HAS_WS2812_SPI)
+#if BOARD_HAS_WS2812_SPI
+/* Single WS2812B driven over 4 MHz SPIM2 (one 8-bit SPI frame per WS2812 bit: 0x70 = 1, 0x40 = 0). */
+static uint8_t ws_buf[24];
+static uint8_t ws_on;
+static void led_ws_init(void)
+{
+  NRF_SPIM2->PSEL.SCK  = BOARD_WS2812_SCK_PIN;
+  NRF_SPIM2->PSEL.MOSI = BOARD_WS2812_MOSI_PIN;
+  NRF_SPIM2->PSEL.MISO = 0xFFFFFFFFu;
+  NRF_SPIM2->CONFIG = 0;
+  NRF_SPIM2->FREQUENCY = 0x40000000u;         /* 4 Mbps */
+  NRF_SPIM2->ENABLE = 7;
+  ws_on = 1;
+}
+static void led_set(uint8_t r, uint8_t g, uint8_t b)
+{
+  static uint32_t last = 0xFFFFFFFFu;
+  if (!ws_on) led_ws_init();
+  /* Scale 0-255 down to 0-31 so a bare WS2812B isn't blinding. */
+  const uint32_t grb = ((uint32_t)(g >> 3) << 16) | ((uint32_t)(r >> 3) << 8) | (uint32_t)(b >> 3);
+  if (grb == last) return;
+  last = grb;
+  while (NRF_SPIM2->EVENTS_STARTED && !NRF_SPIM2->EVENTS_END) {}
+  NRF_SPIM2->EVENTS_STARTED = 0;
+  NRF_SPIM2->EVENTS_END = 0;
+  for (int i = 0; i < 24; i++) ws_buf[i] = ((grb >> (23 - i)) & 1u) ? 0x70u : 0x40u;
+  NRF_SPIM2->TXD.PTR = (uint32_t)ws_buf;
+  NRF_SPIM2->TXD.MAXCNT = sizeof ws_buf;
+  NRF_SPIM2->TASKS_START = 1;
+}
+#elif BOARD_HAS_LED
 #if BOARD_HAS_RGB
 static const uint8_t led_pins[3] = { BOARD_RGB_R_PIN, BOARD_RGB_G_PIN, BOARD_RGB_B_PIN };
 #define LED_N 3
-#elif BOARD_HAS_LED
+#else
 static const uint8_t led_pins[1] = { BOARD_LED_PORT * 32 + BOARD_LED_PIN };
 #define LED_N 1
 #endif
 #define LED_ACTIVE_LOW BOARD_LED_ACTIVE_LOW
-#if BOARD_HAS_LED
 #define RGB_TOP 1000u
 static uint16_t led_seq[4];
 static uint8_t led_pwm_on;
@@ -417,7 +450,7 @@ int main(void) {
         else if (sat == 3) { period = 150; on = 75; }
         else { period = tud_mounted() ? 1000 : 200; on = period / 10; }
         const int lit = ms_ticks % period < on; (void)lit;   /* (no LED on some boards) */
-#if BOARD_HAS_LED
+#if BOARD_HAS_LED || BOARD_HAS_WS2812_SPI
         const uint8_t pl = pulse(ms_ticks, 2000);
 #if HAVE_RGB
         LED_OFF();                                              /* (its plain green LED: the RGB one shows it all) */

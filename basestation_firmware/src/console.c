@@ -16,7 +16,11 @@
 #include "multi.h"
 
 /* ---- tiny printf: %d %u %x %X %s %c %f (%.Nf), width + '0' pad ---- */
-static void out(const char *s, unsigned n) { usb_cdc_write(s, n); }
+/* Where the output goes: the USB console, or (console_exec) the writer of the UART the
+ * Bluetooth chip talks on. */
+static void usb_out(const char *s, unsigned n) { usb_cdc_write(s, n); }
+static void (*sink)(const char *s, unsigned n) = usb_out;
+static void out(const char *s, unsigned n) { sink(s, n); }
 
 static void put_uint(uint32_t v, unsigned base, int width, char pad, bool upper)
 {
@@ -501,6 +505,13 @@ static void handle(char *line)
     else if (!strcmp(cmd, "isp")) { con_printf("entering ISP\n"); sys_delay_ms(50); iap_reinvoke_isp(); }
     else if (!strcmp(cmd, "reset")) { sys_delay_ms(50); SCB_AIRCR = 0x05FA0004; }
     else con_printf("unknown command, try 'help'\n");
+}
+
+void console_exec(char *line, void (*write)(const char *s, unsigned n))
+{
+    sink = write;
+    handle(line);
+    sink = usb_out;
 }
 
 void console_poll(void)

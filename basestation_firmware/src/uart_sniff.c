@@ -26,6 +26,18 @@ static void tx(const char *s)
     }
 }
 
+/* Console output to the Bluetooth chip: about 1.3 KB/s (one byte per ~0.75 ms), what our
+ * Bluetooth app can pass on as notifications (bluetooth_firmware/). */
+static void tx_paced(const char *s, unsigned n)
+{
+    while (n--) {
+        uint32_t t0 = sys_ms();
+        while (!(U0LSR & 0x20)) if (sys_ms() - t0 > 2) return;
+        U0THR = (uint8_t)*s++;
+        for (volatile unsigned d = 0; d < 5000; d++) {}   /* ~0.75 ms at 48 MHz */
+    }
+}
+
 /* Stock console subset. The Bluetooth power-management chip sends
  * "param set sys.standby 0|1" about once per second (observed on hardware). */
 static void uart_line(char *l)
@@ -49,7 +61,10 @@ static void uart_line(char *l)
             tx("Invalid parameter.\r\n");
         }
     } else if (*l) {
-        uart_cmds_bad++;
+        /* any other console command (the openhouse Bluetooth app's shell); stock's Bluetooth
+         * app only ever sends "param set" / "param get" */
+        console_exec(l, tx_paced);
+        uart_cmds_ok++;
     }
 }
 

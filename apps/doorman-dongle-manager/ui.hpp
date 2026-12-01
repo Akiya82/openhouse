@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "dongle.hpp"
+#include "lh/session.hpp"
 #include "telemetry_client.hpp"
 
 namespace openhouse::dongle {
@@ -41,6 +42,8 @@ class Ui {
   void SlotCard(const DongleState& d, int slot, float width);
   void Radio(const DongleState& d);
   void Channels(const DongleState& d);
+  void ApplyChannelPolicy(const std::string& note);
+  uint16_t AllowedMaskFor(const std::string& serial) const;
   void Timing(const DongleState& d);
   void Loadout(const DongleState& d, bool oldFw);
   void LiveCycle(const DongleState& d);
@@ -122,6 +125,8 @@ class Ui {
   std::mutex updateMutex_;
   std::string updateStatus_;
   bool updateError_ = false;
+  // Channels page: user channel blacklist / whitelist and firmware hop tuning (OpenHouse settings.json)
+  lh::DoormanChannelPolicy channelPolicy_;
   void StartUpdate(std::shared_ptr<Dongle> d, const std::string& file, bool nordicDfu);
   void StartBankUpdate(std::shared_ptr<Dongle> d, const std::filesystem::path& dir, const lh::doorman_boards::Board& board,
                        const std::string& entry);

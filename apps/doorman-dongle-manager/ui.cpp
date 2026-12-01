@@ -16,9 +16,11 @@
 
 #include "common/dongle_bank.hpp"
 #include "common/dongle_firmware.hpp"
+#include "common/doorman_channel_settings.hpp"
 #include "common/nordic_dfu.hpp"
 #include "common/ui_scale.hpp"
 #include "common/ui_theme.hpp"
+#include "doorman_homes.hpp"
 #include "lh/telemetry.hpp"
 #include "lh/version.hpp"
 #include "update_check.hpp"
@@ -242,6 +244,7 @@ Ui::Ui() : driver_(lh::telemetry::kDefaultPort) {
           : p == "timing" ? Page::Timing : p == "repeater" ? Page::Repeater : p == "firmware" ? Page::Firmware
           : p == "about" ? Page::About : Page::Overview;
   }
+  channelPolicy_ = lh::doorman_channels::LoadPolicyFromSettings();
 }
 
 Ui::~Ui() {
@@ -968,87 +971,478 @@ void Ui::Radio(const DongleState& d) {
   }
 }
 
+uint16_t Ui::AllowedMaskFor(const std::string& serial) const {
+  const auto it = channelPolicy_.dongles.find(serial);
+  if (it != channelPolicy_.dongles.end()) {
+    if (it->second.mode == lh::DoormanChannelPolicy::Mode::Whitelist) return it->second.mask;
+    if (it->second.mode == lh::DoormanChannelPolicy::Mode::Blacklist) return uint16_t(0xFFFFu & ~it->second.mask);
+  }
+  return uint16_t(0xFFFFu & ~channelPolicy_.globalBlacklist);
+}
+
+void Ui::ApplyChannelPolicy(const std::string& note) {
+  std::string err;
+  if (!lh::doorman_channels::SavePolicyToSettings(channelPolicy_, &err)) {
+    Toast("Couldn't save settings.json: " + err, true);
+    return;
+  }
+  // Single owner: while SteamVR's OpenHouse driver is running, it reloads settings.json within
+  // 1 s and applies cmd 0x36 / cmd 0x30 atomically without racing this app. Outside SteamVR, apply
+  // directly to plugged-in main dongles so edits take effect immediately.
+  const bool driverActive = driver_.Connected() || lh::platform::VrserverRunning();
+  if (!driverActive) {
+    std::vector<std::shared_ptr<Dongle>> dongles;
+    for (const auto& dg : manager_.Dongles()) {
+      const auto snap = dg->Snapshot();
+      if (snap.roleRunning == 1 || snap.role == 1) continue;  // repeaters follow their main over the air
+      dongles.push_back(dg);
+    }
+    std::sort(dongles.begin(), dongles.end(), [](const auto& a, const auto& b) { return a->Serial() < b->Serial(); });
+    std::vector<std::string> serials;
+    for (const auto& dg : dongles) serials.push_back(dg->Serial());
+    lh::usb::DoormanHomePlanner planner;
+    planner.SetPolicy(channelPolicy_);
+    const std::vector<uint16_t> homes = planner.Homes(serials, now_);
+    for (size_t i = 0; i < dongles.size(); ++i) {
+      const auto snap = dongles[i]->Snapshot();
+      const int minCh = (snap.firmware > 0 && snap.firmware < 0x0030) ? 8 : lh::doorman_channels::kMinHomeChannels;
+      if (snap.firmware >= 0x002F && lh::doorman_channels::Popcount16(homes[i]) >= minCh)
+        dongles[i]->SetHome(homes[i], nullptr);
+      if (snap.firmware >= 0x0034) dongles[i]->SetHopTuning(channelPolicy_.tuning, nullptr);
+    }
+  }
+  Toast(driverActive ? note + " (driver applies in ~1 s)" : note, false, 4);
+}
+
 void Ui::Channels(const DongleState& d) {
   Title("Channels", lh::ui::Icon::Channels);
-  ImGui::TextWrapped("Loss per channel. Grey ones are skipped for now");
+  const int minCh = (d.firmware > 0 && d.firmware < 0x0030) ? 8 : lh::doorman_channels::kMinHomeChannels;
+  const bool homeSupported = d.firmware == 0 || d.firmware >= 0x002F;
+  const bool tuningSupported = d.firmware >= 0x0034;
+
+  const auto ruleIt = channelPolicy_.dongles.find(d.serial);
+  const lh::DoormanChannelPolicy::Mode mode =
+      ruleIt != channelPolicy_.dongles.end() ? ruleIt->second.mode : lh::DoormanChannelPolicy::Mode::Auto;
+  const uint16_t allowedMask = AllowedMaskFor(d.serial);
+  const int allowedCount = lh::doorman_channels::Popcount16(allowedMask);
+
+  // Per-hop RF congestion metrics computed strictly from the dongle's own cmd 0x22 scan.
+  std::array<lh::doorman_channels::HopRfInfo, kHops> hopRf{};
+  bool haveRf = false;
+  int gradeCount[4] = {};
+  for (int k = 0; k < kHops; ++k) {
+    hopRf[size_t(k)] = lh::doorman_channels::EvaluateHopRf(k, d.scan, d.scanAvg, d.scanBusyPct);
+    if (hopRf[size_t(k)].valid) {
+      haveRf = true;
+      gradeCount[std::clamp(hopRf[size_t(k)].grade, 0, 3)]++;
+    }
+  }
+  auto gradeColor = [](int grade) -> ImVec4 {
+    return grade == 0 ? kGood : grade == 1 ? kInfo : grade == 2 ? kWarn : kBad;
+  };
+
+  auto setAllowedMask = [&](uint16_t nextAllowed, const std::string& note) {
+    if (lh::doorman_channels::Popcount16(nextAllowed) < minCh) {
+      char msg[96];
+      std::snprintf(msg, sizeof msg, "At least %d channels must stay allowed", minCh);
+      Toast(msg, true, 4);
+      return;
+    }
+    if (mode == lh::DoormanChannelPolicy::Mode::Auto) {
+      channelPolicy_.globalBlacklist = uint16_t(0xFFFFu & ~nextAllowed);
+    } else if (mode == lh::DoormanChannelPolicy::Mode::Blacklist) {
+      channelPolicy_.dongles[d.serial].mask = uint16_t(0xFFFFu & ~nextAllowed);
+    } else {
+      channelPolicy_.dongles[d.serial].mask = nextAllowed;
+    }
+    ApplyChannelPolicy(note);
+  };
+
+  ImGui::TextWrapped("Click any hop channel to block or allow it (min %d). Grey = paused by dongle, red cross = blocked by you.", minCh);
   ImGui::Spacing();
-  // hop channels: loss bars
+
+  // Mode bar: Auto (global) vs Manual Blacklist / Whitelist
   {
-    const float w = ImGui::GetContentRegionAvail().x, h = ImGui::GetFontSize() * 9;
+    ImGui::BeginDisabled(!homeSupported);
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextDisabled("Mode:");
+    ImGui::SameLine();
+    auto modeBtn = [&](const char* label, lh::DoormanChannelPolicy::Mode m, const char* tip) {
+      const bool active = mode == m;
+      if (active) PushTint(kInfo);
+      if (ImGui::Button(label)) {
+        if (m == lh::DoormanChannelPolicy::Mode::Auto) {
+          channelPolicy_.dongles.erase(d.serial);
+          ApplyChannelPolicy("Using global channel policy");
+        } else if (m == lh::DoormanChannelPolicy::Mode::Blacklist) {
+          channelPolicy_.dongles[d.serial] = {m, uint16_t(0xFFFFu & ~allowedMask)};
+          ApplyChannelPolicy("Manual blacklist enabled for this dongle");
+        } else {
+          channelPolicy_.dongles[d.serial] = {m, allowedMask};
+          ApplyChannelPolicy("Manual whitelist enabled for this dongle");
+        }
+      }
+      if (active) ImGui::PopStyleColor(3);
+      Tip(tip);
+    };
+    modeBtn("Auto (global)", lh::DoormanChannelPolicy::Mode::Auto,
+            "Follows the global blacklist; multiple dongles split the remaining channels automatically");
+    ImGui::SameLine();
+    modeBtn("Manual Blacklist", lh::DoormanChannelPolicy::Mode::Blacklist,
+            "Custom exclusion list for this dongle only");
+    ImGui::SameLine();
+    modeBtn("Manual Whitelist", lh::DoormanChannelPolicy::Mode::Whitelist,
+            "Pin this dongle to only the selected channels");
+    ImGui::SameLine();
+    if (ImGui::Button("Allow all")) setAllowedMask(0xFFFF, "Allowed all 16 channels");
+    Tip("Clear blocked channels in the current mode");
+    if (!lh::doorman_channels::IsDefaultPolicy(channelPolicy_)) {
+      ImGui::SameLine();
+      if (ImGui::Button("Reset all")) {
+        channelPolicy_ = {};
+        ApplyChannelPolicy("Reset channel policy and thresholds to defaults");
+      }
+      Tip("Clear all blacklists, whitelists, and custom firmware thresholds");
+    }
+    ImGui::EndDisabled();
+    if (!homeSupported) {
+      ImGui::TextColored(kWarn, "Firmware 0x%04X doesn't support channel restrictions (update to 0x0030+ in Firmware)", d.firmware);
+    }
+  }
+  ImGui::Spacing();
+
+  // Hop channels: interactive loss bars + 60 s peak markers + Doorman RF congestion strip + policy state
+  {
+    const float w = ImGui::GetContentRegionAvail().x, h = ImGui::GetFontSize() * 10.5f;
     const ImVec2 p = ImGui::GetCursorScreenPos();
     ImDrawList* dl = ImGui::GetWindowDrawList();
     dl->AddRectFilled(p, ImVec2(p.x + w, p.y + h), U32(ImVec4(0.06f, 0.07f, 0.09f, 1)), 4);
-    const float bw = w / kHops, label = ImGui::GetTextLineHeight() * 2.2f, top = ImGui::GetTextLineHeight();
+    const float bw = w / kHops, label = ImGui::GetTextLineHeight() * 2.3f, top = ImGui::GetTextLineHeight() * 1.1f;
+    const float base = p.y + h - label;
+    const float plotH = std::max(10.f, base - (p.y + top));
     for (int k = 0; k < kHops; ++k) {
+      const int freq = d.hopChannel[k] ? 2400 + d.hopChannel[k] : lh::doorman_channels::HopFreqMHz(k);
+      const bool allowed = (allowedMask >> k) & 1;
+      const bool inHome = d.haveHome ? ((d.homeMask >> k) & 1) : true;
       const bool on = (d.channelMask >> k) & 1;
-      const bool idle = d.joined == 0;   // nothing connected: no traffic, so no loss to measure
+      const bool idle = d.joined == 0;
       const float loss = idle ? 0.f : d.hopLoss[k];
       const float frac = std::min(1.f, loss / 30.f);
-      const float x0 = p.x + k * bw + bw * 0.18f, x1 = p.x + (k + 1) * bw - bw * 0.18f;
-      const float base = p.y + h - label;
-      const ImVec4 c = !on || idle ? kOff : LossColor(loss);
-      dl->AddRectFilled(ImVec2(x0, base - std::max(2.f, frac * (h - label - top))), ImVec2(x1, base), U32(c, on ? 0.9f : 0.35f), 2);
+      const float x0 = p.x + k * bw + bw * 0.16f, x1 = p.x + (k + 1) * bw - bw * 0.16f;
+      const auto& rf = hopRf[size_t(k)];
+
+      ImGui::SetCursorScreenPos(ImVec2(p.x + k * bw, p.y));
+      char btnId[24];
+      std::snprintf(btnId, sizeof btnId, "##hop_%d", k);
+      const bool clicked = ImGui::InvisibleButton(btnId, ImVec2(bw, h)) && homeSupported;
+      const bool hovered = ImGui::IsItemHovered();
+      if (hovered) dl->AddRectFilled(ImVec2(p.x + k * bw + 1, p.y + 1), ImVec2(p.x + (k + 1) * bw - 1, p.y + h - 1),
+                                     U32(kInfo, 0.10f), 3);
+
+      // Top congestion bar directly from the dongle's own RF scanner
+      if (rf.valid) dl->AddRectFilled(ImVec2(x0, p.y + 3), ImVec2(x1, p.y + 7), U32(gradeColor(rf.grade), 0.85f), 1);
+
+      if (!allowed) {
+        dl->AddRectFilled(ImVec2(x0, base - plotH * 0.35f), ImVec2(x1, base), U32(kBad, 0.16f), 2);
+        dl->AddLine(ImVec2(x0 + 2, base - plotH * 0.32f), ImVec2(x1 - 2, base - 3), U32(kBad, 0.75f), 1.5f);
+        dl->AddLine(ImVec2(x1 - 2, base - plotH * 0.32f), ImVec2(x0 + 2, base - 3), U32(kBad, 0.75f), 1.5f);
+      } else {
+        const ImVec4 c = !on || idle ? kOff : LossColor(loss);
+        dl->AddRectFilled(ImVec2(x0, base - std::max(2.f, frac * plotH)), ImVec2(x1, base), U32(c, on ? 0.9f : 0.35f), 2);
+        if (!idle && d.hopLossCount[k] > 0 && d.hopLossPeak[k] > 0) {
+          const float pf = std::min(1.f, float(d.hopLossPeak[k]) / 30.f);
+          const float py = base - std::max(2.f, pf * plotH);
+          dl->AddLine(ImVec2(x0, py), ImVec2(x1, py), U32(LossColor(d.hopLossPeak[k]), 0.9f), 2.f);
+        }
+      }
+
       char t[16];
-      std::snprintf(t, sizeof t, "%d", 2400 + d.hopChannel[k]);
+      std::snprintf(t, sizeof t, "%d", freq);
       const ImVec2 ts = ImGui::CalcTextSize(t);
-      dl->AddText(ImVec2((x0 + x1 - ts.x) / 2, base + 2), U32(on ? ImGui::GetStyleColorVec4(ImGuiCol_Text) : kOff), t);
-      if (idle) std::snprintf(t, sizeof t, on ? "-" : "off");
-      else std::snprintf(t, sizeof t, on ? "%d%%" : "off", int(loss));
+      dl->AddText(ImVec2((x0 + x1 - ts.x) / 2, base + 2),
+                  U32(!allowed ? kBad : on ? ImGui::GetStyleColorVec4(ImGuiCol_Text) : kOff), t);
+      if (!allowed) std::snprintf(t, sizeof t, "blk");
+      else if (!inHome) std::snprintf(t, sizeof t, "out");
+      else if (idle) std::snprintf(t, sizeof t, "%s", on ? "-" : "off");
+      else if (!on) std::snprintf(t, sizeof t, "off");
+      else std::snprintf(t, sizeof t, "%d%%", int(loss));
       const ImVec2 ls = ImGui::CalcTextSize(t);
-      dl->AddText(ImVec2((x0 + x1 - ls.x) / 2, base + 2 + ts.y), U32(kOff), t);
-      if (d.hopChannel[k] == d.currentChannel && on) dl->AddRect(ImVec2(x0 - 2, p.y + 2), ImVec2(x1 + 2, base), U32(kInfo, 0.6f), 2);
+      dl->AddText(ImVec2((x0 + x1 - ls.x) / 2, base + 2 + ts.y), U32(!allowed ? kBad : kOff), t);
+      if (d.hopChannel[k] == d.currentChannel && on)
+        dl->AddRect(ImVec2(x0 - 2, p.y + top - 2), ImVec2(x1 + 2, base), U32(kInfo, 0.65f), 2);
+
+      if (hovered) {
+        std::string tip = std::to_string(freq) + " MHz (hop #" + std::to_string(k) + ")\n";
+        tip += !allowed ? "Status: Blocked by user policy"
+             : !inHome  ? "Status: Outside this dongle's home (multi-dongle split)"
+             : on       ? "Status: Active"
+                        : "Status: Paused by dongle adaptive hopping";
+        if (!idle && on) tip += "\nCurrent loss (2 s): " + std::to_string(int(loss)) + "%";
+        if (d.hopLossCount[k] > 0) {
+          char sb[80];
+          std::snprintf(sb, sizeof sb, "\nRolling ~%d s: avg %.1f%%, peak %d%%", d.hopLossSamples,
+                        d.hopLossAvg[k], int(d.hopLossPeak[k]));
+          tip += sb;
+        }
+        if (rf.valid) {
+          char rb[112];
+          std::snprintf(rb, sizeof rb, "\nDongle RF: %s (peak %d dBm, avg %d dBm, busy %d%%)",
+                        lh::doorman_channels::CongestionWord(rf.grade), rf.peakDbm, rf.avgDbm, rf.busyPct);
+          tip += rb;
+        }
+        if (homeSupported) tip += allowed ? "\nClick to block" : "\nClick to allow";
+        ImGui::SetTooltip("%s", tip.c_str());
+      }
+
+      if (clicked) {
+        const uint16_t next = allowed ? uint16_t(allowedMask & ~(1u << k)) : uint16_t(allowedMask | (1u << k));
+        char note[80];
+        std::snprintf(note, sizeof note, "%s %d MHz (%d/%d allowed)", allowed ? "Blocked" : "Allowed", freq,
+                      lh::doorman_channels::Popcount16(next), kHops);
+        setAllowedMask(next, note);
+      }
     }
-    ImGui::Dummy(ImVec2(w, h));
+    ImGui::SetCursorScreenPos(ImVec2(p.x, p.y + h));
+    ImGui::Dummy(ImVec2(w, 0));
   }
+
   int on = 0;
   for (int k = 0; k < kHops; ++k) on += (d.channelMask >> k) & 1;
-  if (d.joined == 0) ImGui::TextDisabled("%d of %d channels in use  |  no device connected: loss shows once one is", on, kHops);
-  else ImGui::TextDisabled("%d of %d channels in use  |  MHz, loss over the last couple of seconds", on, kHops);
+  const int homeOn = d.haveHome ? lh::doorman_channels::Popcount16(d.homeMask) : kHops;
+  if (d.joined == 0)
+    ImGui::TextDisabled("%d of %d home channels active (%d/%d allowed)  |  no device connected", on, homeOn,
+                        allowedCount, kHops);
+  else if (d.hopLossSamples > 0)
+    ImGui::TextDisabled("%d of %d home channels active (%d/%d allowed)  |  bars = 2 s loss, ticks = %d s peak", on, homeOn,
+                        allowedCount, kHops, d.hopLossSamples);
+  else
+    ImGui::TextDisabled("%d of %d home channels active (%d/%d allowed)  |  MHz, loss over the last 2 s", on, homeOn,
+                        allowedCount, kHops);
+  if (d.hopLossSamples > 0) {
+    ImGui::SameLine();
+    if (ImGui::SmallButton("Reset stats")) Current()->ResetChannelStats();
+    if (homeSupported) {
+      ImGui::SameLine();
+      if (ImGui::SmallButton("Block high-loss")) {
+        const float cut = float(std::max<int>(4, channelPolicy_.tuning.badPct));
+        const uint16_t next = lh::doorman_channels::BlockHighLossChannels(
+            allowedMask, d.hopLossAvg, d.hopLossCount, cut, std::max(minCh, 6));
+        if (next == allowedMask) {
+          Toast("No channels exceeded the rolling loss cutoff (or already at floor)", false, 4);
+        } else {
+          const int dropped = lh::doorman_channels::Popcount16(allowedMask) - lh::doorman_channels::Popcount16(next);
+          char note[96];
+          std::snprintf(note, sizeof note, "Blocked %d high-loss channel%s (%d/%d allowed)", dropped,
+                        dropped == 1 ? "" : "s", lh::doorman_channels::Popcount16(next), kHops);
+          setAllowedMask(next, note);
+        }
+      }
+      Tip("Block channels whose 60 s average loss exceeds the drop threshold (keeps at least 6)");
+    }
+  }
+
+  // Warn if a whitelisted dongle overlaps another plugged-in main dongle's active home
+  if (mode == lh::DoormanChannelPolicy::Mode::Whitelist) {
+    for (const auto& other : manager_.Dongles()) {
+      if (other->Serial() == d.serial) continue;
+      const auto os = other->Snapshot();
+      if (os.roleRunning == 1 || os.role == 1) continue;
+      const uint16_t oh = os.haveHome ? os.homeMask : AllowedMaskFor(os.serial);
+      if (oh & allowedMask) {
+        ImGui::TextColored(kWarn, "Whitelist overlaps %s (%d shared channels); dongles on shared channels may interfere",
+                           ShortSerial(os.serial).c_str(), lh::doorman_channels::Popcount16(uint16_t(oh & allowedMask)));
+        break;
+      }
+    }
+  }
+
+  // Firmware adaptive-hopping threshold tuning (cmd 0x30, fw 0x0034+, RAM-only, no reflashing needed after fw 0x0034)
   ImGui::Spacing();
-  ImGui::SeparatorText("2.4 GHz band");
-  if (BigButton("Scan the band", ImGui::GetFontSize() * 12)) Current()->Scan(Report("Scan"));
-  Tip("Devices pause for a moment");
+  ImGui::SeparatorText("Firmware adaptive-hopping thresholds");
+  if (!tuningSupported && d.firmware > 0) {
+    ImGui::TextColored(kOff, "Dongle firmware 0x%04X uses fixed thresholds (+8%% / min 8). Update to 0x0034+ to tune live.",
+                       d.firmware);
+  }
+  {
+    auto& tu = channelPolicy_.tuning;
+    const bool locked = tu.lockManual;
+    ImGui::BeginDisabled(!tuningSupported);
+    if (ImGui::Checkbox("Lock allowed channels (pause firmware auto-drop)", &tu.lockManual)) {
+      ApplyChannelPolicy(tu.lockManual ? "Locked allowed channels (auto-drop paused)" : "Firmware auto-drop resumed");
+    }
+    Tip("Keep every channel in the allowed set permanently on; disables the dongle's 2 s automatic channel dropping");
+
+    ImGui::BeginDisabled(locked);
+    if (ImGui::Checkbox("Use clean-channel baseline (25th percentile instead of median)", &tu.lowerQuartile)) {
+      ApplyChannelPolicy(tu.lowerQuartile ? "Clean-channel 25th-pct baseline enabled" : "Median baseline restored");
+    }
+    Tip("Helps when Wi-Fi covers more than half the band and pulls the median loss up");
+
+    const float sliderW = std::min(ImGui::GetContentRegionAvail().x * 0.45f, ImGui::GetFontSize() * 18.f);
+    ImGui::SetNextItemWidth(sliderW);
+    int bad = int(tu.badPct);
+    if (ImGui::SliderInt("Drop threshold (+% above baseline)", &bad, 2, 25, "+%d%%")) tu.badPct = uint8_t(bad);
+    if (ImGui::IsItemDeactivatedAfterEdit()) {
+      char note[64];
+      std::snprintf(note, sizeof note, "Drop threshold set to +%d%%", int(tu.badPct));
+      ApplyChannelPolicy(note);
+    }
+    Tip("Firmware default is +8%. Lowering to +4% or +5% drops moderately noisy channels that +8% leaves on");
+
+    ImGui::SetNextItemWidth(sliderW);
+    // Slider uses 2 -> 0 ("Default"), 3..16 -> explicit minimum active channels
+    int sliderMin = tu.minOn == 0 ? 2 : int(tu.minOn);
+    const char* minFmt = sliderMin <= 2 ? "Default (8 / 4)" : "%d channels";
+    if (ImGui::SliderInt("Minimum active channels", &sliderMin, 2, kHops, minFmt))
+      tu.minOn = sliderMin <= 2 ? 0 : uint8_t(sliderMin);
+    if (ImGui::IsItemDeactivatedAfterEdit()) {
+      char note[64];
+      if (tu.minOn == 0) std::snprintf(note, sizeof note, "Min active channels reset to firmware default");
+      else std::snprintf(note, sizeof note, "Min active channels set to %d", int(tu.minOn));
+      ApplyChannelPolicy(note);
+    }
+    Tip("Firmware keeps at least 8 channels on all 16 by default. Lowering to 5 lets a single dongle avoid broad Wi-Fi");
+
+    ImGui::SetNextItemWidth(sliderW);
+    int ev = int(tu.everywherePct);
+    if (ImGui::SliderInt("All-band loss cutoff (occlusion guard)", &ev, 10, 50, "%d%%")) tu.everywherePct = uint8_t(ev);
+    if (ImGui::IsItemDeactivatedAfterEdit()) {
+      char note[64];
+      std::snprintf(note, sizeof note, "All-band cutoff set to %d%%", int(tu.everywherePct));
+      ApplyChannelPolicy(note);
+    }
+    Tip("Pauses auto-dropping when even the baseline channel exceeds this loss (prevents false drops during occlusion)");
+    ImGui::EndDisabled();
+
+    const bool showReset = tu != lh::DoormanChannelPolicy::HopTuning{};
+    if (showReset) {
+      if (ImGui::SmallButton("Reset thresholds")) {
+        tu = {};
+        ApplyChannelPolicy("Reset firmware hop thresholds to defaults");
+      }
+    }
+    if (d.haveHopTuning) {
+      if (showReset) ImGui::SameLine();
+      char minActive[16];
+      if (d.hopTuning.minOn == 0) std::snprintf(minActive, sizeof minActive, "auto");
+      else std::snprintf(minActive, sizeof minActive, "%u", unsigned(d.hopTuning.minOn));
+      ImGui::TextDisabled("Active on dongle: +%u%%, min %s, cutoff %u%%%s%s", unsigned(d.hopTuning.badPct),
+                          minActive, unsigned(d.hopTuning.everywherePct),
+                          d.hopTuning.lowerQuartile ? ", 25th-pct" : "", d.hopTuning.lockManual ? ", locked" : "");
+    }
+    ImGui::EndDisabled();
+  }
+
+  // 2.4 GHz dongle RF congestion scanner & one-click clean channel selection
+  ImGui::Spacing();
+  ImGui::SeparatorText("2.4 GHz RF congestion (dongle scanner)");
+  const bool scanning = d.scanTotal > 0;
+  ImGui::BeginDisabled(scanning);
+  if (BigButton("Scan RF", ImGui::GetFontSize() * 8.f)) Current()->Scan(Report("Scan"), 1);
+  Tip("Single RF noise sweep on the dongle (~0.2 s pause)");
   ImGui::SameLine();
-  ImGui::AlignTextToFramePadding();
-  if (d.scan.empty()) ImGui::TextDisabled("Not scanned yet");
-  else ImGui::TextDisabled("Scanned %.0f s ago. Wi-Fi channels 1, 6 and 11 are marked", Now() - d.scanTime);
+  if (BigButton("Deep RF scan (12x)", ImGui::GetFontSize() * 12.f)) Current()->Scan(Report("Deep RF scan"), 12);
+  Tip("12-pass RF congestion scan measuring peak, average, and busy %. Inserts 0.7 s tracking gaps when devices are connected so trackers don't drop");
+  ImGui::EndDisabled();
+  if (haveRf && homeSupported) {
+    ImGui::SameLine();
+    if (TintButton("Auto-pick cleanest", kGood, ImGui::GetFontSize() * 12.f)) {
+      const uint16_t picked = lh::doorman_channels::PickCleanChannelsFromRf(hopRf, std::max(minCh, 6));
+      const int nPicked = lh::doorman_channels::Popcount16(picked);
+      char note[96];
+      std::snprintf(note, sizeof note, "Picked %d cleanest channels from RF scan (%d blocked)", nPicked, kHops - nPicked);
+      setAllowedMask(picked, note);
+    }
+    Tip("Blocks Busy/Crowded hop channels from the RF scan while keeping at least 6 of the cleanest channels");
+  }
+
+  if (scanning) {
+    ImGui::TextColored(kInfo, "Scanning 2.4 GHz band: pass %d / %d%s...", d.scanProgress, d.scanTotal,
+                       d.joined > 0 ? " (pausing between passes to keep trackers linked)" : "");
+  } else if (d.scan.empty()) {
+    ImGui::TextDisabled("Not scanned yet. Run Deep RF scan to measure channel congestion directly at the dongle.");
+  } else {
+    char buf[128];
+    std::snprintf(buf, sizeof buf, "Scanned %.0f s ago (%d pass%s)  |  Clean %d, Fair %d, Busy %d, Crowded %d",
+                  Now() - d.scanTime, std::max(1, d.scanPasses), d.scanPasses > 1 ? "es" : "",
+                  gradeCount[0], gradeCount[1], gradeCount[2], gradeCount[3]);
+    ImGui::TextDisabled("%s", buf);
+  }
+
   if (!d.scan.empty()) {
-    const float w = ImGui::GetContentRegionAvail().x, h = ImGui::GetFontSize() * 9;
+    const float w = ImGui::GetContentRegionAvail().x, h = ImGui::GetFontSize() * 9.5f;
     const ImVec2 p = ImGui::GetCursorScreenPos();
     ImDrawList* dl = ImGui::GetWindowDrawList();
     dl->AddRectFilled(p, ImVec2(p.x + w, p.y + h), U32(ImVec4(0.06f, 0.07f, 0.09f, 1)), 4);
     const int n = int(d.scan.size());
-    const float bw = w / n, label = ImGui::GetTextLineHeight() * 1.3f;
+    const float bw = w / n, label = ImGui::GetTextLineHeight() * 1.4f;
     const float base = p.y + h - label;
-    // Wi-Fi channels 1/6/11 (22 MHz wide around 2412/2437/2462)
-    for (int wifi : {12, 37, 62}) {
-      const float x0 = p.x + (wifi - 11) * bw, x1 = p.x + (wifi + 11) * bw;
+    const float plotH = std::max(10.f, base - (p.y + 4));
+
+    // Standard Wi-Fi 1 / 6 / 11 reference regions (20 MHz around 2412 / 2437 / 2462 MHz)
+    for (int wch : {12, 37, 62}) {
+      const float x0 = p.x + (wch - 10) * bw, x1 = p.x + (wch + 10) * bw;
       dl->AddRectFilled(ImVec2(x0, p.y + 2), ImVec2(x1, base), U32(kAccent, 0.06f));
       char t[16];
-      std::snprintf(t, sizeof t, "Wi-Fi %d", wifi == 12 ? 1 : wifi == 37 ? 6 : 11);
-      dl->AddText(ImVec2(x0 + 4, p.y + 4), U32(kAccent, 0.6f), t);
+      std::snprintf(t, sizeof t, "Wi-Fi %d", wch == 12 ? 1 : wch == 37 ? 6 : 11);
+      dl->AddText(ImVec2(x0 + 4, p.y + 4), U32(kAccent, 0.55f), t);
     }
+
+    // Peak RSSI (translucent) + Average RSSI (solid foreground) per 1 MHz bin
     for (int i = 0; i < n; ++i) {
       if (d.scan[i] == 0xFF) continue;
-      const float dbm = -float(d.scan[i]);  // -100 (quiet) .. -40 (busy)
-      const float frac = std::clamp((dbm + 100.f) / 60.f, 0.f, 1.f);
-      const ImVec4 c = dbm > -60 ? kBad : dbm > -75 ? kWarn : kGood;
-      dl->AddRectFilled(ImVec2(p.x + i * bw + 1, base - std::max(2.f, frac * (h - label - 4))), ImVec2(p.x + (i + 1) * bw - 1, base), U32(c, 0.85f));
+      const float peakDbm = -float(d.scan[i]);
+      const float peakFrac = std::clamp((peakDbm + 100.f) / 60.f, 0.f, 1.f);
+      const ImVec4 pc = peakDbm > -60 ? kBad : peakDbm > -75 ? kWarn : kGood;
+      const float x0 = p.x + i * bw + 1, x1 = p.x + (i + 1) * bw - 1;
+      if (d.scanPeakHold && size_t(i) < d.scanAvg.size() && d.scanAvg[size_t(i)] != 0xFF) {
+        dl->AddRectFilled(ImVec2(x0, base - std::max(2.f, peakFrac * plotH)), ImVec2(x1, base), U32(pc, 0.35f));
+        const float avgDbm = -float(d.scanAvg[size_t(i)]);
+        const float avgFrac = std::clamp((avgDbm + 100.f) / 60.f, 0.f, 1.f);
+        const ImVec4 ac = avgDbm > -60 ? kBad : avgDbm > -75 ? kWarn : kGood;
+        dl->AddRectFilled(ImVec2(x0, base - std::max(2.f, avgFrac * plotH)), ImVec2(x1, base), U32(ac, 0.90f));
+      } else {
+        dl->AddRectFilled(ImVec2(x0, base - std::max(2.f, peakFrac * plotH)), ImVec2(x1, base), U32(pc, 0.85f));
+      }
     }
-    for (int k = 0; k < kHops; ++k) {   // our hop channels
-      const int ch = d.hopChannel[k];
+
+    // Bottom markers for Doorman's 16 hop channels
+    for (int k = 0; k < kHops; ++k) {
+      const int ch = d.hopChannel[k] ? int(d.hopChannel[k]) : (4 + 5 * k);
       if (ch >= n) continue;
+      const bool allowed = (allowedMask >> k) & 1;
+      const bool on = (d.channelMask >> k) & 1;
+      const ImVec4 tc = !allowed ? kBad : on ? kInfo : kOff;
       const float x = p.x + (ch + 0.5f) * bw;
-      dl->AddTriangleFilled(ImVec2(x, base + 2), ImVec2(x - 4, base + 9), ImVec2(x + 4, base + 9),
-                            U32((d.channelMask >> k) & 1 ? kInfo : kOff));
+      dl->AddTriangleFilled(ImVec2(x, base + 2), ImVec2(x - 4, base + 9), ImVec2(x + 4, base + 9), U32(tc));
     }
     for (int mhz = 0; mhz <= 80; mhz += 10) {
       char t[8];
       std::snprintf(t, sizeof t, "%d", 2400 + mhz);
       dl->AddText(ImVec2(p.x + mhz * bw, base + 10), U32(kOff), t);
     }
+
     ImGui::Dummy(ImVec2(w, h + ImGui::GetTextLineHeight()));
-    ImGui::TextDisabled("Blue: channels in use");
+    if (ImGui::IsItemHovered()) {
+      const float mx = ImGui::GetIO().MousePos.x - p.x;
+      const int idx = std::clamp(int(mx / bw), 0, n - 1);
+      std::string tip = std::to_string(2400 + idx) + " MHz";
+      if (d.scan[size_t(idx)] != 0xFF) {
+        char buf[96];
+        if (d.scanPeakHold && size_t(idx) < d.scanAvg.size() && d.scanAvg[size_t(idx)] != 0xFF) {
+          const int bp = size_t(idx) < d.scanBusyPct.size() ? int(d.scanBusyPct[size_t(idx)]) : 0;
+          std::snprintf(buf, sizeof buf, "\nPeak: -%d dBm  |  Avg: -%d dBm  |  Busy: %d%%",
+                        int(d.scan[size_t(idx)]), int(d.scanAvg[size_t(idx)]), bp);
+        } else {
+          std::snprintf(buf, sizeof buf, "\nRF noise: -%d dBm", int(d.scan[size_t(idx)]));
+        }
+        tip += buf;
+      }
+      ImGui::SetTooltip("%s", tip.c_str());
+    }
+    ImGui::TextDisabled("%s", d.scanPeakHold
+                                  ? "Solid = average RF, faded = peak burst  |  Triangles: blue active, grey paused, red blocked"
+                                  : "Triangles: blue active, grey paused by dongle, red blocked by you");
   }
 }
 

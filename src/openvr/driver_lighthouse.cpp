@@ -54,6 +54,7 @@ constexpr const char* kStockFile = "driver_lighthouse.dll.stock";
 constexpr const char* kStockFile = "driver_lighthouse.so.stock";
 #endif
 }  // namespace
+#include "common/doorman_channel_settings.hpp"
 #include "lh/session.hpp"
 #include "hand_skeleton.hpp"
 #include "runtime/mapped_input.hpp"
@@ -2490,6 +2491,9 @@ class Provider : public IServerTrackedDeviceProvider {
     applied_["mixedLightScout"] = mixed.scout;
     applied_["mixedLightPreferLh2"] = mixed.preferLh2;
     applied_["mixedLightRotorReference"] = mixed.rotorReference;
+    // Doorman Dongle channel blacklist / whitelist (settings.json "doormanChannels"): picked up within a second.
+    const lh::DoormanChannelPolicy channelPolicy = lh::doorman_channels::ParsePolicy(f);
+    if (channelPolicy != session_->DoormanChannelPolicyCurrent()) session_->SetDoormanChannelPolicy(channelPolicy);
     // Record session (openhouse-overlay): raw device data to <data>/recordings while on
     // (replay with `lhtool session`); turning it off saves the bug report zip with it.
     if (recordWanted_ != !recording_.empty()) {

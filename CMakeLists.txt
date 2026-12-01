@@ -463,7 +463,8 @@ if(LH_BUILD_TESTS)
   endif()
   if(LH_BUILD_USB)
     target_sources(lh_unit_tests PRIVATE tests/unit/test_report_parser.cpp tests/unit/test_device_config.cpp
-      tests/unit/test_raw_capture.cpp tests/unit/test_radio_mode.cpp tests/unit/test_hid_list.cpp)
+      tests/unit/test_raw_capture.cpp tests/unit/test_radio_mode.cpp tests/unit/test_hid_list.cpp
+      tests/unit/test_doorman_channels.cpp)
     target_link_libraries(lh_unit_tests PRIVATE lh_usb)
     get_target_property(LH_USB_TARGET_TYPE lh_usb TYPE)
     if(LH_USB_TARGET_TYPE STREQUAL "STATIC_LIBRARY")

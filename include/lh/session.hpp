@@ -14,6 +14,7 @@
 
 #include <array>
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -213,6 +214,31 @@ struct MixedLightOptions {
   bool operator==(const MixedLightOptions&) const = default;
 };
 
+// User channel policy for Doorman Dongles (settings.json "doormanChannels").
+// Channels are bitmasks over the 16 hop channels (bit k = 2404 + 5*k MHz).
+// Dongle firmware (cmd 0x36, fw 0x0030+) requires at least 5 enabled channels per dongle;
+// dynamic adaptive-hopping thresholds use cmd 0x30 (fw 0x0034+).
+struct DoormanChannelPolicy {
+  enum class Mode { Auto, Blacklist, Whitelist };
+  struct DongleRule {
+    Mode mode = Mode::Auto;
+    uint16_t mask = 0;  // Blacklist: excluded bits; Whitelist: allowed bits; Auto: ignored
+    bool operator==(const DongleRule&) const = default;
+  };
+  struct HopTuning {
+    uint8_t badPct = 8;          // 2..25: drop a channel losing > baseline + badPct (fw default 8)
+    uint8_t minOn = 0;           // 0 = built-in floor rule (8 on 0xFFFF, 4/3 in a home); 3..16 = explicit floor
+    uint8_t everywherePct = 20;  // 10..50: pause dropping when baseline >= everywherePct (fw default 20)
+    bool lowerQuartile = false;  // true = 25th-pct clean baseline instead of median (when >half band has Wi-Fi)
+    bool lockManual = false;     // true = disable firmware auto-drop inside `home`
+    bool operator==(const HopTuning&) const = default;
+  };
+  uint16_t globalBlacklist = 0;                 // excluded across all dongles (unless overridden)
+  std::map<std::string, DongleRule> dongles;    // per-dongle overrides, keyed by USB serial ("OHDG-...")
+  HopTuning tuning;                             // firmware adaptive-hopping thresholds (cmd 0x30, fw 0x0034+)
+  bool operator==(const DoormanChannelPolicy&) const = default;
+};
+
 struct SessionOptions {
   // Input: a .lhraw capture (replay) or, when empty, live USB devices.
   std::string replayPath;
@@ -290,6 +316,9 @@ class Session {
   virtual void SetMixedLight(const MixedLightOptions& options) = 0;
   // What's in force: settings.json "mixedLight" (or SessionOptions) until SetMixedLight.
   virtual MixedLightOptions MixedLight() const { return {}; }
+  // Applied at once on live USB: restricts Doorman Dongle hop channels via cmd 0x36.
+  virtual void SetDoormanChannelPolicy(const DoormanChannelPolicy& policy) { (void)policy; }
+  virtual DoormanChannelPolicy DoormanChannelPolicyCurrent() const { return {}; }
   // settings.json "hideLostDevices": a lost controller or tracker is reported as lost (the
   // host hides it) instead of held where it was last seen. Off by default.
   virtual bool HideLostDevices() const { return false; }

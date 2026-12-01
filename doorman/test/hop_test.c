@@ -85,8 +85,16 @@ static void reset_all(uint32_t ms)
 {
   memset(chs, 0, sizeof chs); memset(rc, 0, sizeof rc);
   mask = next_mask = 0xFFFF; home = 0xFFFF; home_set = 0; ch_eval_ms = 0; cycle = 0;
+  ch_cfg.bad = CH_BAD_PCT; ch_cfg.min_on = 0; ch_cfg.everywhere = CH_EVERYWHERE_PCT; ch_cfg.flags = 0;
   ref_mask = ref_next = 0xFFFF; ref_eval_ms = 0;
   ms_ticks = ms;
+}
+static int cmd_tuning(uint8_t bad, uint8_t min_on, uint8_t everywhere, uint8_t flags, uint8_t out[7])
+{
+  uint8_t in[64] = { 0x30, 1, bad, min_on, everywhere, flags }, d[61] = { 0 }, st = 0;
+  CHECK(link_cmd(in, d, &st) == 1, "0x30 not handled");
+  if (out) memcpy(out, d, 7);
+  return st;
 }
 static int cmd_home(uint16_t h, uint16_t *home_out, uint16_t *mask_out)
 {
@@ -257,6 +265,70 @@ static void test_fixed(void)
         "stays: mask %04x", mask);
 }
 
+static void test_tuning(void)
+{
+  /* read-only & validation */
+  reset_all(1000);
+  uint8_t out[7] = { 0 };
+  CHECK(cmd_tuning(0, 0, 0, 0, out) == 0 && out[0] == CH_BAD_PCT && out[1] == 0 && out[2] == CH_EVERYWHERE_PCT && out[3] == 0,
+        "0x30 read defaults: %u %u %u %u", out[0], out[1], out[2], out[3]);
+  CHECK(cmd_tuning(1, 0, 0, 0, 0) == 2 && ch_cfg.bad == CH_BAD_PCT, "bad_pct 1 rejected");
+  CHECK(cmd_tuning(26, 0, 0, 0, 0) == 2 && ch_cfg.bad == CH_BAD_PCT, "bad_pct 26 rejected");
+  CHECK(cmd_tuning(0, 2, 0, 0, 0) == 2 && ch_cfg.min_on == 0, "min_on 2 rejected");
+  CHECK(cmd_tuning(0, 17, 0, 0, 0) == 2 && ch_cfg.min_on == 0, "min_on 17 rejected");
+  CHECK(cmd_tuning(0, 0, 9, 0, 0) == 2 && ch_cfg.everywhere == CH_EVERYWHERE_PCT, "everywhere 9 rejected");
+  CHECK(cmd_tuning(0, 0, 51, 0, 0) == 2 && ch_cfg.everywhere == CH_EVERYWHERE_PCT, "everywhere 51 rejected");
+  CHECK(cmd_tuning(0, 0, 0, 0x01, 0) == 2 && ch_cfg.flags == 0, "flags without write bit 0x80 rejected");
+  CHECK(cmd_tuning(0, 0, 0, 0x84, 0) == 2 && ch_cfg.flags == 0, "unknown flag bit rejected");
+
+  /* tighter bad_pct catches a moderately noisy channel (7% vs 2%) that default 8% ignores */
+  uint8_t mod[DML_NHOP];
+  for (int k = 0; k < DML_NHOP; k++) mod[k] = 2;
+  mod[3] = 7;
+  reset_all(1000);
+  fixed_round(mod);
+  CHECK(mask == 0xFFFF, "default 8%% ignores 7%% vs 2%%: mask %04x", mask);
+  CHECK(cmd_tuning(4, 0, 0, 0, out) == 0 && out[0] == 4, "set bad_pct=4");
+  fixed_round(mod);
+  CHECK(mask == (0xFFFF & ~(1u << 3)), "bad_pct=4 drops 7%% channel: mask %04x", mask);
+
+  /* over half the band hit by Wi-Fi (10 of 16 at 10%, 6 clean at 1%): median drops nothing,
+     lower-quartile + min_on=5 narrows cleanly to the 6 clean channels (and raising min_on brings channels back) */
+  uint8_t wide[DML_NHOP], occl[DML_NHOP];
+  for (int k = 0; k < DML_NHOP; k++) { wide[k] = k < 10 ? 10 : 1; occl[k] = 25; }
+  reset_all(1000);
+  fixed_round(wide);
+  CHECK(mask == 0xFFFF, "default median on 10/16 dirty drops nothing: mask %04x", mask);
+  CHECK(cmd_tuning(5, 5, 20, 0x80 | CH_F_QUARTILE, out) == 0 && out[1] == 5 && out[3] == CH_F_QUARTILE, "set quartile+min5");
+  fixed_round(wide);
+  CHECK(mask == 0xFC00, "quartile+min5 drops all 10 dirty channels, keeps 6 clean: mask %04x", mask);
+  /* raising min_on to 10 restores 4 channels on the next round */
+  CHECK(cmd_tuning(0, 10, 0, 0, 0) == 0, "raise min_on=10");
+  fixed_round(wide);
+  CHECK(popc(mask) >= 10, "raising min_on=10 restores at least 10 channels: %d (%04x)", popc(mask), mask);
+
+  /* full-band occlusion (all 16 at 25%) still hits everywhere cutoff even with quartile flag */
+  reset_all(1000);
+  CHECK(cmd_tuning(4, 5, 20, 0x80 | CH_F_QUARTILE, 0) == 0, "quartile+everywhere=20");
+  fixed_round(occl);
+  CHECK(mask == 0xFFFF, "all-band 25%% loss hits everywhere cutoff: mask %04x", mask);
+
+  /* lock flag disables adaptive dropping and immediately restores all channels in home */
+  reset_all(1000);
+  cmd_home(0xFFF0, 0, 0); hop_cycle_start(); hop_cycle_start();
+  fixed_round(wide);   /* bits 4..9 are 10%, bits 10..15 are 1% -> default home drops dirty channels */
+  CHECK(popc(mask) < 12, "before lock, bad channels dropped: mask %04x", mask);
+  CHECK(cmd_tuning(0, 0, 0, 0x80 | CH_F_LOCK, 0) == 0, "enable lock");
+  hop_cycle_start(); hop_cycle_start();
+  CHECK(mask == 0xFFF0, "lock restores entire home at once: mask %04x", mask);
+  fixed_round(wide);
+  CHECK(mask == 0xFFF0, "lock keeps entire home on despite loss: mask %04x", mask);
+
+  /* reset all back to defaults */
+  CHECK(cmd_tuning(0xFF, 0xFF, 0xFF, 0xFF, out) == 0 && out[0] == CH_BAD_PCT && out[1] == 0 &&
+        out[2] == CH_EVERYWHERE_PCT && out[3] == 0, "0xFF resets all tuning fields");
+}
+
 int main(void)
 {
   test_master_equal(0, 20000);
@@ -270,6 +342,7 @@ int main(void)
   test_home_random(0x03E0, 3000);
   test_home_random(0xFC00, 3000);
   test_fixed();
+  test_tuning();
   printf("hop_test: %d checks, %d failed\n", checks, fails);
   return fails != 0;
 }

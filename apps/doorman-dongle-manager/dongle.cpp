@@ -19,8 +19,8 @@ constexpr uint16_t kVid = 0x6767, kPid = 0x0727;
 // Commands (doorman/dongle-fw/src/dongle.h, link.c)
 constexpr uint8_t kInfo = 0x01, kBootloader = 0x10, kReset = 0x12, kClearCrash = 0x14, kLink = 0x20, kDown = 0x21,
                   kScan = 0x22, kStats = 0x23, kPair = 0x24, kSlotsCmd = 0x25, kForget = 0x26, kChannels = 0x27,
-                  kCodec = 0x28, kLive = 0x29, kIdent = 0x2A, kTiming = 0x2D, kSetName = 0x34, kGetName = 0x35,
-                  kRepeaters = 0x3C, kSatStatus = 0x3D, kRelayStats = 0x3E, kRole = 0x3F;
+                  kCodec = 0x28, kLive = 0x29, kIdent = 0x2A, kTiming = 0x2D, kHopTuning = 0x30, kSetName = 0x34,
+                  kGetName = 0x35, kHome = 0x36, kRepeaters = 0x3C, kSatStatus = 0x3D, kRelayStats = 0x3E, kRole = 0x3F;
 constexpr size_t kNameMax = 59;  // what the dongle keeps (link.c DML_NAME_MAX)
 constexpr uint8_t kKeep = 0xFF;   // 0x2D, 0x3F: read, change nothing
 
@@ -353,6 +353,49 @@ void Dongle::Poll(double now) {
       for (int k = 0; k < kHops; ++k) { state_.hopChannel[k] = r.data[2 + k]; state_.hopLoss[k] = r.data[18 + k]; }
       state_.joinsHeard = Rd32(r.data.data() + 34);
       state_.netBase = Rd32(r.data.data() + 38);
+      bool anyActive = false;
+      for (const auto& s : state_.slots) anyActive |= s.active;
+      if (anyActive) {
+        chHistory_.push_back({state_.channelMask, state_.hopLoss});
+        while (chHistory_.size() > 60) chHistory_.pop_front();
+        state_.hopLossSamples = int(chHistory_.size());
+        for (int k = 0; k < kHops; ++k) {
+          uint32_t sum = 0;
+          uint16_t cnt = 0;
+          uint8_t peak = 0;
+          for (const auto& sample : chHistory_) {
+            if (!((sample.mask >> k) & 1)) continue;
+            sum += sample.loss[size_t(k)];
+            if (sample.loss[size_t(k)] > peak) peak = sample.loss[size_t(k)];
+            ++cnt;
+          }
+          state_.hopLossCount[size_t(k)] = cnt;
+          state_.hopLossAvg[size_t(k)] = cnt ? float(sum) / float(cnt) : 0.f;
+          state_.hopLossPeak[size_t(k)] = peak;
+        }
+      }
+    }
+    int fwNow = 0;
+    { std::lock_guard lock(mutex_); fwNow = state_.firmware; }
+    if (fwNow >= 0x002F) {
+      const uint8_t rd[2] = {0, 0};
+      if (Command(kHome, rd, 2, &r) && r.status == 0) {
+        std::lock_guard lock(mutex_);
+        state_.homeMask = uint16_t(r.data[0] | r.data[1] << 8);
+        state_.haveHome = true;
+      }
+    }
+    if (fwNow >= 0x0034) {
+      const uint8_t rd[4] = {0, 0, 0, 0};
+      if (Command(kHopTuning, rd, 4, &r) && r.status == 0) {
+        std::lock_guard lock(mutex_);
+        state_.hopTuning.badPct = r.data[0];
+        state_.hopTuning.minOn = r.data[1];
+        state_.hopTuning.everywherePct = r.data[2];
+        state_.hopTuning.lowerQuartile = (r.data[3] & 1u) != 0;
+        state_.hopTuning.lockManual = (r.data[3] & 2u) != 0;
+        state_.haveHopTuning = true;
+      }
     }
     if (!probed_) ProbeFeatures();
     const uint8_t keep = 0xFF;
@@ -780,23 +823,135 @@ void Dongle::Identify(int slot, Done done) {
   });
 }
 
-void Dongle::Scan(Done done) {
+void Dongle::Scan(Done done, int passes) {
+  passes = std::clamp(passes, 1, 20);
   Queue([=, this] {
-    std::vector<uint8_t> all;
-    bool ok = true;
-    for (uint8_t first : {uint8_t(0), uint8_t(60)}) {  // 60 channels a request: 2400..2480 MHz in two
-      Reply r;
-      if (!Command(kScan, &first, 1, &r, 1500)) { ok = false; break; }
-      all.insert(all.end(), r.data.begin(), r.data.begin() + 60);
-    }
-    if (ok) {
-      all.resize(81);
+    constexpr size_t kBins = 81;  // 2400..2480 MHz
+    std::vector<uint8_t> peak(kBins, 0xFF);
+    std::array<uint32_t, kBins> sum{};
+    std::array<uint16_t, kBins> cnt{}, busy{};
+    {
       std::lock_guard lock(mutex_);
-      state_.scan = all;
-      state_.scanFirst = 0;
-      state_.scanTime = Now();
+      state_.scanProgress = 0;
+      state_.scanTotal = passes;
     }
-    if (done) done(ok, ok ? "Band scanned" : "the dongle didn't answer the scan");
+    bool ok = true;
+    int completed = 0;
+    for (int p = 0; p < passes && !stop_; ++p) {
+      std::vector<uint8_t> sweep;
+      for (uint8_t first : {uint8_t(0), uint8_t(60)}) {  // 60 channels a request: 2400..2480 MHz in two
+        Reply r;
+        if (!Command(kScan, &first, 1, &r, 1500)) { ok = false; break; }
+        sweep.insert(sweep.end(), r.data.begin(), r.data.begin() + 60);
+      }
+      if (!ok) break;
+      sweep.resize(kBins);
+      for (size_t i = 0; i < kBins; ++i) {
+        if (sweep[i] == 0xFF) continue;
+        if (peak[i] == 0xFF || sweep[i] < peak[i]) peak[i] = sweep[i];
+        sum[i] += sweep[i];
+        ++cnt[i];
+        if (sweep[i] < 75) ++busy[i];  // stronger than -75 dBm
+      }
+      ++completed;
+      std::vector<uint8_t> avg(kBins, 0xFF), busyPct(kBins, 0);
+      for (size_t i = 0; i < kBins; ++i) {
+        if (cnt[i] == 0) continue;
+        avg[i] = uint8_t((sum[i] + cnt[i] / 2) / cnt[i]);
+        busyPct[i] = uint8_t((100u * busy[i] + cnt[i] / 2) / cnt[i]);
+      }
+      bool anyActive = false;
+      {
+        std::lock_guard lock(mutex_);
+        state_.scan = peak;
+        state_.scanAvg = std::move(avg);
+        state_.scanBusyPct = std::move(busyPct);
+        state_.scanFirst = 0;
+        state_.scanTime = Now();
+        state_.scanPeakHold = completed > 1;
+        state_.scanPasses = completed;
+        state_.scanProgress = completed;
+        for (const auto& s : state_.slots) anyActive |= s.active;
+      }
+      // Trackers drop back to joining after 1 s without a poll: leave a ~0.7 s tracking window
+      // between sweeps while devices are connected so deep RF scans never force rejoins.
+      if (p + 1 < passes && !stop_) {
+        const double resumeUntil = Now() + (anyActive ? 0.70 : 0.025);
+        while (!stop_ && Now() < resumeUntil) ReadPending(20);
+      }
+    }
+    {
+      std::lock_guard lock(mutex_);
+      state_.scanProgress = 0;
+      state_.scanTotal = 0;
+    }
+    if (done) {
+      std::string msg = "Band scanned";
+      if (completed > 1) {
+        char buf[64];
+        std::snprintf(buf, sizeof buf, "Deep RF scan done (%d passes)", completed);
+        msg = buf;
+      }
+      done(ok && completed > 0, (ok && completed > 0) ? msg : "the dongle didn't answer the scan");
+    }
+  });
+}
+
+void Dongle::SetHome(uint16_t mask, Done done) {
+  Queue([=, this] {
+    const uint8_t a[2] = {uint8_t(mask), uint8_t(mask >> 8)};
+    Reply r;
+    const bool ok = Command(kHome, a, 2, &r);
+    if (ok && r.status == 0) {
+      std::lock_guard lock(mutex_);
+      state_.homeMask = uint16_t(r.data[0] | r.data[1] << 8);
+      state_.channelMask = uint16_t(r.data[2] | r.data[3] << 8);
+      state_.haveHome = true;
+      if (done) done(true, "Channel mask applied");
+    } else if (done) {
+      done(false, !ok ? "the dongle didn't answer"
+                      : r.status == 2 ? "home needs at least 5 channels (8 before fw 0x0030)"
+                                      : "this dongle firmware doesn't support home channels");
+    }
+  });
+}
+
+void Dongle::SetHopTuning(const lh::DoormanChannelPolicy::HopTuning& tuning, Done done) {
+  Queue([=, this] {
+    const uint8_t flags = uint8_t(0x80u | (tuning.lowerQuartile ? 1u : 0u) | (tuning.lockManual ? 2u : 0u));
+    const uint8_t a[4] = {
+        uint8_t(std::clamp<int>(tuning.badPct, 2, 25)),
+        tuning.minOn == 0 ? uint8_t(0xFF) : uint8_t(std::clamp<int>(tuning.minOn, 3, kHops)),
+        uint8_t(std::clamp<int>(tuning.everywherePct, 10, 50)),
+        flags,
+    };
+    Reply r;
+    const bool ok = Command(kHopTuning, a, 4, &r);
+    if (ok && r.status == 0) {
+      std::lock_guard lock(mutex_);
+      state_.hopTuning.badPct = r.data[0];
+      state_.hopTuning.minOn = r.data[1];
+      state_.hopTuning.everywherePct = r.data[2];
+      state_.hopTuning.lowerQuartile = (r.data[3] & 1u) != 0;
+      state_.hopTuning.lockManual = (r.data[3] & 2u) != 0;
+      state_.haveHopTuning = true;
+      if (done) done(true, "Hop thresholds applied");
+    } else if (done) {
+      done(false, !ok ? "the dongle didn't answer"
+                      : r.status == 2 ? "invalid hop threshold value"
+                                      : "custom hop thresholds need firmware 0x0034+");
+    }
+  });
+}
+
+void Dongle::ResetChannelStats() {
+  Queue([this] {
+    chHistory_.clear();
+    std::lock_guard lock(mutex_);
+    state_.hopLossAvg = {};
+    state_.hopLossPeak = {};
+    state_.hopLossCount = {};
+    state_.hopLossSamples = 0;
   });
 }
 

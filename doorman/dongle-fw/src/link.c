@@ -928,8 +928,22 @@ static void join_beacon(void)
 /* The smallest home cmd 0x36 takes: 5, so three dongles split the 16 channels (5 + 5 + 6) and each still
    has one spare over the 4 it keeps on. 8 before 0x0030. */
 #define HOME_MIN_SIZE 5
+/* Dynamic adaptive-hopping tuning (cmd 0x30, RAM only, fw 0x0034+). Defaults match the compile-time
+   constants above; ch_min_on == 0 keeps the built-in floor rule (CH_MIN_ON on 0xFFFF, HOME_KEEP/HOME_MIN
+   inside a home). */
+#define CH_F_QUARTILE 0x01u   /* judge against lower quartile (25th pct) instead of median */
+#define CH_F_LOCK     0x02u   /* pause adaptive dropping: keep every channel of `home` on */
+static GRP_D struct { uint8_t bad, min_on, everywhere, flags; } ch_cfg = { CH_BAD_PCT, 0, CH_EVERYWHERE_PCT, 0 };
+static int popc(uint32_t v) { int n = 0; for (; v; v &= v - 1) n++; return n; }
 static void home_floors(int *keep, int *least)
 {
+  if (ch_cfg.min_on) {
+    const int hn = popc(home);
+    int m = ch_cfg.min_on > hn ? hn : ch_cfg.min_on;
+    if (m < HOME_MIN) m = HOME_MIN;
+    *keep = *least = m;
+    return;
+  }
   if (home == 0xFFFF) { *keep = *least = CH_MIN_ON; return; }
   *keep = HOME_KEEP; *least = HOME_MIN;
 }
@@ -947,7 +961,9 @@ static uint8_t channels_typical_loss(uint16_t m, int low)
       while (i > 0 && v[i - 1] > x) { v[i] = v[i - 1]; i--; }
       v[i] = x;
     }
-  return n ? v[low ? (n - 1) / 2 : n / 2] : 0;
+  if (!n) return 0;
+  if (ch_cfg.flags & CH_F_QUARTILE) return v[(n - 1) / 4];
+  return v[low ? (n - 1) / 2 : n / 2];
 }
 static void channels_eval(void)
 {
@@ -967,10 +983,18 @@ static void channels_eval(void)
         chs[k].strikes--;                                    /* clean for 2 min since it came back */
     }
   }
-  const unsigned typical = channels_typical_loss(m, in_home), bad = CH_BAD_PCT + typical;
+  if (ch_cfg.flags & CH_F_LOCK) {
+    for (int k = 0; k < DML_NHOP; k++) {
+      if ((home >> k) & 1) chs[k].off_until_ms = ms_ticks;
+      chs[k].polls = 0; chs[k].lost = 0;
+    }
+    next_mask = home;
+    return;
+  }
+  const unsigned typical = channels_typical_loss(m, in_home), bad = ch_cfg.bad + typical;
   /* Loss this high on the typical channel is the link being full (or every channel bad alike), not some
      channels: striking them only narrowed the hopping down to the floor (8 of 16 with 8 busy devices). */
-  const int everywhere = typical >= CH_EVERYWHERE_PCT;
+  const int everywhere = typical >= ch_cfg.everywhere;
   for (;;) {                                                 /* drop the worst bad channel, again and again */
     int worst = -1;
     for (int k = 0; k < DML_NHOP; k++)
@@ -988,7 +1012,15 @@ static void channels_eval(void)
   for (int k = 0; k < DML_NHOP; k++)
     if (!((m >> k) & 1) && ((home >> k) & 1) && (int32_t)(ms_ticks - chs[k].off_until_ms) >= 0 &&
         (back < 0 || (int32_t)(chs[k].off_until_ms - chs[back].off_until_ms) < 0)) back = k;
-  if (back >= 0 || on == 0) { if (back < 0) back = home_first; m |= (uint16_t)(1u << back); chs[back].off_until_ms = ms_ticks; }
+  if (back >= 0 || on == 0) { if (back < 0) back = home_first; m |= (uint16_t)(1u << back); chs[back].off_until_ms = ms_ticks; on++; }
+  while (on < least) {                                       /* e.g. ch_min_on was raised via cmd 0x30 */
+    int c1 = -1;
+    for (int c = 0; c < DML_NHOP; c++)
+      if (!((m >> c) & 1) && ((home >> c) & 1) &&
+          (c1 < 0 || (int32_t)(chs[c].off_until_ms - chs[c1].off_until_ms) < 0)) c1 = c;
+    if (c1 < 0) break;
+    m |= (uint16_t)(1u << c1); chs[c1].off_until_ms = ms_ticks; on++;
+  }
   for (int k = 0; k < DML_NHOP; k++) { chs[k].polls = 0; chs[k].lost = 0; }
   next_mask = m;
 }
@@ -1001,19 +1033,24 @@ static void hop_cycle_start(void)
   mask = next_mask;
   cur_ch = dml_channel(cycle, mask);
   channels_eval();                                          /* sets next_mask (announced in this cycle) */
-  if (home_set && home == 0xFFFF) {    /* back to all 16: the channels that aren't timed out, at least CH_MIN_ON */
+  if (home_set && home == 0xFFFF) {    /* back to all 16: the channels that aren't timed out, at least floor */
     home_set = 0;
     uint16_t m = home;
     int on = DML_NHOP;
-    /* Time-outs are at most 300 s: one further ahead is an old value read the wrong way round, and over.
-       Outside the home nothing updates them, so after 24.8 days (ms_ticks on by 2^31) a signed compare
-       would keep those channels off, even ones never struck (0) on a dongle up that long. */
-    for (int c = 0; c < DML_NHOP; c++) if (chs[c].off_until_ms - ms_ticks - 1u < 300000u) { m &= (uint16_t)~(1u << c); on--; }
-    while (on < CH_MIN_ON) {                                /* the ones due back soonest */
-      int c1 = -1;
-      for (int c = 0; c < DML_NHOP; c++)
-        if (!((m >> c) & 1) && (c1 < 0 || (int32_t)(chs[c].off_until_ms - chs[c1].off_until_ms) < 0)) c1 = c;
-      m |= (uint16_t)(1u << c1); chs[c1].off_until_ms = ms_ticks; on++;
+    if (ch_cfg.flags & CH_F_LOCK) {
+      for (int c = 0; c < DML_NHOP; c++) chs[c].off_until_ms = ms_ticks;
+    } else {
+      int keep, least; home_floors(&keep, &least);
+      /* Time-outs are at most 300 s: one further ahead is an old value read the wrong way round, and over.
+         Outside the home nothing updates them, so after 24.8 days (ms_ticks on by 2^31) a signed compare
+         would keep those channels off, even ones never struck (0) on a dongle up that long. */
+      for (int c = 0; c < DML_NHOP; c++) if (chs[c].off_until_ms - ms_ticks - 1u < 300000u) { m &= (uint16_t)~(1u << c); on--; }
+      while (on < keep) {                                /* the ones due back soonest */
+        int c1 = -1;
+        for (int c = 0; c < DML_NHOP; c++)
+          if (!((m >> c) & 1) && (c1 < 0 || (int32_t)(chs[c].off_until_ms - chs[c1].off_until_ms) < 0)) c1 = c;
+        m |= (uint16_t)(1u << c1); chs[c1].off_until_ms = ms_ticks; on++;
+      }
     }
     next_mask = m;
   } else if (home_set) {
@@ -1041,7 +1078,6 @@ static void hop_cycle_start(void)
 #define SAT_TAIL_US    60u             /* kept free before the next cycle's first POLL */
 #define SAT_PROC_US    40u             /* to take an SREP's records */
 #define SAT_JOIN_US    700u            /* the join window */
-static int popc(uint32_t v) { int n = 0; for (; v; v &= v - 1) n++; return n; }
 /* RADIO END events so far (TIMER2 counts them) */
 static uint32_t end_count(void) { NRF_TIMER2->TASKS_CAPTURE[0] = 1; return NRF_TIMER2->CC[0]; }
 /* ---- main side ---- */
@@ -2143,6 +2179,22 @@ int link_cmd(const uint8_t *in, uint8_t *d, uint8_t *st)    /* 0x20..0x2F, 0x32.
     uint8_t n = 0;
     while (n < DML_NAME_MAX && name[n]) n++;
     d[0] = n; memcpy(d + 1, name, n); return 1;
+  }
+  case 0x30: {                                              /* hop tuning (fw 0x0034+): [bad_pct][min_on][everywhere_pct][flags] */
+    /* 0 = keep; 0xFF = reset to default. flags uses bit 7 (0x80) as write-enable so an all-zero call is read-only. */
+    const uint8_t b = in[2], mn = in[3], ev = in[4], fl = in[5];
+    if (b && b != 0xFF && (b < 2 || b > 25)) { *st = 2; return 1; }
+    if (mn && mn != 0xFF && (mn < HOME_MIN || mn > DML_NHOP)) { *st = 2; return 1; }
+    if (ev && ev != 0xFF && (ev < 10 || ev > 50)) { *st = 2; return 1; }
+    if (fl && fl != 0xFF && ((fl & 0x80u) == 0 || (fl & ~0x83u) != 0)) { *st = 2; return 1; }
+    const uint8_t prev_flags = ch_cfg.flags;
+    if (b == 0xFF) ch_cfg.bad = CH_BAD_PCT; else if (b) ch_cfg.bad = b;
+    if (mn == 0xFF) ch_cfg.min_on = 0; else if (mn) ch_cfg.min_on = mn;
+    if (ev == 0xFF) ch_cfg.everywhere = CH_EVERYWHERE_PCT; else if (ev) ch_cfg.everywhere = ev;
+    if (fl == 0xFF) ch_cfg.flags = 0; else if (fl & 0x80u) ch_cfg.flags = (uint8_t)(fl & 0x03u);
+    if ((ch_cfg.flags & CH_F_LOCK) && !(prev_flags & CH_F_LOCK)) home_set = 1;  /* restore all channels in home on next cycle */
+    d[0] = ch_cfg.bad; d[1] = ch_cfg.min_on; d[2] = ch_cfg.everywhere; d[3] = ch_cfg.flags;
+    d[4] = CH_BAD_PCT; d[5] = CH_MIN_ON; d[6] = CH_EVERYWHERE_PCT; return 1;
   }
   case 0x36: {                                              /* home: [lo][hi], 0 only reads; 0xFFFF = all 16 */
     const uint16_t h = (uint16_t)(in[2] | in[3] << 8);

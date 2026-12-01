@@ -136,6 +136,10 @@ class DoormanDongle {
   // Its firmware takes a home of `channels` (0x002F+; fewer than 8 needs 0x0030+). False until it
   // says its firmware. Any thread.
   bool TakesHome(int channels) const;
+  // Adaptive-hopping thresholds (cmd 0x30, firmware 0x0034+, RAM only). Sent once firmware is known
+  // and re-sent on every open. Any thread.
+  void SetHopTuning(const DoormanChannelPolicy::HopTuning& tuning);
+  bool TakesHopTuning() const { return firmware_ >= 0x0034; }
   int Firmware() const { return firmware_; }   // any thread; 0 until it says
   // Its channel report (cmd 0x27), asked every 2 s while `on` (the transport plans homes with it).
   // TakeChannels: the newest one not taken yet. Any thread.
@@ -279,10 +283,19 @@ class DoormanDongle {
   std::atomic<int> firmware_{0};        // the dongle's firmware version (info), 0 until it says
   std::atomic<uint16_t> wantHome_{0xFFFF};
   int sentHome_ = -1;                   // what it was told since it opened (-1: nothing yet)
+  DoormanChannelPolicy::HopTuning wantTuning_;   // under mutex_
+  DoormanChannelPolicy::HopTuning sentTuning_;   // reader thread
+  bool haveSentTuning_ = false;
+  bool warnedOldTuning_ = false;
   std::atomic<bool> watchChannels_{false};
   double nextChannels_ = 0;
   std::mutex channelsMutex_;
   std::optional<ChannelReport> channels_;
+  // 30 s per-channel log accumulators (reader thread only, populated from cmd 0x27).
+  uint16_t chLogLastMask_ = 0;
+  int chLogSamples_ = 0;
+  std::array<uint32_t, kDoormanChannels> chLogLossSum_{};
+  std::array<uint16_t, kDoormanChannels> chLogOnCount_{};
   int slotCount_ = 8;                   // the slots this dongle has (info byte 60, firmware 0x002A+); 8 until it says                 // packed reports (0x82): the next seq expected, -1 = not in step
 
   mutable std::mutex mutex_;          // featureWaits_, downlinks_, pairMs_, opened_, slot serials

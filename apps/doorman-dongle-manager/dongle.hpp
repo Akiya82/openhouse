@@ -9,6 +9,7 @@
 #pragma once
 #include <cstring>
 #include "common/doorman_boards.hpp"
+#include "lh/session.hpp"
 #include <array>
 #include <atomic>
 #include <cstdint>
@@ -93,7 +94,17 @@ struct DongleState {
   double pairUntil = 0;  // host time the pairing window closes (estimate)
   // channels
   uint16_t channelMask = 0;
+  uint16_t homeMask = 0xFFFF;
+  bool haveHome = false;
+  // firmware adaptive-hopping tuning (cmd 0x30, fw 0x0034+)
+  bool haveHopTuning = false;
+  lh::DoormanChannelPolicy::HopTuning hopTuning;
   std::array<uint8_t, kHops> hopChannel{}, hopLoss{};
+  // Rolling ~60 s per-channel loss statistics (only counted while active & channel on).
+  std::array<float, kHops> hopLossAvg{};
+  std::array<uint8_t, kHops> hopLossPeak{};
+  std::array<uint16_t, kHops> hopLossCount{};
+  int hopLossSamples = 0;
   uint8_t currentChannel = 0;
   uint32_t joinsHeard = 0;
   // link timing (cmd 0x2D)
@@ -108,9 +119,15 @@ struct DongleState {
   double kBytesPerSec = 0;
   std::array<SlotState, kSlots> slots;
   // last band scan: -dBm per 1 MHz channel from 2400 + scanFirst (255: none)
-  std::vector<uint8_t> scan;
+  std::vector<uint8_t> scan;         // peak -dBm across passes (smallest magnitude = strongest RF)
+  std::vector<uint8_t> scanAvg;      // average -dBm across passes
+  std::vector<uint8_t> scanBusyPct;  // % of passes stronger than -75 dBm (0..100)
   int scanFirst = 0;
   double scanTime = 0;
+  bool scanPeakHold = false;
+  int scanPasses = 0;
+  int scanProgress = 0;              // non-zero while a multi-pass RF scan is running
+  int scanTotal = 0;
   // firmware with timing modes and repeaters (it answers 0x3F), asked again after a reset
   bool extras = false;
   // timing mode (0x2D, read with the link timing above)
@@ -172,7 +189,13 @@ class Dongle {
   void Identify(int slot, Done done);           // read its config over the radio for its name
   // Read unnamed devices' configs by itself (off while the driver runs: it names them).
   void SetAutoIdentify(bool on) { autoIdentify_ = on; }
-  void Scan(Done done);                         // RSSI over 2400..2480 MHz (pauses the link ~0.2 s)
+  // RSSI over 2400..2480 MHz (pauses the link ~0.2 s per pass; multi-pass inserts safe gaps when devices are active).
+  void Scan(Done done, int passes = 1);
+  // Allowed hop channel mask (cmd 0x36, fw 0x002F+; at least 5 channels on fw 0x0030+).
+  void SetHome(uint16_t mask, Done done);
+  // Firmware adaptive-hopping thresholds (cmd 0x30, fw 0x0034+, RAM only).
+  void SetHopTuning(const lh::DoormanChannelPolicy::HopTuning& tuning, Done done);
+  void ResetChannelStats();
   void Reset(Done done);
   void EnterBootloader(Done done);              // UF2 drive (firmware update)
   // Writes `image` (built for the bank not running) and restarts into it (lh/dongle_bank.hpp).
@@ -271,6 +294,8 @@ class Dongle {
   struct RepCounters { bool have = false; int running = 0; double t = 0; uint32_t sat[kMaxRepeaters][3]{}; uint32_t slot[kSlots][2]{}; uint32_t me[3]{}; uint32_t heard[kSlots]{}; };
   RepCounters rep_;
   double nextRepeater_ = 0;
+  struct ChannelSample { uint16_t mask = 0; std::array<uint8_t, kHops> loss{}; };
+  std::deque<ChannelSample> chHistory_;
 };
 
 // Every Doorman Dongle plugged in, found again every two seconds.

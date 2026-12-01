@@ -13,6 +13,7 @@
 #include <thread>
 #include <vector>
 
+#include "common/nordic_dfu.hpp"
 #include "device_type.hpp"
 #include "drives.hpp"
 #include "driver_install.hpp"
@@ -206,13 +207,14 @@ class Ui {
   bool sawUnplug_ = false;
 
   // Dongle flow
-  enum class DongleStep { Board, Other, IndexWarning, Detect, Flashing, Done } dongleStep_ = DongleStep::Board;
+  enum class DongleStep { Board, Other, SlimeVr, IndexWarning, Detect, Flashing, Done } dongleStep_ = DongleStep::Board;
   bool confirmedIndex_ = false;        // the Index warning accepted
   bool confirmedIndexFlash_ = false;   // and again when flashing it
   int dongleBoard_ = 0;  // board picked: 0 UF2, 1 Holyiot 21017, 2 PCA10059 (DoormanDongleInfo::board)
   struct DongleSeen {
     std::vector<Uf2Drive> drives;
-    std::vector<std::string> ports;
+    std::vector<lh::dfu::BootloaderPort> ports;
+    std::vector<lh::dfu::SlimeVrPort> slimeReceivers;
     std::vector<DoormanDongleInfo> dongles;
     std::vector<std::string> indexRadios, indexBootloaders;   // the Index's stock radios, and radios in Valve's bootloader
   };
@@ -220,6 +222,7 @@ class Ui {
   bool indexRestore_ = false;              // ...and it puts SteamVR's radio firmware back
   bool indexRestoreOnly_ = false;          // the Index page from Restore Firmware: restore buttons only
   void WatchDongles(int board);
+  void WatchSlimeVr();
   Watcher<DongleSeen> dongleSeen_;
   std::string dongleResult_;
 

@@ -125,8 +125,10 @@ class Ui {
   std::mutex updateMutex_;
   std::string updateStatus_;
   bool updateError_ = false;
-  // Channels page: user channel blacklist / whitelist and firmware hop tuning (OpenHouse settings.json)
+  // Channels page: user channel blacklist / whitelist and firmware hop tuning (openhouse settings.json)
   lh::DoormanChannelPolicy channelPolicy_;
+  DiagMode diagMode_ = DiagMode::Hybrid;
+  bool diagSortWorst_ = true;
   void StartUpdate(std::shared_ptr<Dongle> d, const std::string& file, bool nordicDfu);
   void StartBankUpdate(std::shared_ptr<Dongle> d, const std::filesystem::path& dir, const lh::doorman_boards::Board& board,
                        const std::string& entry);

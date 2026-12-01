@@ -986,7 +986,7 @@ void Ui::ApplyChannelPolicy(const std::string& note) {
     Toast("Couldn't save settings.json: " + err, true);
     return;
   }
-  // Single owner: while SteamVR's OpenHouse driver is running, it reloads settings.json within
+  // Single owner: while SteamVR's openhouse driver is running, it reloads settings.json within
   // 1 s and applies cmd 0x36 / cmd 0x30 atomically without racing this app. Outside SteamVR, apply
   // directly to plugged-in main dongles so edits take effect immediately.
   const bool driverActive = driver_.Connected() || lh::platform::VrserverRunning();
@@ -1141,6 +1141,9 @@ void Ui::Channels(const DongleState& d) {
 
       // Top congestion bar directly from the dongle's own RF scanner
       if (rf.valid) dl->AddRectFilled(ImVec2(x0, p.y + 3), ImVec2(x1, p.y + 7), U32(gradeColor(rf.grade), 0.85f), 1);
+      // Small amber marker when firmware adaptive hopping has auto-dropped this channel during this session
+      if (d.hopAutoDropCount[size_t(k)] > 0 || d.hopAutoDropSec[size_t(k)] > 0)
+        dl->AddCircleFilled(ImVec2(x1 - 3.f, p.y + top + 2.f), 2.8f, U32(kWarn, 0.9f));
 
       if (!allowed) {
         dl->AddRectFilled(ImVec2(x0, base - plotH * 0.35f), ImVec2(x1, base), U32(kBad, 0.16f), 2);
@@ -1183,6 +1186,12 @@ void Ui::Channels(const DongleState& d) {
           std::snprintf(sb, sizeof sb, "\nRolling ~%d s: avg %.1f%%, peak %d%%", d.hopLossSamples,
                         d.hopLossAvg[k], int(d.hopLossPeak[k]));
           tip += sb;
+        }
+        if (d.hopAutoDropCount[size_t(k)] > 0 || d.hopAutoDropSec[size_t(k)] > 0) {
+          char ab[80];
+          std::snprintf(ab, sizeof ab, "\nFirmware auto-drops: %u (%u s paused)",
+                        unsigned(d.hopAutoDropCount[size_t(k)]), unsigned(d.hopAutoDropSec[size_t(k)]));
+          tip += ab;
         }
         if (rf.valid) {
           char rb[112];
@@ -1240,6 +1249,11 @@ void Ui::Channels(const DongleState& d) {
       Tip("Block channels whose 60 s average loss exceeds the drop threshold (keeps at least 6)");
     }
   }
+  if (d.hopAutoDropNow > 0 || d.hopAutoDropTotalEvents > 0) {
+    ImGui::TextColored(d.hopAutoDropNow > 0 ? kWarn : kOff,
+                       "Firmware auto-pause: %d channel(s) paused now, %d drop event(s) this session (amber dot on bars)",
+                       d.hopAutoDropNow, d.hopAutoDropTotalEvents);
+  }
 
   // Warn if a whitelisted dongle overlaps another plugged-in main dongle's active home
   if (mode == lh::DoormanChannelPolicy::Mode::Whitelist) {
@@ -1252,6 +1266,220 @@ void Ui::Channels(const DongleState& d) {
         ImGui::TextColored(kWarn, "Whitelist overlaps %s (%d shared channels); dongles on shared channels may interfere",
                            ShortSerial(os.serial).c_str(), lh::doorman_channels::Popcount16(uint16_t(oh & allowedMask)));
         break;
+      }
+    }
+  }
+
+  const bool scanning = d.scanTotal > 0;
+  const bool diagRunning = d.diag.active;
+
+  // Continuous channel diagnostics (debug mode): collects long-running real loss, firmware auto-drops,
+  // and optional RF sweeps, then summarizes all 16 channels for manual or one-click blacklisting.
+  ImGui::Spacing();
+  ImGui::SeparatorText("Channel diagnostics (debug mode)");
+  {
+    ImGui::BeginDisabled(diagRunning);
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextDisabled("Debug mode:");
+    ImGui::SameLine();
+    auto diagModeBtn = [&](const char* label, DiagMode m, const char* tip) {
+      const bool active = (diagRunning ? d.diag.mode : diagMode_) == m;
+      if (active) PushTint(kInfo);
+      if (ImGui::Button(label)) diagMode_ = m;
+      if (active) ImGui::PopStyleColor(3);
+      Tip(tip);
+    };
+    diagModeBtn("Hybrid (RF + loss)", DiagMode::Hybrid,
+                "Measures real tracking loss and firmware auto-drops while sweeping 2.4 GHz RF every 4 s (safe for active trackers)");
+    ImGui::SameLine();
+    diagModeBtn("Tracking loss only", DiagMode::Passive,
+                "Zero tracking pauses: records real packet loss and firmware auto-drops only while you play");
+    ImGui::SameLine();
+    diagModeBtn("Continuous RF scan", DiagMode::RfOnly,
+                "Continuously sweeps 2.4 GHz RF congestion (fast when idle; inserts 0.85 s tracking gaps when devices are active)");
+    ImGui::EndDisabled();
+
+    if (!diagRunning) {
+      ImGui::BeginDisabled(scanning);
+      if (TintButton("Start debug scan", kInfo, ImGui::GetFontSize() * 13.f)) Current()->StartChannelDiag(diagMode_);
+      Tip("Continuously scans and logs channel congestion until you stop, then summarizes all 16 channels");
+      ImGui::EndDisabled();
+    } else {
+      if (TintButton("Stop & summarize", kWarn, ImGui::GetFontSize() * 13.f)) Current()->StopChannelDiag();
+      Tip("Stop recording and show the per-channel congestion summary");
+    }
+    ImGui::SameLine();
+    ImGui::AlignTextToFramePadding();
+    if (diagRunning) {
+      ImGui::TextColored(kInfo, "Debug scan running: %d s  |  %d RF passes, %d s tracking samples",
+                         int(d.diag.elapsedSec), d.diag.rfPasses, d.diag.lossTicks);
+      if (d.diag.mode == DiagMode::Passive && d.joined == 0) {
+        ImGui::TextColored(kWarn, "No devices connected: turn on trackers to record real loss, or use Hybrid / Continuous RF mode.");
+      }
+    } else if (!d.diag.hasReport) {
+      ImGui::TextDisabled("Start debug scan to monitor congestion continuously, then review a 16-channel summary.");
+    } else {
+      ImGui::TextDisabled("Last debug scan ready below.");
+    }
+
+    if (!diagRunning && d.diag.hasReport) {
+      std::array<lh::doorman_channels::HopRfInfo, kHops> diagRf{};
+      std::array<lh::doorman_channels::ChannelDiagSummary, kHops> diagSum{};
+      int sumGrades[4] = {};
+      const int sessSec = std::max(1, int(std::lround(d.diag.elapsedSec)));
+      for (int k = 0; k < kHops; ++k) {
+        diagRf[size_t(k)] = lh::doorman_channels::EvaluateHopRf(k, d.diag.rfPeak, d.diag.rfAvg, d.diag.rfBusyPct);
+        lh::doorman_channels::ChannelDiagInput in;
+        in.rf = diagRf[size_t(k)];
+        in.avgLossPct = d.diag.lossAvg[size_t(k)];
+        in.peakLossPct = int(d.diag.lossPeak[size_t(k)]);
+        in.lossSamples = int(d.diag.lossCount[size_t(k)]);
+        in.autoDropEvents = int(d.diag.autoDropCount[size_t(k)]);
+        in.autoDropSec = int(d.diag.autoDropSec[size_t(k)]);
+        in.sessionSec = sessSec;
+        diagSum[size_t(k)] = lh::doorman_channels::EvaluateChannelDiag(in);
+        if (diagSum[size_t(k)].valid) sumGrades[std::clamp(diagSum[size_t(k)].grade, 0, 3)]++;
+      }
+
+      ImGui::Spacing();
+      ImGui::TextColored(kGood, "Diagnostic summary (%d s, %d RF passes, %d s tracking): %d Clean, %d Fair, %d Busy, %d Crowded",
+                         sessSec, d.diag.rfPasses, d.diag.lossTicks, sumGrades[0], sumGrades[1], sumGrades[2], sumGrades[3]);
+      if (homeSupported) {
+        if (TintButton("Auto-block recommended", kBad, ImGui::GetFontSize() * 15.f)) {
+          const uint16_t next =
+              lh::doorman_channels::PickRecommendedMaskFromDiag(diagSum, allowedMask, std::max(minCh, 6));
+          if (next == allowedMask) {
+            Toast("Current allowed channels already match the diagnostic recommendation", false, 4);
+          } else {
+            const int nAllowed = lh::doorman_channels::Popcount16(next);
+            char note[96];
+            std::snprintf(note, sizeof note, "Applied diagnostic recommendation (%d/%d allowed, %d blocked)",
+                          nAllowed, kHops, kHops - nAllowed);
+            setAllowedMask(next, note);
+          }
+        }
+        Tip("Automatically blocks Busy/Crowded channels from this summary while keeping at least 6 cleanest channels");
+        ImGui::SameLine();
+      }
+      if (BigButton("Copy summary", ImGui::GetFontSize() * 9.f)) {
+        std::string report;
+        char hdr[160];
+        std::snprintf(hdr, sizeof hdr, "Doorman channel diagnostics (%s, %ds, %d RF passes, %ds tracking)\n",
+                      ShortSerial(d.serial).c_str(), sessSec, d.diag.rfPasses, d.diag.lossTicks);
+        report += hdr;
+        for (int k = 0; k < kHops; ++k) {
+          const int freq = d.hopChannel[k] ? 2400 + d.hopChannel[k] : lh::doorman_channels::HopFreqMHz(k);
+          const auto& s = diagSum[size_t(k)];
+          const auto& rf = diagRf[size_t(k)];
+          char line[192];
+          std::snprintf(line, sizeof line,
+                        "%d MHz (%s): %s score=%d | RF %s | loss avg %.1f%% peak %d%% (%u) | auto-drop %ux (%us) | %s\n",
+                        freq, lh::doorman_channels::WiFiChannelHint(k),
+                        s.valid ? lh::doorman_channels::CongestionWord(s.grade) : "NoData", s.score,
+                        rf.valid ? lh::doorman_channels::CongestionWord(rf.grade) : "-",
+                        d.diag.lossAvg[size_t(k)], int(d.diag.lossPeak[size_t(k)]), unsigned(d.diag.lossCount[size_t(k)]),
+                        unsigned(d.diag.autoDropCount[size_t(k)]), unsigned(d.diag.autoDropSec[size_t(k)]),
+                        ((allowedMask >> k) & 1) ? "allowed" : "blocked");
+          report += line;
+        }
+        ImGui::SetClipboardText(report.c_str());
+        Toast("Diagnostic summary copied to clipboard", false, 3);
+      }
+      ImGui::SameLine();
+      if (BigButton(diagSortWorst_ ? "Sort: Worst first" : "Sort: By MHz", ImGui::GetFontSize() * 10.f)) {
+        diagSortWorst_ = !diagSortWorst_;
+      }
+      ImGui::SameLine();
+      if (BigButton("Clear summary", ImGui::GetFontSize() * 9.f)) Current()->ClearChannelDiag();
+
+      std::array<int, kHops> order{};
+      for (int k = 0; k < kHops; ++k) order[size_t(k)] = k;
+      if (diagSortWorst_) {
+        std::sort(order.begin(), order.end(), [&](int a, int b) {
+          const auto& sa = diagSum[size_t(a)];
+          const auto& sb = diagSum[size_t(b)];
+          if (sa.valid != sb.valid) return sa.valid;
+          if (sa.score != sb.score) return sa.score > sb.score;
+          return a < b;
+        });
+      }
+
+      const float fs = ImGui::GetFontSize();
+      if (ImGui::BeginTable("diag_summary", 7,
+                            ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_SizingStretchProp)) {
+        ImGui::TableSetupColumn("Channel", ImGuiTableColumnFlags_WidthFixed, fs * 6.2f);
+        ImGui::TableSetupColumn("Wi-Fi", ImGuiTableColumnFlags_WidthFixed, fs * 4.8f);
+        ImGui::TableSetupColumn("RF congestion");
+        ImGui::TableSetupColumn("Real loss");
+        ImGui::TableSetupColumn("Auto-drops", ImGuiTableColumnFlags_WidthFixed, fs * 8.5f);
+        ImGui::TableSetupColumn("Verdict", ImGuiTableColumnFlags_WidthFixed, fs * 10.5f);
+        ImGui::TableSetupColumn("Action", ImGuiTableColumnFlags_WidthFixed, fs * 5.2f);
+        ImGui::TableHeadersRow();
+        for (int k : order) {
+          ImGui::PushID(k);
+          const int freq = d.hopChannel[k] ? 2400 + d.hopChannel[k] : lh::doorman_channels::HopFreqMHz(k);
+          const bool allowed = ((allowedMask >> k) & 1) != 0;
+          const auto& s = diagSum[size_t(k)];
+          const auto& rf = diagRf[size_t(k)];
+          ImGui::TableNextRow();
+          ImGui::TableNextColumn();
+          ImGui::TextColored(allowed ? ImGui::GetStyleColorVec4(ImGuiCol_Text) : kBad, "%d MHz", freq);
+          ImGui::TableNextColumn();
+          ImGui::TextDisabled("%s", lh::doorman_channels::WiFiChannelHint(k));
+          ImGui::TableNextColumn();
+          if (rf.valid) {
+            char rb[64];
+            std::snprintf(rb, sizeof rb, "%s (%d/%d dBm, %d%%)", lh::doorman_channels::CongestionWord(rf.grade),
+                          rf.peakDbm, rf.avgDbm, rf.busyPct);
+            ImGui::TextColored(gradeColor(rf.grade), "%s", rb);
+          } else {
+            ImGui::TextDisabled("-");
+          }
+          ImGui::TableNextColumn();
+          if (d.diag.lossCount[size_t(k)] > 0) {
+            char lb[48];
+            std::snprintf(lb, sizeof lb, "avg %.1f%%, peak %d%%", d.diag.lossAvg[size_t(k)],
+                          int(d.diag.lossPeak[size_t(k)]));
+            ImGui::TextColored(LossColor(d.diag.lossAvg[size_t(k)]), "%s", lb);
+          } else {
+            ImGui::TextDisabled("-");
+          }
+          ImGui::TableNextColumn();
+          if (d.diag.autoDropCount[size_t(k)] > 0) {
+            char ab[48];
+            std::snprintf(ab, sizeof ab, "%ux (%u s)", unsigned(d.diag.autoDropCount[size_t(k)]),
+                          unsigned(d.diag.autoDropSec[size_t(k)]));
+            ImGui::TextColored(kWarn, "%s", ab);
+          } else if (d.diag.autoDropSec[size_t(k)] > 0) {
+            char ab[48];
+            std::snprintf(ab, sizeof ab, "(%u s paused)", unsigned(d.diag.autoDropSec[size_t(k)]));
+            ImGui::TextColored(kWarn, "%s", ab);
+          } else {
+            ImGui::TextDisabled("-");
+          }
+          ImGui::TableNextColumn();
+          if (!s.valid) {
+            ImGui::TextDisabled("No data");
+          } else {
+            const char* verdict = s.grade == 0 ? "Clean (keep)"
+                                : s.grade == 1 ? "Fair (keep)"
+                                : s.grade == 2 ? "Busy (block)"
+                                               : "Crowded (block)";
+            ImGui::TextColored(gradeColor(s.grade), "%s", verdict);
+          }
+          ImGui::TableNextColumn();
+          ImGui::BeginDisabled(!homeSupported);
+          if (ImGui::SmallButton(allowed ? "Block" : "Allow")) {
+            const uint16_t next = allowed ? uint16_t(allowedMask & ~(1u << k)) : uint16_t(allowedMask | (1u << k));
+            char note[80];
+            std::snprintf(note, sizeof note, "%s %d MHz (%d/%d allowed)", allowed ? "Blocked" : "Allowed", freq,
+                          lh::doorman_channels::Popcount16(next), kHops);
+            setAllowedMask(next, note);
+          }
+          ImGui::EndDisabled();
+          ImGui::PopID();
+        }
+        ImGui::EndTable();
       }
     }
   }
@@ -1336,8 +1564,7 @@ void Ui::Channels(const DongleState& d) {
   // 2.4 GHz dongle RF congestion scanner & one-click clean channel selection
   ImGui::Spacing();
   ImGui::SeparatorText("2.4 GHz RF congestion (dongle scanner)");
-  const bool scanning = d.scanTotal > 0;
-  ImGui::BeginDisabled(scanning);
+  ImGui::BeginDisabled(scanning || diagRunning);
   if (BigButton("Scan RF", ImGui::GetFontSize() * 8.f)) Current()->Scan(Report("Scan"), 1);
   Tip("Single RF noise sweep on the dongle (~0.2 s pause)");
   ImGui::SameLine();

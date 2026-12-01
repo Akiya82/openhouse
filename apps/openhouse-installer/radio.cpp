@@ -854,6 +854,10 @@ void ReleaseDeviceHandles() {
   HidPool::ReleaseAllBut([&](const std::string& path) { return keep.count(path) > 0; });
 }
 
+void ReleaseAllDeviceHandles() {
+  HidPool::ReleaseAllBut([](const std::string&) { return false; });
+}
+
 // ---- the Index HMD's radio ----
 
 namespace {

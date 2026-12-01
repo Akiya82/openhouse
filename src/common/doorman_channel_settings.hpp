@@ -272,4 +272,110 @@ inline uint16_t BlockHighLossChannels(uint16_t currentAllowed, const std::array<
   return mask;
 }
 
+// Standard 20 MHz 2.4 GHz Wi-Fi channel overlapping Doorman hop k (2404 + 5*k MHz), or "-" for gap channels.
+inline const char* WiFiChannelHint(int hopIndex) {
+  if (hopIndex >= 0 && hopIndex <= 3) return "Wi-Fi 1";
+  if (hopIndex >= 5 && hopIndex <= 8) return "Wi-Fi 6";
+  if (hopIndex >= 10 && hopIndex <= 13) return "Wi-Fi 11";
+  return "-";
+}
+
+struct ChannelDiagInput {
+  HopRfInfo rf;
+  float avgLossPct = 0.f;
+  int peakLossPct = 0;
+  int lossSamples = 0;
+  int autoDropEvents = 0;
+  int autoDropSec = 0;
+  int sessionSec = 0;
+};
+
+struct ChannelDiagSummary {
+  bool valid = false;
+  bool hasRf = false;
+  bool hasLoss = false;
+  bool hasAutoDrop = false;
+  int score = 0;           // 0 (cleanest) .. 100 (most congested)
+  int grade = 0;           // 0 = Clean, 1 = Fair, 2 = Busy, 3 = Crowded
+  bool recommendBlock = false;
+};
+
+// Combines dongle RF scan congestion, real tracking packet loss, and firmware adaptive auto-drop
+// history collected during a continuous diagnostic session into a per-channel congestion grade.
+inline ChannelDiagSummary EvaluateChannelDiag(const ChannelDiagInput& in) {
+  ChannelDiagSummary out;
+  out.hasRf = in.rf.valid;
+  out.hasLoss = in.lossSamples > 0;
+  out.hasAutoDrop = in.autoDropEvents > 0 || in.autoDropSec > 0;
+  const bool hasReal = out.hasLoss || out.hasAutoDrop;
+  if (!out.hasRf && !hasReal) return out;
+  out.valid = true;
+
+  if (!hasReal) {
+    out.score = std::clamp(in.rf.score, 0, 100);
+    out.grade = std::clamp(in.rf.grade, 0, 3);
+    out.recommendBlock = out.grade >= 2;
+    return out;
+  }
+
+  const double avgPart = out.hasLoss ? std::clamp(double(in.avgLossPct) / 15.0 * 60.0, 0.0, 60.0) : 0.0;
+  const double peakPart = out.hasLoss ? std::clamp(double(in.peakLossPct) / 30.0 * 15.0, 0.0, 15.0) : 0.0;
+  const double denom = double(std::max(1, in.sessionSec));
+  const double dropRatio = std::clamp(double(in.autoDropSec) / denom, 0.0, 1.0);
+  const double dropPart = std::clamp(double(in.autoDropEvents) * 14.0 + dropRatio * 55.0, 0.0, 50.0);
+  const double realScore = std::clamp(avgPart + peakPart + dropPart, 0.0, 100.0);
+
+  if (out.hasRf) {
+    const int blended = int(0.65 * realScore + 0.35 * double(in.rf.score) + 0.5);
+    const int floorReal = int(realScore * 0.85 + 0.5);
+    const int floorRf = int(double(in.rf.score) * 0.75 + 0.5);
+    out.score = std::clamp(std::max({blended, floorReal, floorRf}), 0, 100);
+  } else {
+    out.score = std::clamp(int(realScore + 0.5), 0, 100);
+  }
+
+  if (out.score >= 60 || (out.hasLoss && in.avgLossPct >= 14.0f) || in.autoDropEvents >= 3 || dropRatio >= 0.40) {
+    out.grade = 3;
+  } else if (out.score >= 35 || (out.hasLoss && in.avgLossPct >= 7.0f) || in.autoDropEvents >= 2 || dropRatio >= 0.20) {
+    out.grade = 2;
+  } else if (out.score >= 15 || (out.hasLoss && in.avgLossPct >= 3.0f) || in.autoDropEvents >= 1) {
+    out.grade = 1;
+  } else {
+    out.grade = 0;
+  }
+  if (out.hasRf && in.rf.grade == 3 && out.grade < 2) out.grade = 2;
+  out.recommendBlock = out.grade >= 2;
+  return out;
+}
+
+// Builds a recommended allowed channel mask from a diagnostic summary: blocks Busy/Crowded channels
+// while preserving untested channels' current state and keeping at least `minKeep` cleanest channels.
+inline uint16_t PickRecommendedMaskFromDiag(const std::array<ChannelDiagSummary, kHopCount>& diag,
+                                            uint16_t currentAllowed, int minKeep = 6) {
+  minKeep = std::clamp(minKeep, kMinHomeChannels, kHopCount);
+  uint16_t out = 0;
+  for (int k = 0; k < kHopCount; ++k) {
+    const bool allow = diag[size_t(k)].valid ? !diag[size_t(k)].recommendBlock : (((currentAllowed >> k) & 1) != 0);
+    if (allow) out = uint16_t(out | (1u << k));
+  }
+  if (Popcount16(out) >= minKeep) return out;
+  std::vector<int> blocked;
+  for (int k = 0; k < kHopCount; ++k)
+    if (!((out >> k) & 1)) blocked.push_back(k);
+  std::sort(blocked.begin(), blocked.end(), [&](int a, int b) {
+    const int sa = diag[size_t(a)].valid ? diag[size_t(a)].score : 50;
+    const int sb = diag[size_t(b)].valid ? diag[size_t(b)].score : 50;
+    if (sa != sb) return sa < sb;
+    const bool aa = ((currentAllowed >> a) & 1) != 0;
+    const bool ab = ((currentAllowed >> b) & 1) != 0;
+    if (aa != ab) return aa;
+    return a < b;
+  });
+  for (int k : blocked) {
+    if (Popcount16(out) >= minKeep) break;
+    out = uint16_t(out | (1u << k));
+  }
+  return out;
+}
+
 }  // namespace lh::doorman_channels

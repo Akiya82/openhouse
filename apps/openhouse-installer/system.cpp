@@ -404,7 +404,24 @@ std::string PickFolder(const std::string& title) {
 
 void StartApp(const fs::path& exe) {
 #ifdef _WIN32
-  ShellExecuteW(nullptr, L"open", exe.c_str(), nullptr, exe.parent_path().c_str(), SW_SHOWNORMAL);
+  // Launch asynchronously: ShellExecuteW on the GUI thread can stall for seconds on Defender /
+  // SmartScreen checks for freshly extracted binaries. Prefer CreateProcessW for direct .exe
+  // launches, falling back to ShellExecuteW on the worker thread if needed.
+  std::thread([exe] {
+    std::wstring cmd = L"\"" + exe.wstring() + L"\"";
+    const std::wstring dir = exe.parent_path().wstring();
+    STARTUPINFOW si{sizeof si};
+    PROCESS_INFORMATION pi{};
+    if (CreateProcessW(exe.c_str(), cmd.data(), nullptr, nullptr, FALSE, CREATE_NEW_PROCESS_GROUP, nullptr,
+                       dir.empty() ? nullptr : dir.c_str(), &si, &pi)) {
+      CloseHandle(pi.hThread);
+      CloseHandle(pi.hProcess);
+      return;
+    }
+    CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+    ShellExecuteW(nullptr, L"open", exe.c_str(), nullptr, dir.empty() ? nullptr : dir.c_str(), SW_SHOWNORMAL);
+    CoUninitialize();
+  }).detach();
 #else
   std::thread([exe] { RunProcess({exe.string()}, nullptr); }).detach();
 #endif
@@ -412,7 +429,11 @@ void StartApp(const fs::path& exe) {
 
 void OpenInFileManager(const fs::path& p) {
 #ifdef _WIN32
-  ShellExecuteW(nullptr, L"open", p.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+  std::thread([p] {
+    CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+    ShellExecuteW(nullptr, L"open", p.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+    CoUninitialize();
+  }).detach();
 #else
   std::thread([p] { RunProcess({"xdg-open", p.string()}, nullptr); }).detach();
 #endif

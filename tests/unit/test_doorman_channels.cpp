@@ -187,4 +187,80 @@ TEST(DoormanChannelRf, BlockHighLossChannelsDropsWorstAndRespectsFloor) {
   EXPECT_EQ(floored, 0x001F);  // lowest-loss 5 channels survive
 }
 
+TEST(DoormanChannelDiagnostics, WiFiHintsAndCombinedScoring) {
+  EXPECT_STREQ(WiFiChannelHint(0), "Wi-Fi 1");
+  EXPECT_STREQ(WiFiChannelHint(3), "Wi-Fi 1");
+  EXPECT_STREQ(WiFiChannelHint(4), "-");
+  EXPECT_STREQ(WiFiChannelHint(6), "Wi-Fi 6");
+  EXPECT_STREQ(WiFiChannelHint(9), "-");
+  EXPECT_STREQ(WiFiChannelHint(11), "Wi-Fi 11");
+  EXPECT_STREQ(WiFiChannelHint(15), "-");
+
+  // Empty input -> invalid
+  EXPECT_FALSE(EvaluateChannelDiag({}).valid);
+
+  // RF-only mode matches HopRfInfo grade directly
+  ChannelDiagInput rfOnly;
+  rfOnly.rf.valid = true;
+  rfOnly.rf.score = 78;
+  rfOnly.rf.grade = 3;
+  const ChannelDiagSummary rfRes = EvaluateChannelDiag(rfOnly);
+  EXPECT_TRUE(rfRes.valid);
+  EXPECT_EQ(rfRes.grade, 3);
+  EXPECT_TRUE(rfRes.recommendBlock);
+
+  // Real tracking with low measured loss ONLY because firmware kept auto-dropping it -> flagged Busy/Crowded
+  ChannelDiagInput autoDropped;
+  autoDropped.avgLossPct = 2.0f;
+  autoDropped.peakLossPct = 10;
+  autoDropped.lossSamples = 15;
+  autoDropped.autoDropEvents = 3;
+  autoDropped.autoDropSec = 45;
+  autoDropped.sessionSec = 60;
+  const ChannelDiagSummary dropRes = EvaluateChannelDiag(autoDropped);
+  EXPECT_TRUE(dropRes.valid);
+  EXPECT_GE(dropRes.grade, 2);
+  EXPECT_TRUE(dropRes.recommendBlock);
+
+  // Clean real tracking + clean RF -> Clean (keep)
+  ChannelDiagInput clean;
+  clean.rf.valid = true;
+  clean.rf.score = 6;
+  clean.rf.grade = 0;
+  clean.avgLossPct = 0.5f;
+  clean.peakLossPct = 2;
+  clean.lossSamples = 60;
+  clean.sessionSec = 60;
+  const ChannelDiagSummary cleanRes = EvaluateChannelDiag(clean);
+  EXPECT_TRUE(cleanRes.valid);
+  EXPECT_EQ(cleanRes.grade, 0);
+  EXPECT_FALSE(cleanRes.recommendBlock);
+}
+
+TEST(DoormanChannelDiagnostics, PickRecommendedMaskPreservesUntestedAndRespectsFloor) {
+  std::array<ChannelDiagSummary, kHopCount> sum{};
+  for (int k = 0; k < kHopCount; ++k) {
+    sum[size_t(k)].valid = true;
+    sum[size_t(k)].score = k < 4 ? 75 : 8;
+    sum[size_t(k)].grade = k < 4 ? 3 : 0;
+    sum[size_t(k)].recommendBlock = k < 4;
+  }
+  // Channel 15 was already blocked and untested (!valid): must stay blocked while blocking 0..3
+  sum[15].valid = false;
+  const uint16_t cur = uint16_t(0xFFFFu & ~(1u << 15));
+  const uint16_t picked = PickRecommendedMaskFromDiag(sum, cur, 6);
+  EXPECT_EQ(picked, uint16_t(0xFFFFu & ~((1u << 15) | 0x000Fu)));
+
+  // When all 16 channels are recommended to block, keep the 6 lowest-score channels
+  for (int k = 0; k < kHopCount; ++k) {
+    sum[size_t(k)].valid = true;
+    sum[size_t(k)].score = 40 + k * 3;  // lower k is cleaner
+    sum[size_t(k)].grade = 3;
+    sum[size_t(k)].recommendBlock = true;
+  }
+  const uint16_t floored = PickRecommendedMaskFromDiag(sum, 0xFFFF, 6);
+  EXPECT_EQ(Popcount16(floored), 6);
+  EXPECT_EQ(floored, 0x003F);
+}
+
 }  // namespace

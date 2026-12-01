@@ -122,6 +122,9 @@ std::vector<DongleSlot> ScanDongleSlots(const DoormanDongleInfo& dongle);   // e
 // Closes the device handles kept open between scans (the radio pages' Watchman dongles and wired
 // devices), all but the Doorman Dongles' that the home page keeps checking. Going home.
 void ReleaseDeviceHandles();
+// Closes every pooled HID handle including Doorman Dongles (before launching doorman-dongle-manager
+// so Windows doesn't stall opening handles the installer still holds).
+void ReleaseAllDeviceHandles();
 // The radio version a Doorman Dongle remembers for a slot (firmware 0x002D+; false before).
 bool SetRememberedRadio(const std::string& donglePath, int slot, uint32_t version);
 // Turns a device on a Doorman Dongle off (its main MCU's power-off command, as the driver sends it).

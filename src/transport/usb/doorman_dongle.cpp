@@ -678,6 +678,12 @@ void DoormanDongle::Pump(double now) {
     }
     if (s.waiting && s.active && !s.attached) Attach(i, s.waitConfig);   // has the other carrier let go?
     // Its radio's firmware, once per device (logged, and the overlay warns when it's old).
+    // An old one is asked again every 10 s: updated by an app while the driver ran (a Valve radio's restart is too
+    // short to see it gone), it kept its old version and SteamVR kept showing an update.
+    const bool recheck = s.active && s.radio && RadioOutdated(s.radio) &&
+                         (s.job.state == RadioUpdateState::None || s.job.state == RadioUpdateState::Done || s.job.state == RadioUpdateState::Failed) &&
+                         now - s.radioAskT > 10.0;
+    if (recheck) { s.radioAskT = now; const uint8_t ask[2] = {0xF0, 'X'}; Downlink(i, ask, sizeof ask); }
     if (s.active && !s.serial.empty() && !s.radio && s.radioTries < 5 && now - s.radioAskT > 3.0) {
       s.radioAskT = now;
       ++s.radioTries;
@@ -858,7 +864,7 @@ void DoormanDongle::OnReport(double t, const uint8_t* r, int n, bool last) {
       haveSentTuning_ = false;
       char b[160];
       std::snprintf(b, sizeof b, ": firmware 0x%04X%s", firmware,
-                    DongleOutdated(firmware) ? " (older than this driver's; update it in the openhouse installer)" : "");
+                    DongleOutdated(firmware) ? " (older than this driver's; update it in the Doorman Firmware Updater)" : "");
       log_(DongleOutdated(firmware) ? LogLevel::Warn : LogLevel::Info, "Doorman Dongle " + serial_ + b);
       if (firmware >= 0x002C) Send(kCmdRadios, nullptr, 0);   // the radios it remembers, devices off too
     }
@@ -1385,7 +1391,7 @@ void DoormanDongle::OnRadioStatus(int slot, const uint8_t* f, int n) {
       rs.radio = ver;
       char v[160];
       std::snprintf(v, sizeof v, ": radio 0x%08X%s", unsigned(ver),
-                    RadioOutdated(ver) ? " (older than this driver's; update it in the openhouse installer)" : "");
+                    RadioOutdated(ver) ? " (older than this driver's; update it in the Doorman Firmware Updater)" : "");
       log_(RadioOutdated(ver) ? LogLevel::Warn : LogLevel::Info,
            (rs.serial.empty() ? "Doorman Dongle " + serial_ + " slot " + std::to_string(slot) : std::string(rs.serial)) + v);
     }
@@ -1676,7 +1682,7 @@ void DoormanDongle::RunRadioUpdate(int slot, double now) {
             job.state = RadioUpdateState::TurnOn;
             job.request.clear();
             job.sentT = now;
-            job.left = true;
+            job.left = false;   // gone only once it's seen gone: until then its version is the old one
             log_(LogLevel::Warn, std::string(s.serial) + ": radio update sent; turn the device on to finish it");
             return;
           }
@@ -1687,18 +1693,21 @@ void DoormanDongle::RunRadioUpdate(int slot, double now) {
       }
       return;
     case RadioUpdateState::TurnOn:
-      if (!s.active) { job.left = true; return; }
+      if (!s.active) { job.left = true; job.backT = -1; return; }
       if (!s.radio || !job.image) return;
       if (s.radio == job.image->version) { EndRadioUpdate(slot, now, RadioUpdateState::Done); return; }
-      if (job.left) {   // back after going away, still on the old radio: the bootloader didn't install it
-        EndRadioUpdate(slot, now, RadioUpdateState::Failed, "the device came back on its old radio; try again");
+      if (job.left) {
+        // Back after going away, still on the old radio: the bootloader didn't install it. Only after a while
+        // back: the version it had just before it went can still be the one read first.
+        if (job.backT < 0) job.backT = now;
+        if (now - job.backT > 20) EndRadioUpdate(slot, now, RadioUpdateState::Failed, "the update didn't install; try again");
       } else if (now - job.sentT > 20 && job.image->family != radio::Family::Tracker10) {
         EndRadioUpdate(slot, now, RadioUpdateState::Failed, "it didn't restart into the new radio; turn it off and on");
       } else if (now - job.sentT > 20) {
         // A 1.0 device's radio never restarts: it installs at the next power-on. Turned off, as the installer does.
         const uint8_t off[] = {'P', 0x9f, 4, 'o', 'f', 'f', '!'};
         Downlink(slot, off, sizeof off);
-        job.left = true;
+        job.sentT = now;   // (again in 20 s if it's still on)
         log_(LogLevel::Warn, std::string(s.serial) + ": radio update sent; turn the device on to finish it");
       }
       return;

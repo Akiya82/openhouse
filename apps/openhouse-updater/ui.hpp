@@ -50,6 +50,8 @@ class Ui {
   static void SetUpImGui(float k);
   void SetLogo(uint64_t texture) { logo_ = texture; }
   void Poll(double now);
+  // Another launch handed over to this window (one window at a time): --auto there turns it on here.
+  void SetAutomatic() { options_.automatic = true; autoSelected_ = true; }   // (back to the main page if several need it)
   void Draw(float width, float height);
   // Something is being updated (closing asks first).
   bool Busy() const;
@@ -78,6 +80,7 @@ class Ui {
     uint32_t target = 0;
     double sentT = 0;
     bool left = false;
+    double backT = -1;   // when it came back after going away (-1: not back yet)
   };
   // The Update button's run over one dongle: radios first, then the dongle.
   struct Run {
@@ -107,6 +110,7 @@ class Ui {
   dongle::DongleManager manager_;
   viewer::TelemetryClient telemetry_;
   std::vector<DongleView> views_;
+  bool autoSelected_ = false;        // selected_ was picked because it was the only dongle (not by hand)
   std::string selected_;               // the dongle shown ("": the list, with several)
   std::map<std::string, DongleJob> dongleJobs_;                 // by dongle serial
   std::map<std::string, std::array<LocalRadioJob, dongle::kSlots>> radioJobs_;   // by dongle serial
@@ -117,6 +121,7 @@ class Ui {
   std::map<std::string, RepJob> repJobs_;
   std::string confirmFor_;             // the dongle the "devices off" question is about
   bool autoStarted_ = false;
+  std::set<std::string> autoTried_;   // --auto: what it started already ("serial/slot", "serial"): once each
   double startT_ = -1;
   std::set<std::string> notified_;
   double now_ = 0;

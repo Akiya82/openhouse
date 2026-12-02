@@ -607,7 +607,7 @@ void InstallDriver(const fs::path& steamvr, const InstallOptions& options, const
       log(std::string("Firmware updater not updated (is it open?): ") + e.what());
     }
     if (fs::exists(p.data / u.filename(), ec))
-      shortcuts.push_back({"updater", "openhouse Firmware Updater", "Updates Doorman dongles and device radios", p.data / u.filename(),
+      shortcuts.push_back({"updater", "Doorman Firmware Updater", "Updates Doorman dongles and device radios", p.data / u.filename(),
                            icon("dongle-manager.png"), {}});
   }
   // The installer this install came from (the saved package's): to reinstall, repair, uninstall or
@@ -690,6 +690,12 @@ void UninstallDriver(const fs::path& steamvr, const std::function<void(const std
   fs::remove_all(p.directory / "lh-libs", ec);
 #endif
   Try(log, "Old settings page not removed", [&] { RemoveOldSettingsPage(p); });
+  Try(log, "Repeater icons not removed", [&] {   // the driver writes them next to SteamVR's own icons
+    const fs::path icons = steamvr / "drivers" / "lighthouse" / "resources" / "icons";
+    std::error_code e;
+    for (const auto& f : fs::directory_iterator(icons, e))
+      if (f.path().filename().string().rfind("openhouse_repeater", 0) == 0) fs::remove(f.path(), e);
+  });
   Try(log, "Old update check not removed", [&] { RemoveOldUpdateCheck(p, log); });
   Try(log, "Overlay not unregistered", [&] { SetRegistration(p, p.data / "openhouse-overlay.vrmanifest", kOverlayKey, false, log); });
 #ifndef _WIN32

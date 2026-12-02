@@ -14,6 +14,15 @@
 
 #include <chrono>
 #include <cstdio>
+#include <filesystem>
+#include <fstream>
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <fcntl.h>
+#include <sys/file.h>
+#include <unistd.h>
+#endif
 #include <cstdlib>
 #include <cstring>
 #include <string>
@@ -25,9 +34,37 @@
 #include "common/ui_scale.hpp"
 #include "dongle_logo_rgba.h"
 #include "logo_rgba.h"
+#include "platform/platform.hpp"
 #include "ui.hpp"
 
 namespace {
+// One window at a time: a second launch (the driver's for a new device with an old radio, or the user's)
+// leaves a request for the open one (its --auto) and exits; the open one takes it within a second and comes
+// to the front. Windows: a named mutex; Linux: a lock on a file (released when the process ends).
+std::filesystem::path RequestFile() { return std::filesystem::u8path(lh::platform::DataDirectory() + "/updater-request"); }
+bool OnlyInstance() {
+#ifdef _WIN32
+  CreateMutexW(nullptr, TRUE, L"Local\\openhouse-updater");
+  return GetLastError() != ERROR_ALREADY_EXISTS;
+#else
+  std::error_code ec;
+  std::filesystem::create_directories(lh::platform::DataDirectory(), ec);
+  const int fd = open((lh::platform::DataDirectory() + "/updater.lock").c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0644);
+  return fd < 0 || flock(fd, LOCK_EX | LOCK_NB) == 0;   // (kept open: the lock lasts as long as this process)
+#endif
+}
+void HandOver(bool automatic) {
+  std::ofstream(RequestFile(), std::ios::trunc) << (automatic ? "auto" : "show") << "\n";
+}
+// The open window's side: "" none, else what was asked.
+std::string TakeRequest() {
+  std::error_code ec;
+  if (!std::filesystem::exists(RequestFile(), ec)) return {};
+  std::string what;
+  std::ifstream(RequestFile()) >> what;
+  std::filesystem::remove(RequestFile(), ec);
+  return what.empty() ? "show" : what;
+}
 using openhouse::overlay::kLogoRgba;
 using openhouse::overlay::kLogoSize;
 
@@ -66,13 +103,15 @@ int main(int argc, char** argv) {
     if (!std::strcmp(argv[i], "--auto")) options.automatic = true;
     else if (!std::strcmp(argv[i], "--dongle") && i + 1 < argc) options.dongle = argv[++i];
   }
+  if (!OnlyInstance()) { HandOver(options.automatic); return 0; }
+  { std::error_code ec; std::filesystem::remove(RequestFile(), ec); }   // (a stale one, from before)
   if (!glfwInit()) { std::fprintf(stderr, "openhouse-updater: no display\n"); return 1; }
   constexpr int kBaseW = 460, kBaseH = 720;   // narrow and tall
   const bool snapshot = std::getenv("OPENHOUSE_UPDATER_SNAPSHOT") != nullptr;
   lh::ui::ScaleChoice scaleChoice = lh::ui::LoadScaleChoice();
   float activeScale = lh::ui::ResolveScale(scaleChoice, kBaseW, kBaseH, "OPENHOUSE_UPDATER_SCALE", snapshot);
-  lh::ui::DesktopIdentity("openhouse-updater", "dongle-manager.png", "openhouse Firmware Updater");
-  GLFWwindow* window = lh::ui::CreateFixedAspectWindow(kBaseW, kBaseH, activeScale, "openhouse Firmware Updater");
+  lh::ui::DesktopIdentity("openhouse-updater", "dongle-manager.png", "Doorman Firmware Updater");
+  GLFWwindow* window = lh::ui::CreateFixedAspectWindow(kBaseW, kBaseH, activeScale, "Doorman Firmware Updater");
   if (!window) { std::fprintf(stderr, "openhouse-updater: can't open a window\n"); glfwTerminate(); return 1; }
   bool scaleDirty = false, scaleSave = false;
   glfwSetWindowUserPointer(window, &scaleDirty);
@@ -100,6 +139,16 @@ int main(int argc, char** argv) {
       if (glfwWindowShouldClose(window)) {
         if (!ui.Busy()) break;
         glfwSetWindowShouldClose(window, GLFW_FALSE);
+      }
+      if (static double askT = 0; glfwGetTime() - askT >= 1.0) {   // another launch's request
+        askT = glfwGetTime();
+        if (const std::string asked = TakeRequest(); !asked.empty()) {
+          if (asked == "auto") ui.SetAutomatic();
+          if (glfwGetWindowAttrib(window, GLFW_ICONIFIED)) glfwRestoreWindow(window);
+          glfwShowWindow(window);
+          glfwFocusWindow(window);
+          glfwRequestWindowAttention(window);
+        }
       }
       // 60 frames a second at most, 20 unfocused, none minimized (as openhouse-overlay)
       if (glfwGetWindowAttrib(window, GLFW_ICONIFIED)) {

@@ -235,9 +235,20 @@ find_path(OPENVR_INCLUDE_DIR openvr_driver.h PATH_SUFFIXES openvr)
 if(LH_BUILD_OPENVR_DRIVER AND LH_BUILD_USB AND OPENVR_INCLUDE_DIR)
   # The driver's code, compiled once: the SteamVR driver below and lhsession (the same driver run
   # without SteamVR) are both built from it.
-  add_library(lh_driver_objs OBJECT src/openvr/driver_lighthouse.cpp src/openvr/hand_skeleton.cpp src/openvr/raw_alignment.cpp src/openvr/steam_rooms.cpp src/openvr/room_publisher.cpp src/openvr/host_frame.cpp src/openvr/stock_hmd.cpp src/openvr/pairing_mailbox.cpp src/openvr/telemetry_server.cpp src/openvr/watchdog.cpp)
+  # The repeaters' status icons (resources/icons/repeater): written next to SteamVR's own at start
+  file(GLOB_RECURSE LH_REPEATER_ICONS RELATIVE "${CMAKE_SOURCE_DIR}/resources/icons/repeater" CONFIGURE_DEPENDS
+       "${CMAKE_SOURCE_DIR}/resources/icons/repeater/*.png")
+  list(SORT LH_REPEATER_ICONS)
+  set(LH_REPEATER_ICONS_HPP "${CMAKE_BINARY_DIR}/generated/repeater_icons.hpp")
+  list(TRANSFORM LH_REPEATER_ICONS PREPEND "${CMAKE_SOURCE_DIR}/resources/icons/repeater/" OUTPUT_VARIABLE LH_REPEATER_ICON_PATHS)
+  list(JOIN LH_REPEATER_ICONS "|" LH_REPEATER_ICONS_ARG)
+  add_custom_command(OUTPUT "${LH_REPEATER_ICONS_HPP}"
+    COMMAND ${CMAKE_COMMAND} "-DROOT=${CMAKE_SOURCE_DIR}/resources/icons/repeater" "-DFILES=${LH_REPEATER_ICONS_ARG}"
+            -DNAME=RepeaterIcons "-DOUT=${LH_REPEATER_ICONS_HPP}" -P "${CMAKE_SOURCE_DIR}/cmake/embed_files.cmake"
+    DEPENDS ${LH_REPEATER_ICON_PATHS} "${CMAKE_SOURCE_DIR}/cmake/embed_files.cmake" VERBATIM)
+  add_library(lh_driver_objs OBJECT "${LH_REPEATER_ICONS_HPP}" src/openvr/driver_lighthouse.cpp src/openvr/hand_skeleton.cpp src/openvr/raw_alignment.cpp src/openvr/steam_rooms.cpp src/openvr/room_publisher.cpp src/openvr/host_frame.cpp src/openvr/stock_hmd.cpp src/openvr/pairing_mailbox.cpp src/openvr/telemetry_server.cpp src/openvr/watchdog.cpp)
   set_target_properties(lh_driver_objs PROPERTIES CXX_VISIBILITY_PRESET hidden POSITION_INDEPENDENT_CODE ON)
-  target_include_directories(lh_driver_objs PRIVATE include src ${OPENVR_INCLUDE_DIR})
+  target_include_directories(lh_driver_objs PRIVATE include src ${OPENVR_INCLUDE_DIR} "${CMAKE_BINARY_DIR}/generated")
   target_link_libraries(lh_driver_objs PRIVATE lh_report lh_tracking lh_usb Ceres::ceres Eigen3::Eigen nlohmann_json::nlohmann_json)
   add_library(driver_lighthouse MODULE $<TARGET_OBJECTS:lh_driver_objs> $<TARGET_OBJECTS:lh_runtime>)
   if(WIN32)
@@ -591,7 +602,7 @@ foreach(entry
     "lhcapture|openhouse device recorder"
     "openhouse-overlay|openhouse overlay|openhouse.ico"
     "doorman-dongle-manager|Doorman Dongle Manager|dongle-manager.ico"
-    "openhouse-updater|openhouse Firmware Updater|dongle-manager.ico"
+    "openhouse-updater|Doorman Firmware Updater|dongle-manager.ico"
     "openhouse-compare|openhouse and SteamVR driver comparison"
     "lhviz|openhouse developer viewer"
     "openhouse-viewer|openhouse driver status viewer"

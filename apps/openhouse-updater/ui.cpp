@@ -169,14 +169,28 @@ void Ui::Poll(double now) {
   Refresh(now);
   AdvanceRuns(now);
   // --auto: every dongle with something to update starts once the dongles and the driver had a moment to
-  // show up (devices that are off wait to be turned on).
-  if (options_.automatic && !autoStarted_ && now - startT_ > 4) {
+  // show up (devices that are off wait to be turned on). After that, a device turned on later with an old
+  // radio (or a dongle plugged in) starts too, in this window: once each.
+  if (options_.automatic && now - startT_ > 4) {
+    const bool first = !autoStarted_;
     autoStarted_ = true;
     int devices = 0;
     for (auto& v : views_) {
-      bool any = v.firmwareOld && v.canUpdateHere;
-      for (const auto& d : v.devices) any |= d.outdated, devices += d.outdated;
-      if (any) StartRun(v, false);
+      const std::string serial = v.state.serial;
+      const auto& run = runs_[serial];
+      std::vector<int> slots;
+      for (const auto& d : v.devices)
+        if (d.outdated && d.on && !run.radios.count(d.slot) && autoTried_.insert(serial + "/" + std::to_string(d.slot)).second)
+          slots.push_back(d.slot);
+      const bool dongle = v.firmwareOld && v.canUpdateHere && autoTried_.insert(serial).second;
+      if (first && (dongle || !slots.empty())) {
+        for (const auto& d : v.devices) if (d.outdated) autoTried_.insert(serial + "/" + std::to_string(d.slot));
+        StartRun(v, false);
+        for (const auto& d : v.devices) devices += d.outdated;
+        continue;
+      }
+      if (run.active) { for (int slot : slots) { runs_[serial].radios.insert(slot); StartRadio(v, slot); devices++; } }
+      else if (dongle || !slots.empty()) { StartRun(v, false); devices += int(slots.size()); }
     }
     if (devices) Notify(devices == 1 ? "Updating a device's radio firmware" : "Updating your devices' radio firmware");
   }
@@ -236,7 +250,16 @@ void Ui::Refresh(double now) {
     views.push_back(std::move(v));
   }
   views_ = std::move(views);
-  if (views_.size() == 1) selected_ = views_[0].state.serial;
+  if (views_.size() == 1 && selected_.empty()) { selected_ = views_[0].state.serial; autoSelected_ = true; }
+  // More than one dongle with something to update (its own firmware or a device's radio): the main page, so
+  // all of them show. Not over a page picked by hand.
+  int needing = 0;
+  for (const auto& v : views_) {
+    bool any = v.firmwareOld;
+    for (const auto& d : v.devices) any |= d.outdated || d.incompatible;
+    needing += any;
+  }
+  if (needing > 1 && autoSelected_ && !selected_.empty()) { selected_.clear(); autoSelected_ = false; }
   if (!selected_.empty() && std::none_of(views_.begin(), views_.end(), [&](const auto& v) { return v.state.serial == selected_; }) &&
       views_.size() > 1)
     selected_.clear();
@@ -282,7 +305,7 @@ void Ui::StartRadio(DongleView& v, int slot) {
         j.state = ok ? "turnOn" : "failed";
         j.error = ok ? std::string() : message;
         j.sentT = now_;
-        j.left = message == "turnOn";
+        j.left = false;   // gone only once it's seen gone: until then its version is the old one
       });
 }
 
@@ -368,9 +391,12 @@ void Ui::AdvanceRuns(double now) {
         std::lock_guard lock(*jobMutex_);
         auto& live = radioJobs_[v.state.serial][size_t(d.slot)];
         const auto& s = v.state.slots[size_t(d.slot)];
-        if (!s.active) live.left = true;
+        if (!s.active) { live.left = true; live.backT = -1; }
         else if (s.radio && s.radio == live.target) live.state = "done";
-        else if (s.radio && live.left && s.radio != live.target) { live.state = "failed"; live.error = "it came back on its old radio; try again"; }
+        else if (s.radio && live.left) {   // back, still old: only a failure after a while (the first read can be stale)
+          if (live.backT < 0) live.backT = now;
+          if (now - live.backT > 20) { live.state = "failed"; live.error = "the update didn't install; try again"; }
+        }
       }
     }
     // The driver has let go of it (it closes within a pass; a moment more for the OS): written now.
@@ -425,7 +451,7 @@ void Ui::Draw(float width, float height) {
   }
   ImGui::BeginGroup();
   ImGui::PushFont(g_title);
-  ImGui::TextUnformatted("Firmware Updater");
+  ImGui::TextUnformatted("Doorman Firmware Updater");
   ImGui::PopFont();
   ImGui::TextColored(kMuted, "%s", DriverRunning() ? "openhouse is running" : "openhouse isn't running");
   ImGui::EndGroup();
@@ -478,7 +504,7 @@ void Ui::DrawPicker(float width) {
     if (old) sub += ", " + std::to_string(old) + (old == 1 ? " device to update" : " devices to update");
     ImGui::PushID(v.state.serial.c_str());
     const ImVec4 tint = v.firmwareOld || old ? kWarn : kGood;
-    if (TintButton(("##pick" + v.state.serial).c_str(), tint, width)) selected_ = v.state.serial;
+    if (TintButton(("##pick" + v.state.serial).c_str(), tint, width)) { selected_ = v.state.serial; autoSelected_ = false; }
     const ImVec2 a = ImGui::GetItemRectMin();
     ImGui::GetWindowDrawList()->AddText(ImVec2(a.x + ImGui::GetFontSize() * 0.8f, a.y + ImGui::GetFontSize() * 0.25f), IM_COL32_WHITE,
                                         v.label.c_str());
@@ -570,13 +596,13 @@ void Ui::DrawDevice(const DongleView& v, const DeviceRow& d, float width) {
   else if (d.update == "sending") c = kInfo, state = "Updating";
   else if (d.update == "checking") c = kInfo, state = "Checking the firmware";
   else if (d.update == "restarting") c = kInfo, state = "Restarting";
-  else if (d.update == "turnOn") c = kWarn, state = "Waiting for the device to be turned on, please turn it on!";
+  else if (d.update == "turnOn") c = kWarn, state = "Turn on the device to verify the update";
   else if (d.update == "done" && !d.outdated) c = kGood, state = "Updated";
   else if (d.update == "failed") c = kBad, state = "Update failed: " + d.error;
   else if (!d.on && !d.radio) state = "Off: turn it on to check it";
   else if (!d.on && d.outdated) c = kWarn, state = "Off, needs an update: turn it on";
   else if (!d.on) state = "Off, up to date";
-  else if (d.incompatible) state = "Too old for this openhouse: it won't track until it's updated";
+  else if (d.incompatible) state = "Update is required to use it with this version of openhouse. Update it";
   else if (d.outdated) state = "Update available";
   else state = "Up to date";
   Dot(c);

@@ -1801,18 +1801,92 @@ void Ui::WatchDongles(int board) {
     }
     for (auto& d : FindDoormanDongles())
       if (d.board == board) s.dongles.push_back(d);
+    // receivers still on SlimeVR's firmware, for a board that has a SlimeVR build
+    for (const auto& e : lh::doorman_boards::kBoards)
+      if (e.id == board && e.slimevrBoard && e.slimevrBoard[0]) { s.slimeReceivers = lh::dfu::FindSlimeVrReceivers(); break; }
     return s;
   }, 1.0);
 }
 
-void Ui::WatchSlimeVr() {
-  indexRestoreOnly_ = false;
-  dongleStep_ = DongleStep::SlimeVr;
-  dongleSeen_.Start([] {
-    DongleSeen s;
-    s.slimeReceivers = lh::dfu::FindSlimeVrReceivers();
-    return s;
-  }, 1.0);
+// A receiver running SlimeVR's firmware: its `dfu` command restarts it into its bootloader, which is then told
+// apart from any other by its serial (or USB port), checked against the board picked, and flashed; then the
+// Doorman firmware's answer is checked.
+bool FlashSlimeVrReceiver(Job& j, const lh::dfu::SlimeVrPort& receiver, const lh::doorman_boards::Board& b) {
+  const int boardId = b.id;
+  const bool nordicDfu = std::strcmp(b.bootloader, "nordic_dfu") == 0;
+  const std::string disp = b.display, expectedSerial = receiver.serial, expectedSoc = b.soc;
+
+  auto toUf2Candidates = [](const std::vector<Uf2Drive>& ds) {
+    std::vector<lh::slimevr_flash::Uf2Candidate> out;
+    out.reserve(ds.size());
+    for (const auto& d : ds) out.push_back({Utf8(d.mount), d.usbSerial, d.is52833, d.is52840});
+    return out;
+  };
+  auto toSerialCandidates = [](const std::vector<lh::dfu::BootloaderPort>& ps) {
+    std::vector<lh::slimevr_flash::SerialCandidate> out;
+    out.reserve(ps.size());
+    for (const auto& p : ps) out.push_back({p.port, p.serial, p.location});
+    return out;
+  };
+  const auto donglesBefore = ConnectedDongleSerials();
+  const auto drivesBefore = toUf2Candidates(FindUf2Drives());
+  const auto portsBefore = toSerialCandidates(lh::dfu::FindBootloaderPortsWithIdentity());
+  j.Log("Board: " + disp);
+  if (!expectedSerial.empty()) j.Log("Receiver serial: " + expectedSerial);
+  std::string error;
+  const auto* targetBoard = lh::doorman_boards::Find(boardId, false);
+  if (!targetBoard || !lh::slimevr_flash::HasVerificationIdentity(
+                          expectedSerial, nordicDfu ? receiver.location : "", *targetBoard, &error)) {
+    j.Fail(error.empty() ? "selected board not found" : error);
+    return false;
+  }
+  j.Status(0.05f, "Entering DFU bootloader");
+  j.Log("Sending dfu command to " + receiver.port);
+  if (!lh::dfu::SendSlimeVrDfu(receiver, &error)) { j.Fail(error); return false; }
+  for (int i = 0; i < 150; ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    if (nordicDfu) {
+      const auto portsNowRaw = lh::dfu::FindBootloaderPortsWithIdentity();
+      size_t chosen = 0;
+      const auto st = lh::slimevr_flash::SelectNewNordicDfuPort(
+          portsBefore, toSerialCandidates(portsNowRaw), expectedSerial, receiver.location, &chosen, &error);
+      if (st == lh::slimevr_flash::PickStatus::Error) { j.Fail(error); return false; }
+      if (st == lh::slimevr_flash::PickStatus::Matched) {
+        const std::string& dfuPort = portsNowRaw[chosen].port;
+        const auto* exactBoard = lh::doorman_boards::FindExact(boardId, false);
+        if (!exactBoard) { j.Fail("this board has no packaged Nordic DFU firmware variant"); return false; }
+        const fs::path file = Extracted(*exactBoard, lh::doorman_boards::InstallEntry(*exactBoard));
+        if (file.empty()) { j.Fail("firmware not found in the firmwares folder"); return false; }
+        j.Log("Firmware: " + lh::doorman_boards::ZipName(*exactBoard));
+        lh::dfu::Image image;
+        if (!lh::dfu::LoadHex(Utf8(file), 0x1000, 0xDA000, &image, &error)) { j.Fail(error); return false; }
+        if (image.base != 0x1000) { j.Fail("this firmware isn't built for this bootloader"); return false; }
+        j.Log("Bootloader on " + dfuPort);
+        if (!lh::dfu::Flash(dfuPort, image, [&](float f) { j.Status(0.1f + f * 0.7f, "Flashing"); }, &error)) { j.Fail(error); return false; }
+        return VerifyFlashedDongle(j, expectedSerial, *exactBoard, donglesBefore, expectedSerial.empty() ? receiver.location : "");
+      }
+    } else {
+      const auto drivesNowRaw = FindUf2Drives();
+      size_t chosen = 0;
+      const auto st = lh::slimevr_flash::SelectNewUf2Drive(
+          drivesBefore, toUf2Candidates(drivesNowRaw), expectedSerial, expectedSoc, &chosen, &error);
+      if (st == lh::slimevr_flash::PickStatus::Error) { j.Fail(error); return false; }
+      if (st == lh::slimevr_flash::PickStatus::Matched) {
+        const auto& drive = drivesNowRaw[chosen];
+        const lh::doorman_boards::Board* exactBoard = nullptr;
+        if (!lh::slimevr_flash::ValidateUf2Layout(boardId, drive.softDevice, &exactBoard, &error)) {
+          j.Fail(error);
+          return false;
+        }
+        const fs::path package = lh::dongle_firmware::Zip(DongleFolder(), *exactBoard);
+        j.Log("Firmware: " + lh::doorman_boards::ZipName(*exactBoard));
+        if (!CopyUf2(drive, package, &error, [&](float f) { j.Status(0.1f + f * 0.7f, "Flashing"); })) { j.Fail(error); return false; }
+        return VerifyFlashedDongle(j, expectedSerial, *exactBoard, donglesBefore);
+      }
+    }
+  }
+  j.Fail("couldn't identify the selected receiver in bootloader mode. Choose Flash Again, select its board, then select its drive or DFU port manually.");
+  return false;
 }
 
 void Ui::DonglePage() {
@@ -1822,10 +1896,10 @@ void Ui::DonglePage() {
       ImGui::Dummy(ImVec2(0, ImGui::GetFontSize()));
       Prompt("Which dongle do you have?");
       const auto watch = [this](int board) { WatchDongles(board); };
-      // Board ids (DoormanDongleInfo::board) in tile order; tile 1 is SlimeVR auto-detect, tile 6 is Other Dongles.
-      static constexpr int kBoards[] = {1, -1, 2, 0, 3, 4};
+      // Board ids (DoormanDongleInfo::board) in tile order; tile 5 is Other Dongles. A SlimeVR receiver is picked by
+      // its board, here or in Other Dongles: its page offers to put it into DFU mode.
+      static constexpr int kBoards[] = {1, 2, 0, 3, 4};
       const int tile = TileGrid({{Icon::Dongle, "Holyiot 21017", "Nordic bootloader", Tint::None, "Recommended"},
-                                 {Icon::Dongle, "SlimeVR nRF Receiver", "For official and third-party SlimeVR receivers"},
                                  {Icon::Dongle, "Nordic PCA10059 Dongle", "Nordic bootloader"},
                                  {Icon::Dongle, "ProMicro nRF52840", "Adafruit bootloader. Soldering an antenna to the board is highly recommended"},
                                  {Icon::Dongle, "Kuroshin", "It needs to be put into DFU mode by opening the dongle and shorting two pins"},
@@ -1834,12 +1908,10 @@ void Ui::DonglePage() {
                                 3);
       // The Index's radio is found by Valve's radio USB id, which other headsets' radios (Bigscreen
       // Beyond) and Valve's own dongles share: another headset's radio can be picked. Accepted first.
-      if (tile == 1) {
-        WatchSlimeVr();
-      } else if (tile == 5) {
+      if (tile == 4) {
         confirmedIndex_ = false;
         dongleStep_ = DongleStep::IndexWarning;
-      } else if (tile == 6) {
+      } else if (tile == 5) {
         dongleStep_ = DongleStep::Other;
       } else if (tile >= 0) {
         watch(kBoards[tile]);
@@ -1906,133 +1978,6 @@ void Ui::DonglePage() {
       }
       ImGui::EndChild();
       if (BackButton()) dongleStep_ = DongleStep::Board;
-      return;
-    }
-    case DongleStep::SlimeVr: {
-      const DongleSeen seen = dongleSeen_.Value();
-      const auto back = [this] {
-        if (BackButton()) {
-          dongleSeen_.Stop();
-          dongleStep_ = DongleStep::Board;
-        }
-      };
-      if (!DeviceAccess()) { back(); return; }
-      Step(1, "Plug your SlimeVR nRF receiver in");
-      Step(2, "Running SlimeVR receivers are auto-detected. Click one to enter DFU and flash Doorman firmware");
-      ImGui::Spacing();
-      const float bw = ImGui::GetFontSize() * 38;
-      if (seen.slimeReceivers.empty()) {
-        ImGui::TextColored(kMuted, "Waiting for a SlimeVR nRF receiver (1209:7690)...");
-      }
-      for (const auto& sr : seen.slimeReceivers) {
-        if (sr.board.empty() || sr.target.empty()) {
-          ImGui::TextColored(kMuted, "Reading SlimeVR identity on %s...", sr.port.c_str());
-          continue;
-        }
-        const std::string unsup = lh::doorman_boards::SlimeVrUnsupportedReason(sr.board, sr.target);
-        if (!unsup.empty()) {
-          ImGui::TextColored(kWarn, "SlimeVR Receiver (%s - %s): %s", sr.port.c_str(), sr.board.c_str(), unsup.c_str());
-          continue;
-        }
-        const lh::doorman_boards::Board* b = lh::doorman_boards::BySlimeVrBoard(sr.board, sr.target);
-        if (!b) {
-          ImGui::TextColored(kWarn, "SlimeVR Receiver (%s - %s): unrecognized PCB, pick manually in Other Dongles",
-                             sr.port.c_str(), sr.board.empty() ? "unknown" : sr.board.c_str());
-          continue;
-        }
-        const std::string label = "SlimeVR Receiver (" + sr.port + ")  -  " + b->display + " (" +
-                                  (std::strcmp(b->soc, "nrf52833") == 0 ? "nRF52833" : "nRF52840") + ")";
-        if (BigButton(label.c_str(), bw)) {
-          dongleSeen_.Stop();
-          dongleBoard_ = b->id;
-          dongleStep_ = DongleStep::Flashing;
-          const int boardId = b->id;
-          const bool nordicDfu = std::strcmp(b->bootloader, "nordic_dfu") == 0;
-          const auto receiver = sr;
-          const std::string disp = b->display;
-          const std::string expectedSerial = sr.serial;
-          const std::string expectedSoc = b->soc;
-          job_.Start([boardId, nordicDfu, receiver, disp, expectedSerial, expectedSoc](Job& j) {
-            auto toUf2Candidates = [](const std::vector<Uf2Drive>& ds) {
-              std::vector<lh::slimevr_flash::Uf2Candidate> out;
-              out.reserve(ds.size());
-              for (const auto& d : ds) out.push_back({Utf8(d.mount), d.usbSerial, d.is52833, d.is52840});
-              return out;
-            };
-            auto toSerialCandidates = [](const std::vector<lh::dfu::BootloaderPort>& ps) {
-              std::vector<lh::slimevr_flash::SerialCandidate> out;
-              out.reserve(ps.size());
-              for (const auto& p : ps) out.push_back({p.port, p.serial, p.location});
-              return out;
-            };
-            const auto donglesBefore = ConnectedDongleSerials();
-            const auto drivesBefore = toUf2Candidates(FindUf2Drives());
-            const auto portsBefore = toSerialCandidates(lh::dfu::FindBootloaderPortsWithIdentity());
-            j.Log("Board: " + disp);
-            if (!expectedSerial.empty()) j.Log("Receiver serial: " + expectedSerial);
-            std::string error;
-            const auto* targetBoard = lh::doorman_boards::Find(boardId, false);
-            if (!targetBoard || !lh::slimevr_flash::HasVerificationIdentity(
-                                    expectedSerial, nordicDfu ? receiver.location : "", *targetBoard, &error)) {
-              j.Fail(error.empty() ? "selected board not found" : error);
-              return false;
-            }
-            j.Status(0.05f, "Entering DFU bootloader");
-            j.Log("Sending dfu command to " + receiver.port);
-            if (!lh::dfu::SendSlimeVrDfu(receiver, &error)) { j.Fail(error); return false; }
-            for (int i = 0; i < 150; ++i) {
-              std::this_thread::sleep_for(std::chrono::milliseconds(100));
-              if (nordicDfu) {
-                const auto portsNowRaw = lh::dfu::FindBootloaderPortsWithIdentity();
-                size_t chosen = 0;
-                const auto st = lh::slimevr_flash::SelectNewNordicDfuPort(
-                    portsBefore, toSerialCandidates(portsNowRaw), expectedSerial, receiver.location, &chosen, &error);
-                if (st == lh::slimevr_flash::PickStatus::Error) { j.Fail(error); return false; }
-                if (st == lh::slimevr_flash::PickStatus::Matched) {
-                  const std::string& dfuPort = portsNowRaw[chosen].port;
-                  const auto* exactBoard = lh::doorman_boards::FindExact(boardId, false);
-                  if (!exactBoard) { j.Fail("this board has no packaged Nordic DFU firmware variant"); return false; }
-                  const fs::path file = Extracted(*exactBoard, lh::doorman_boards::InstallEntry(*exactBoard));
-                  if (file.empty()) { j.Fail("firmware not found in the firmwares folder"); return false; }
-                  j.Log("Firmware: " + lh::doorman_boards::ZipName(*exactBoard));
-                  lh::dfu::Image image;
-                  if (!lh::dfu::LoadHex(Utf8(file), 0x1000, 0xDA000, &image, &error)) { j.Fail(error); return false; }
-                  if (image.base != 0x1000) { j.Fail("this firmware isn't built for this bootloader"); return false; }
-                  j.Log("Bootloader on " + dfuPort);
-                  if (!lh::dfu::Flash(dfuPort, image, [&](float f) { j.Status(0.1f + f * 0.7f, "Flashing"); }, &error)) { j.Fail(error); return false; }
-                  return VerifyFlashedDongle(j, expectedSerial, *exactBoard, donglesBefore, expectedSerial.empty() ? receiver.location : "");
-                }
-              } else {
-                const auto drivesNowRaw = FindUf2Drives();
-                size_t chosen = 0;
-                const auto st = lh::slimevr_flash::SelectNewUf2Drive(
-                    drivesBefore, toUf2Candidates(drivesNowRaw), expectedSerial, expectedSoc, &chosen, &error);
-                if (st == lh::slimevr_flash::PickStatus::Error) { j.Fail(error); return false; }
-                if (st == lh::slimevr_flash::PickStatus::Matched) {
-                  const auto& drive = drivesNowRaw[chosen];
-                  const lh::doorman_boards::Board* exactBoard = nullptr;
-                  if (!lh::slimevr_flash::ValidateUf2Layout(boardId, drive.softDevice, &exactBoard, &error)) {
-                    j.Fail(error);
-                    return false;
-                  }
-                  const fs::path package = lh::dongle_firmware::Zip(DongleFolder(), *exactBoard);
-                  j.Log("Firmware: " + lh::doorman_boards::ZipName(*exactBoard));
-                  if (!CopyUf2(drive, package, &error, [&](float f) { j.Status(0.1f + f * 0.7f, "Flashing"); })) { j.Fail(error); return false; }
-                  return VerifyFlashedDongle(j, expectedSerial, *exactBoard, donglesBefore);
-                }
-              }
-            }
-            j.Fail("couldn't identify the selected receiver in bootloader mode. Choose Flash Again, select its board, then select its drive or DFU port manually.");
-            return false;
-          });
-        }
-      }
-      ImGui::Spacing();
-      if (BigButton("Already in bootloader mode? Pick from Other Dongles", bw)) {
-        dongleSeen_.Stop();
-        dongleStep_ = DongleStep::Other;
-      }
-      back();
       return;
     }
     case DongleStep::IndexWarning: {
@@ -2260,6 +2205,17 @@ void Ui::DonglePage() {
       for (const auto& port : seen.ports) {
         const std::string label = "Nordic DFU bootloader (" + port.port + ")";
         if (BigButton(label.c_str(), ImGui::GetFontSize() * 34)) start([port, board = dongleBoard_](Job& j) { return flashDfu(j, port, board, ""); });
+      }
+      for (const auto& sr : seen.slimeReceivers) {   // on SlimeVR's firmware: into DFU mode, then flashed
+        if (sr.board.empty() || sr.target.empty()) {
+          ImGui::TextColored(kMuted, "Reading the SlimeVR receiver on %s...", sr.port.c_str());
+          continue;
+        }
+        const lh::doorman_boards::Board* b = lh::doorman_boards::BySlimeVrBoard(sr.board, sr.target);
+        if (!b || b->id != dongleBoard_) continue;   // another board's
+        const std::string label = "SlimeVR receiver (" + sr.port + "): put into DFU mode and flash";
+        if (BigButton(label.c_str(), ImGui::GetFontSize() * 34))
+          start([sr, board = *b](Job& j) { return FlashSlimeVrReceiver(j, sr, board); });
       }
       for (const auto& d : seen.dongles) {
         const std::string label = DongleLabel(d);

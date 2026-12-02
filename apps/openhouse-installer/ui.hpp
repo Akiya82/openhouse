@@ -207,7 +207,7 @@ class Ui {
   bool sawUnplug_ = false;
 
   // Dongle flow
-  enum class DongleStep { Board, Other, SlimeVr, IndexWarning, Detect, Flashing, Done } dongleStep_ = DongleStep::Board;
+  enum class DongleStep { Board, Other, IndexWarning, Detect, Flashing, Done } dongleStep_ = DongleStep::Board;
   bool confirmedIndex_ = false;        // the Index warning accepted
   bool confirmedIndexFlash_ = false;   // and again when flashing it
   int dongleBoard_ = 0;  // board picked: 0 UF2, 1 Holyiot 21017, 2 PCA10059 (DoormanDongleInfo::board)
@@ -222,7 +222,6 @@ class Ui {
   bool indexRestore_ = false;              // ...and it puts SteamVR's radio firmware back
   bool indexRestoreOnly_ = false;          // the Index page from Restore Firmware: restore buttons only
   void WatchDongles(int board);
-  void WatchSlimeVr();
   Watcher<DongleSeen> dongleSeen_;
   std::string dongleResult_;
 

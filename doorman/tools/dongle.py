@@ -10,6 +10,7 @@
   dongle.py slots | pair [SECS [SLOT [any]]] | forget SLOT|all | channels | slotstats SLOT
   dongle.py home [MASK]              hop channels of its own (0x00FF / 0xFF00 for two side by side;
                                      0xFFFF = all 16; at least 5 channels (8 before fw 0x0030); RAM only, a replug clears it)
+  dongle.py sync [SECS] | on|off      in step with other dongles (fw 0x0035+): leading/following, error, slot
   dongle.py crash-test 1             deliberate HardFault (tests the crash record)
   dongle.py bank-update [DIR]        update over USB: write the bank it isn't running from
                                      DIR/doorman_dongle_<board>_a.bin / _b.bin, restart into it
@@ -324,6 +325,22 @@ def repeater(a):
             print(f"  {i:4d}  {polls:7.0f}  {loss:4.1f}%  {min(100, loss + 100 * d(pg, e) / polls):9.1f}%  {d(pg, e):9.0f}  {d(pg, e + 4):7.0f}  {y[pg][e + 8]}")
     else: sys.exit("repeater status [SECS] | set MAIN [ID] | clear | use on|off [ID]")
 
+def sync(secs):
+    h = open_dev()
+    t = time.time()
+    while True:
+        st, d = cmd(h, 0x44)
+        if st: sys.exit("this dongle firmware can't run in step (0x0035+)")
+        mode, rank, cnt, slot8, n = d[0], d[1], d[2], d[3], d[4]
+        err, = struct.unpack_from("<h", d, 5)
+        hits, lost, root = struct.unpack_from("<3I", d, 7)
+        print(f"{['alone', 'leading', 'following'][mode] if mode < 3 else mode} rank {rank} cycle {cnt}/8 "
+              f"slot {slot8 * 8} us x {n} | error {err:+d} us, corrections {hits}, lost leader {lost}x, "
+              f"leader {root:08x}, beacon lag {d[19]} us, dongles heard {d[20]}"
+              + (" | windows %d heard %d behind %d room %d us" % (*struct.unpack_from("<3I", d, 21), d[33] * 8) if len(d) > 33 else ""))
+        if time.time() - t >= secs: break
+        time.sleep(1)
+
 def main():
     a = sys.argv[1:] or ["info"]
     c = a[0]
@@ -334,6 +351,9 @@ def main():
         for k in range(6):
             s = slot_stats(h, k)
             if s["polls"]: print(f"slot {k}:", s)
+    elif c == "sync" and len(a) > 1 and a[1] in ("on", "off"):
+        cmd(open_dev(), 0x44, bytes([1, 1 if a[1] == "off" else 0])); print("sync", a[1])
+    elif c == "sync": sync(float(a[1]) if len(a) > 1 else 0)
     elif c == "signal": signal(float(a[1]) if len(a) > 1 else 0, int(a[2]) if len(a) > 2 else 0)
     elif c == "slots": slots()
     elif c == "pair":

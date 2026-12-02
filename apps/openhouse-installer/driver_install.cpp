@@ -537,9 +537,10 @@ void InstallDriver(const fs::path& steamvr, const InstallOptions& options, const
         if (e.is_regular_file(ec)) CopyOver(e.path(), saved / "firmwares" / sub / e.path().filename());
     }
     // The menu entries' apps and logos: a repair from this package puts them back too.
-    if (const fs::path m = tools / (std::string("doorman-dongle-manager") + kExe); fs::exists(m, ec)) {
-      try { CopyOver(m, saved / "apps" / m.filename()); } catch (const std::exception&) {}   // a copy is only for repairs
-    }
+    for (const char* app : {"doorman-dongle-manager", "openhouse-updater"})
+      if (const fs::path m = tools / (std::string(app) + kExe); fs::exists(m, ec)) {
+        try { CopyOver(m, saved / "apps" / m.filename()); } catch (const std::exception&) {}   // a copy is only for repairs
+      }
     if (fs::is_directory(tools / "icons", ec)) {
       fs::create_directories(saved / "apps" / "icons", ec);
       for (const auto& e : fs::directory_iterator(tools / "icons", ec))
@@ -596,6 +597,18 @@ void InstallDriver(const fs::path& steamvr, const InstallOptions& options, const
       log(std::string("Dongle manager not updated (is it open?): ") + e.what());
     }
     if (fs::exists(p.data / m.filename(), ec)) shortcuts.push_back({"doorman-dongle-manager", "Doorman Dongle Manager", "Doorman Dongle pairing, channels and firmware", p.data / m.filename(), icon("dongle-manager.png"), {}});
+  }
+  // The firmware updater: the driver starts it when a device's radio is too old, SteamVR's Update button
+  // and the overlay's firmware warning open it (through the installer's --dongles).
+  if (const fs::path u = tools / (std::string("openhouse-updater") + kExe); fs::exists(u, ec)) {
+    try {
+      CopyOver(u, p.data / u.filename());
+    } catch (const std::exception& e) {
+      log(std::string("Firmware updater not updated (is it open?): ") + e.what());
+    }
+    if (fs::exists(p.data / u.filename(), ec))
+      shortcuts.push_back({"updater", "Doorman Firmware Updater", "Updates Doorman dongles and device radios", p.data / u.filename(),
+                           icon("dongle-manager.png"), {}});
   }
   // The installer this install came from (the saved package's): to reinstall, repair, uninstall or
   // flash firmware later without finding the extracted package again.
@@ -677,6 +690,12 @@ void UninstallDriver(const fs::path& steamvr, const std::function<void(const std
   fs::remove_all(p.directory / "lh-libs", ec);
 #endif
   Try(log, "Old settings page not removed", [&] { RemoveOldSettingsPage(p); });
+  Try(log, "Repeater icons not removed", [&] {   // the driver writes them next to SteamVR's own icons
+    const fs::path icons = steamvr / "drivers" / "lighthouse" / "resources" / "icons";
+    std::error_code e;
+    for (const auto& f : fs::directory_iterator(icons, e))
+      if (f.path().filename().string().rfind("openhouse_repeater", 0) == 0) fs::remove(f.path(), e);
+  });
   Try(log, "Old update check not removed", [&] { RemoveOldUpdateCheck(p, log); });
   Try(log, "Overlay not unregistered", [&] { SetRegistration(p, p.data / "openhouse-overlay.vrmanifest", kOverlayKey, false, log); });
 #ifndef _WIN32
@@ -690,7 +709,7 @@ void UninstallDriver(const fs::path& steamvr, const std::function<void(const std
   // Only the files the installer put there: the folder also holds the user's recordings.
   for (const char* name : {"update-checker", "update-checker.exe", "update-checker.vrmanifest", "openhouse-installer", "openhouse-installer.exe", "openhouse-overlay",
                            "openhouse-overlay.exe", "openhouse-overlay.vrmanifest", "openhouse-monado-watch", "doorman-dongle-manager",
-                           "doorman-dongle-manager.exe", kBleLibrary})
+                           "doorman-dongle-manager.exe", "openhouse-updater", "openhouse-updater.exe", kBleLibrary})
     RemoveFile(p.data / name);
   fs::remove_all(p.data / "icons", ec);
   fs::remove_all(p.data / "package", ec);

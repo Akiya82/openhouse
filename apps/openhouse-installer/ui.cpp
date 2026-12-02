@@ -1196,7 +1196,10 @@ void Ui::Home() {
     case 2: Go(Page::Tools); break;
     case 3: Go(Page::FlashMenu); break;
     case 4: Go(Page::RestoreMenu); break;
-    case 5: Go(Page::DongleUpdatePick); break;
+    case 5:   // openhouse-updater does it now (with VR running too); this page if it isn't in the package
+      if (const fs::path u = UpdaterApp(); !u.empty()) StartApp(u);
+      else Go(Page::DongleUpdatePick);
+      break;
     default: break;
   }
 }
@@ -1376,7 +1379,11 @@ void Ui::DongleUpdateOffer() {
   ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.62f, 0.50f, 0.16f, 1));
   ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.74f, 0.60f, 0.20f, 1));
   ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.53f, 0.43f, 0.14f, 1));
-  if (BigButton("Update", bw)) Go(Page::DongleUpdatePick);
+  if (BigButton("Update", bw)) {
+    // openhouse-updater; the installer goes back to its home menu
+    if (const fs::path u = UpdaterApp(); !u.empty()) { StartApp(u); Go(Page::Home); }
+    else Go(Page::DongleUpdatePick);
+  }
   ImGui::PopStyleColor(3);
   ImGui::Dummy(ImVec2(0, fs));
 }

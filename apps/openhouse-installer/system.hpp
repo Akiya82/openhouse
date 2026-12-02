@@ -42,6 +42,8 @@ bool HaveProgram(const char* name);  // on PATH (Linux)
 // A folder picker; "" when cancelled or none is available.
 std::string PickFolder(const std::string& title);
 void OpenInFileManager(const fs::path& p);
-void StartApp(const fs::path& exe);  // starts a program and doesn't wait for it
+void StartApp(const fs::path& exe, const std::vector<std::string>& args = {});  // starts a program and doesn't wait for it
+// openhouse-updater (Doorman firmware updates): the package's, else the installed copy; "" none.
+fs::path UpdaterApp();
 
 }  // namespace openhouse::installer

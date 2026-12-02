@@ -41,11 +41,21 @@
 #include <string>
 #include <thread>
 #include <vector>
+#ifndef _WIN32
+#include <fcntl.h>
+#include <spawn.h>
+#include <sys/wait.h>
+#include <unistd.h>
+extern char** environ;
+#else
+#include <windows.h>
+#endif
 
 #include "device_abi.hpp"
 #include "pairing_mailbox.hpp"
 #include "stock_hmd.hpp"
 #include "watchdog.hpp"
+#include "platform/platform.hpp"
 
 namespace {
 #ifdef _WIN32
@@ -53,6 +63,48 @@ constexpr const char* kStockFile = "driver_lighthouse.dll.stock";
 #else
 constexpr const char* kStockFile = "driver_lighthouse.so.stock";
 #endif
+
+// openhouse-updater (installed with the overlay), started on its own: the host's session gives it the
+// desktop (vrserver and monado-service run in it). Detached, so it outlives neither waits on the host.
+bool StartUpdaterApp(const std::vector<std::string>& args) {
+#ifdef _WIN32
+  const std::filesystem::path exe = lh::platform::FsPath(lh::platform::DataDirectory()) / "openhouse-updater.exe";
+  std::error_code ec;
+  if (!std::filesystem::exists(exe, ec)) return false;
+  std::wstring cmd = L"\"" + exe.wstring() + L"\"";
+  for (const auto& a : args) cmd += L" " + lh::platform::FsPath(a).wstring();
+  STARTUPINFOW si{sizeof si};
+  PROCESS_INFORMATION pi{};
+  // Out of SteamVR's job when it allows it: closing SteamVR mid-update mustn't close the window.
+  for (DWORD flags : {DWORD(CREATE_BREAKAWAY_FROM_JOB | CREATE_NEW_PROCESS_GROUP), DWORD(CREATE_NEW_PROCESS_GROUP)})
+    if (CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE, flags, nullptr, exe.parent_path().c_str(), &si, &pi)) {
+      CloseHandle(pi.hThread);
+      CloseHandle(pi.hProcess);
+      return true;
+    }
+  return false;
+#else
+  const std::string exe = lh::platform::DataDirectory() + "/openhouse-updater";
+  if (access(exe.c_str(), X_OK) != 0) return false;
+  std::vector<std::string> argv{exe};
+  argv.insert(argv.end(), args.begin(), args.end());
+  std::vector<char*> cargv;
+  for (auto& a : argv) cargv.push_back(a.data());
+  cargv.push_back(nullptr);
+  posix_spawn_file_actions_t files;
+  posix_spawn_file_actions_init(&files);
+  for (int fd : {0, 1, 2}) posix_spawn_file_actions_addopen(&files, fd, "/dev/null", fd ? O_WRONLY : O_RDONLY, 0);
+  posix_spawnattr_t attr;
+  posix_spawnattr_init(&attr);
+  posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETSID);
+  pid_t pid = 0;
+  const bool ok = posix_spawn(&pid, cargv[0], &files, &attr, cargv.data(), environ) == 0;
+  posix_spawnattr_destroy(&attr);
+  posix_spawn_file_actions_destroy(&files);
+  if (ok) std::thread([pid] { int status = 0; waitpid(pid, &status, 0); }).detach();   // reaped, no zombie
+  return ok;
+#endif
+}
 }  // namespace
 #include "common/doorman_channel_settings.hpp"
 #include "lh/session.hpp"
@@ -71,6 +123,8 @@ constexpr const char* kStockFile = "driver_lighthouse.so.stock";
 #include "lh/bug_report.hpp"
 #include "host_frame.hpp"
 #include "haptic_routing.hpp"
+#include "repeater_icons.hpp"   // generated (cmake/embed_files.cmake)
+#include "../../doorman/common/doorman_versions.h"
 #include <set>
 #include "platform/platform.hpp"
 #include <ctime>
@@ -362,7 +416,13 @@ struct DeviceStatic {
   // name, as SteamVR's driver registers it (Add); else `serial`. EOZ's gloves are found by theirs
   // ("IMMRSV-GLV-LEFT"/"-RIGHT"): under the radio serial its driver couldn't tell the hands apart.
   std::string hostSerial;
+  // A Doorman repeater: shown in SteamVR's device list for its status only (icons, never a pose).
+  bool repeater = false;
+  bool repeaterGradient = true;   // the 2.0 icon style (as base2_), else the green 1.0 one
 };
+
+// A repeater's state as its icon shows it.
+enum class RepeaterState { Off, Standby, Working, Update };
 
 // A config's tracked_controller_role as SteamVR's role hint: "opt_out" too (a glove whose hand
 // another driver provides, as EOZ's), which read as no role let SteamVR give it a hand of its own.
@@ -425,7 +485,7 @@ class Device : public ITrackedDeviceServerDriver {
   // SteamVR's idle power-off (power/turnOffControllersTimeout) calls this; the stock
   // driver powers the device off here when it can (Prop_DeviceCanPowerOff), and so do we.
   void EnterStandby() override {
-    const bool canPowerOff = info_.role == lh::DeviceRole::Controller || info_.role == lh::DeviceRole::Tracker;
+    const bool canPowerOff = !info_.repeater && (info_.role == lh::DeviceRole::Controller || info_.role == lh::DeviceRole::Tracker);
     Log("SteamVR put " + info_.serial + " in standby" + (canPowerOff ? ": powering it off" : " (not a device we power off)"));
     if (canPowerOff) powerOffRequested_ = true;
   }
@@ -600,6 +660,36 @@ class Device : public ITrackedDeviceServerDriver {
     }
   }
 
+  // Repeaters: SteamVR picks a device's icon from its tracking state and reads it again only when that state
+  // changes, so each repeater state is a state of SteamVR's, with that icon (SetRepeaterIcons):
+  //   relaying: a valid pose (1 km under the floor, no model: nothing sees it), tracking OK -> "ready";
+  //   needs an update: the same, with SteamVR's update flag -> "ready alert" (its update button opens ours);
+  //   standby: no valid pose -> "searching", the standby icon;  off: not connected.
+  void UpdateRepeater(RepeaterState state, bool gradient) {
+    if (!active_ || (repeaterPublished_ && state == repeaterState_ && gradient == info_.repeaterGradient)) return;
+    const bool iconsChanged = !repeaterPublished_ || gradient != info_.repeaterGradient;
+    repeaterPublished_ = true;
+    repeaterState_ = state;
+    info_.repeaterGradient = gradient;
+    if (iconsChanged) SetRepeaterIcons();
+    SetUpdateWarning(state == RepeaterState::Update);
+    DriverPose_t p{};
+    p.qWorldFromDriverRotation = {1, 0, 0, 0};
+    p.qDriverFromHeadRotation = {1, 0, 0, 0};
+    p.qRotation = {1, 0, 0, 0};
+    p.vecPosition[1] = -1000;
+    const bool valid = state == RepeaterState::Working || state == RepeaterState::Update;
+    p.result = valid ? TrackingResult_Running_OK : TrackingResult_Uninitialized;
+    p.poseIsValid = valid;
+    p.deviceIsConnected = state != RepeaterState::Off;
+    {
+      std::lock_guard lock(poseMutex_);
+      pose_ = p;
+    }
+    VRServerDriverHost()->TrackedDevicePoseUpdated(id_, p, sizeof(p));
+  }
+  bool IsRepeater() const { return info_.repeater; }
+
   // Base stations: static pose from the room map.
   void UpdateBase(const lh::BaseStationState& b) {
     if (!active_) return;
@@ -638,6 +728,37 @@ class Device : public ITrackedDeviceServerDriver {
 
  private:
   lh::openvr::DeviceForHost forHost_{this};
+  RepeaterState repeaterState_ = RepeaterState::Off;
+  bool repeaterPublished_ = false;
+
+  void RepeaterProperties() {
+    auto* props = VRProperties();
+    const PropertyContainerHandle_t c = container_;
+    props->SetStringProperty(c, Prop_ManufacturerName_String, "openhouse");
+    props->SetStringProperty(c, Prop_ModelNumber_String, "Doorman Repeater");
+    props->SetStringProperty(c, Prop_RegisteredDeviceType_String, ("openhouse/repeater" + info_.serial).c_str());
+    props->SetInt32Property(c, Prop_DeviceClass_Int32, TrackedDeviceClass_GenericTracker);
+    props->SetInt32Property(c, Prop_ControllerRoleHint_Int32, TrackedControllerRole_OptOut);
+    props->SetBoolProperty(c, Prop_DeviceProvidesBatteryStatus_Bool, false);
+    props->SetBoolProperty(c, Prop_Identifiable_Bool, false);
+    repeaterPublished_ = false;
+    SetRepeaterIcons();
+  }
+  void SetRepeaterIcons() {
+    const std::string base = std::string("{lighthouse}/icons/openhouse_repeater") + (info_.repeaterGradient ? "2" : "") + "_status_";
+    auto* props = VRProperties();
+    const PropertyContainerHandle_t c = container_;
+    const auto set = [&](ETrackedDeviceProperty prop, const char* name) { props->SetStringProperty(c, prop, (base + name + ".png").c_str()); };
+    set(Prop_NamedIconPathDeviceOff_String, "off");
+    set(Prop_NamedIconPathDeviceSearching_String, "standby");
+    set(Prop_NamedIconPathDeviceSearchingAlert_String, "standby");
+    set(Prop_NamedIconPathDeviceStandby_String, "standby");
+    set(Prop_NamedIconPathDeviceNotReady_String, "standby");
+    set(Prop_NamedIconPathDeviceReady_String, "ready");
+    set(Prop_NamedIconPathDeviceReadyAlert_String, "ready_alert");
+    set(Prop_NamedIconPathDeviceAlertLow_String, "ready_alert");
+  }
+
 
   // At most 100 Hz per device, but every change of state.
   void Record(const DriverPose_t& p, double now, bool held) {
@@ -679,7 +800,8 @@ class Device : public ITrackedDeviceServerDriver {
     props->SetStringProperty(c, Prop_Firmware_ManualUpdateURL_String, kUpdateUrl);
     props->SetBoolProperty(c, Prop_CanUnifyCoordinateSystemWithHmd_Bool, true);
     props->SetBoolProperty(c, Prop_DeviceCanPowerOff_Bool,
-                           info_.role == lh::DeviceRole::Controller || info_.role == lh::DeviceRole::Tracker);
+                           !info_.repeater && (info_.role == lh::DeviceRole::Controller || info_.role == lh::DeviceRole::Tracker));
+    if (info_.repeater) { RepeaterProperties(); return; }
     switch (info_.role) {
       case lh::DeviceRole::Controller: {
         const bool left = info_.controllerRole == "left_hand";
@@ -1224,6 +1346,8 @@ class Provider : public IServerTrackedDeviceProvider {
     // hosts): our room map is the only source of base poses and the host frame is ours.
     // LH_HOST_FRAME=steamvr pins the host frame to lighthousedb.json's anchor in any room.
     const bool steamvrHost = HostName().rfind("vrserver", 0) == 0;
+    steamvrHost_ = steamvrHost;
+    if (steamvrHost) InstallRepeaterIcons();
     const char* hostFrame = std::getenv("LH_HOST_FRAME");
     const std::string hostFrameMode = hostFrame ? hostFrame : "";
     steamFrame_ = hostFrameMode == "steamvr";
@@ -1270,6 +1394,13 @@ class Provider : public IServerTrackedDeviceProvider {
     // time Record session is turned on. LH_NO_RECENT_CAPTURE=1: off.
     if (options.replayPath.empty() && !std::getenv("LH_NO_RECENT_CAPTURE"))
       options.recentCaptureDir = lh::platform::DataDirectory() + "/recordings/recent";
+    // Device radios: the installed package's images (the installer keeps them in its saved package),
+    // and a radio too old to track with is updated on its own: under a VR runtime the device can't
+    // be used until it is, and nobody is at a desk to start it. LH_NO_AUTO_RADIO_UPDATE=1: off.
+    if (options.replayPath.empty()) {
+      options.radioImageDir = lh::platform::DataDirectory() + "/package/firmwares/radio";
+      options.autoRadioUpdate = !std::getenv("LH_NO_AUTO_RADIO_UPDATE");
+    }
     // Keep the host's chaperone frame separate from our optimizable room frame.
     std::string reference;
     if (const char* p = std::getenv("LH_REFERENCE_DB")) reference = p;
@@ -1673,17 +1804,31 @@ class Provider : public IServerTrackedDeviceProvider {
           auto found = devices_.find(b.serial);
           if (found != devices_.end()) found->second->UpdateBase(b);
         }
+        SyncRepeaters();
         std::map<std::string, std::string> dongles;  // device -> its receiver
         std::set<std::string> old;                   // devices whose radio or Doorman Dongle has an update
-        for (const auto& r : session_->Receivers())
+        std::string autoUpdating;   // a radio too old to track with, being updated on its own: its receiver
+        for (const auto& r : session_->Receivers()) {
           if (!r.connected.empty()) {
             dongles[r.connected] = r.serial;
             if (r.firmwareOld || r.radioOld) old.insert(r.connected);
           }
+          if (r.radioIncompatible && r.update != "none" && !updaterFor_.count(r.serial)) autoUpdating = r.serial;
+        }
+        // Its window: the update's progress, and the devices to turn on. Once per receiver: a device turned on
+        // later starts it again, which hands over to the window if it's still open (one window at a time).
+        if (!autoUpdating.empty() && !std::getenv("LH_NO_UPDATER_WINDOW")) {
+          updaterFor_.insert(autoUpdating);
+          const bool started = StartUpdaterApp({"--auto"});
+          if (!updaterStarted_ || !started)
+            Log(started ? "started the Doorman Firmware Updater for a device radio update"
+                        : "the Doorman Firmware Updater isn't installed: the radio update runs without its window");
+          updaterStarted_ = true;
+        }
         for (auto& [serial, d] : devices_) {
           const auto r = dongles.find(serial);
           if (r != dongles.end()) d->SetDongle(r->second);
-          d->SetUpdateWarning(old.count(serial) > 0);
+          if (!d->IsRepeater()) d->SetUpdateWarning(old.count(serial) > 0);   // (a repeater sets its own)
         }
       }
       if (now - lastTuning_ >= 1.0) {  // settings.json edits apply while playing
@@ -2258,6 +2403,13 @@ class Provider : public IServerTrackedDeviceProvider {
       const double seconds = std::clamp(j.value("seconds", 30.0), 0.0, 300.0);
       return session_->SetPairing(text("receiver"), seconds) || (*error = "no receiver " + text("receiver"), false);
     }
+    if (cmd == "holdDongle") {
+      session_->HoldDoormanDongle(text("receiver"), std::clamp(j.value("seconds", 120.0), 0.0, 600.0));
+      return true;
+    }
+    if (cmd == "updateRadio") {
+      return session_->StartRadioUpdate(text("receiver")) || (*error = "no receiver " + text("receiver"), false);
+    }
     *error = "unknown command " + cmd;
     return false;
   }
@@ -2330,6 +2482,91 @@ class Provider : public IServerTrackedDeviceProvider {
     return out;
   }
   double lastTuning_ = -1e300;
+  bool updaterStarted_ = false;   // openhouse-updater started for an automatic radio update
+  std::set<std::string> updaterFor_;   // the receivers it was started for (once each)
+  bool steamvrHost_ = false;
+  bool repeaterIcons_ = false;    // the repeaters' icons are next to SteamVR's: repeaters are listed
+
+  // The repeaters' status icons, written next to the stock lighthouse ones (SteamVR finds an icon only
+  // through a driver's resources; ours replaces the lighthouse driver's binary, not its folder). A SteamVR
+  // update that restores the folder takes them away: they're written again at the next start.
+  void InstallRepeaterIcons() {
+    if (!VRResources()) return;
+    char path[4096]{};
+    VRResources()->GetResourceFullPath("{lighthouse}/icons/base2_status_ready.png", "", path, sizeof path);
+    if (!*path) { Log("repeater icons: SteamVR's lighthouse icons not found; repeaters aren't listed"); return; }
+    const std::filesystem::path dir = std::filesystem::u8path(path).parent_path();
+    const auto utf8 = [](const std::filesystem::path& p) { const auto u = p.u8string(); return std::string(u.begin(), u.end()); };
+    int written = 0;
+    for (const auto& f : lh::embedded::kRepeaterIcons) {
+      // "gradient/repeater_status_ready.png" -> "openhouse_repeater2_status_ready.png" (as base2_), "green/..." without 2
+      const std::string name = f.name;
+      const bool gradient = name.rfind("gradient/", 0) == 0;
+      const std::string file = name.substr(name.find('/') + 1);
+      const std::filesystem::path target = dir / ("openhouse_" + std::string(gradient ? "repeater2" : "repeater") + file.substr(8));
+      const std::string data(reinterpret_cast<const char*>(f.data), f.size);
+      std::string have;
+      {
+        std::ifstream in(target, std::ios::binary);
+        if (in) have.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+      }
+      if (have == data) continue;
+      std::ofstream out(target, std::ios::binary | std::ios::trunc);
+      out.write(data.data(), std::streamsize(data.size()));
+      if (!out) { Log("repeater icons: couldn't write " + utf8(target) + "; repeaters aren't listed"); return; }
+      written++;
+    }
+    repeaterIcons_ = true;
+    if (written) Log("repeater icons: " + std::to_string(written) + " written to " + utf8(dir));
+  }
+
+  // One device per repeater seen (its short serial: "OHDG-1A2B3C4D"), in SteamVR's device list for its state only.
+  // Only repeaters connected to a main. Working: relaying answers for its main; standby: connected with nothing to relay;
+  // update: older firmware than this driver's; off: no longer heard (devices aren't removed, only off).
+  void SyncRepeaters() {
+    if (!steamvrHost_ || !repeaterIcons_) return;
+    bool gradient = snapshot_.bases.empty();
+    for (const auto& b : snapshot_.bases) gradient |= b.lh2;
+    std::map<std::string, RepeaterState> seen;
+    // Working: relaying answers for its main now; standby: connected with nothing to relay.
+    const auto state = [](int led, int firmware) {
+      if (firmware && firmware < int(DONGLE_FW_VERSION)) return RepeaterState::Update;
+      return led == 2 || led == 3 ? RepeaterState::Working : RepeaterState::Standby;
+    };
+    const auto upper = [](std::string v) { for (char& ch : v) ch = char(std::toupper(static_cast<unsigned char>(ch))); return v; };
+    for (const auto& d : session_->DoormanDongles()) {
+      if (d.role == 0) {
+        for (const auto& r : d.repeaters) {
+          if (r.serial.empty() || !(r.answering || r.wireless)) continue;
+          // the main's own view first: it relays through this one now (its LED state comes over the air, late)
+          const bool relaying = d.relaying && r.answering && r.answersPerSec > 0;
+          seen["OHDG-" + upper(r.serial)] = state(relaying ? 2 : r.state == 2 || r.state == 3 ? 1 : r.state, r.firmware);
+        }
+      } else if (d.role == 1 && d.serial.size() >= 13 && d.following && d.state != 0) {
+        // plugged in here and connected to a main (one still looking isn't listed): its own state (its firmware:
+        // the receivers')
+        int firmware = 0;
+        for (const auto& rc : session_->Receivers())
+          if (rc.serial.rfind(d.serial, 0) == 0 && rc.firmware) firmware = rc.firmware;
+        const std::string key = "OHDG-" + upper(d.serial.substr(5, 8));
+        if (!seen.count(key)) seen[key] = state(d.state, firmware);
+      }
+    }
+    for (const auto& [serial, st] : seen) {
+      if (devices_.count(serial)) continue;
+      DeviceStatic info;
+      info.serial = serial;
+      info.role = lh::DeviceRole::Tracker;
+      info.repeater = true;
+      info.repeaterGradient = gradient;
+      Add(info, TrackedDeviceClass_GenericTracker);
+    }
+    for (auto& [serial, d] : devices_) {
+      if (!d->IsRepeater()) continue;
+      const auto it = seen.find(serial);
+      d->UpdateRepeater(it == seen.end() ? RepeaterState::Off : it->second, gradient);
+    }
+  }
 
   // openhouse's settings: settings.json in its config folder, the same file the session
   // reads (mixedLight, hideLostDevices, disabledDevices...). openhouse-overlay changes them

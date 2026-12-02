@@ -2,11 +2,14 @@
  * hop step (hop_cycle_start: the mask taken at a cycle start, the 2 s adaptive round, a new home from cmd 0x36)
  * driven directly with made-up per-channel loss. Nothing here runs the radio.
  *   1. No home, and an explicit 0x36 0xFFFF: the mask equals master's rule round for round (ref_eval below is
- *      master's channels_eval as of f4269bb, copied), over thousands of random rounds.
+ *      master's channels_eval as of f4269bb, copied, with 0x0035's clean-quarter baseline), over thousands of
+ *      random rounds.
  *   2. Homes 0x00FF and 0xFF00: every mask and every channel hopped on is inside the home; never fewer than
  *      HOME_MIN on; a new home starts with all its channels on.
  *   3. Fixed cases: floors inside a home, a home mostly hit by Wi-Fi, refused homes, back to all 16 (at least 8
  *      on, time-outs carried over, and one read the wrong way round after 2^31 ms treated as over).
+ *   4. Repeater mode (cmd 0x31, AUTO_IDLE_MS): on by default, off and on again, off clears a repeater role set by
+ *      hand; a dongle that had a device of its own lately never becomes a repeater on its own.
  *   hop_test            exit status 0 when every check passed */
 #include <stdio.h>
 #include <stdlib.h>
@@ -57,7 +60,15 @@ static void ref_eval(void)
         rc[k].strikes--;
     }
   }
-  const unsigned typical = ref_typical(m), bad = CH_BAD_PCT + typical;
+  unsigned typical = ref_typical(m);
+  {                                                          /* 0x0035: the clean quarter when clearly better */
+    uint8_t v[DML_NHOP]; int n = 0;
+    for (int k = 0; k < DML_NHOP; k++)
+      if ((m >> k) & 1 && rc[k].polls >= 20) { uint8_t x = rc[k].loss_pct; int i = n++; while (i > 0 && v[i - 1] > x) { v[i] = v[i - 1]; i--; } v[i] = x; }
+    const unsigned clean = n ? v[(n - 1) / 4] : 0;
+    if (typical > clean + CH_BAD_PCT) typical = clean;
+  }
+  const unsigned bad = CH_BAD_PCT + typical;
   const int everywhere = typical >= CH_EVERYWHERE_PCT;
   for (;;) {
     int worst = -1;
@@ -298,7 +309,7 @@ static void test_tuning(void)
   for (int k = 0; k < DML_NHOP; k++) { wide[k] = k < 10 ? 10 : 1; occl[k] = 25; }
   reset_all(1000);
   fixed_round(wide);
-  CHECK(mask == 0xFFFF, "default median on 10/16 dirty drops nothing: mask %04x", mask);
+  CHECK(mask == 0xFF00, "10/16 dirty: judged against the clean quarter, dirty ones dropped to the floor of 8: mask %04x", mask);
   CHECK(cmd_tuning(5, 5, 20, 0x80 | CH_F_QUARTILE, out) == 0 && out[1] == 5 && out[3] == CH_F_QUARTILE, "set quartile+min5");
   fixed_round(wide);
   CHECK(mask == 0xFC00, "quartile+min5 drops all 10 dirty channels, keeps 6 clean: mask %04x", mask);
@@ -329,6 +340,50 @@ static void test_tuning(void)
         out[2] == CH_EVERYWHERE_PCT && out[3] == 0, "0xFF resets all tuning fields");
 }
 
+static int cmd_repeater_mode(uint8_t v, uint8_t *enabled)
+{
+  uint8_t in[64] = { 0x31, 1, v }, d[61] = { 0 }, st = 0;
+  CHECK(link_cmd(in, d, &st) == 1, "0x31 not handled");
+  if (enabled) *enabled = d[0];
+  return st;
+}
+static void test_repeater_mode(void)
+{
+  memset(&pairs.r, 0, sizeof pairs.r); pairs.r.rmagic = ROLE_MAGIC;
+  pairing_until_ms = 0; own_dev_ms = 0; auto_listen_ms = 0; auto_rep = 0; pairs_dirty = 0;
+  uint8_t en = 9;
+  CHECK(cmd_repeater_mode(0xFF, &en) == 0 && en == 1, "repeater mode on by default: %u", en);
+  CHECK(cmd_repeater_mode(2, 0) == 2, "0x31 value 2 refused");
+  /* with nothing connected for a while: it may listen (become a repeater on its own) */
+  ms_ticks = 100000;
+  CHECK(auto_may_listen(0), "idle dongle may become a repeater");
+  /* the hysteresis: a device of its own seen, then gone: not for AUTO_IDLE_MS */
+  auto_may_listen(1);
+  ms_ticks += 2000;
+  CHECK(!auto_may_listen(0), "a device 2 s ago: stays a dongle");
+  ms_ticks += AUTO_IDLE_MS - 2000 - 1;
+  CHECK(!auto_may_listen(0), "just under AUTO_IDLE_MS: stays a dongle");
+  ms_ticks += 2;
+  CHECK(auto_may_listen(0), "past AUTO_IDLE_MS: may listen again");
+  /* off: never, and an automatic repeater turns back into a dongle; kept for the flash */
+  auto_rep = 1;
+  CHECK(cmd_repeater_mode(0, &en) == 0 && en == 0, "disable");
+  CHECK(!auto_rep && (pairs.r.flags & ROLE_F_NO_AUTO) && pairs_dirty, "disabled: auto repeater off, saved");
+  ms_ticks += 100000;
+  CHECK(!auto_may_listen(0), "disabled: never listens");
+  /* a repeater set by hand: off clears it too */
+  CHECK(cmd_repeater_mode(1, &en) == 0 && en == 1 && !(pairs.r.flags & ROLE_F_NO_AUTO), "enable");
+  pairs.r.role = 1;
+  CHECK(cmd_repeater_mode(0, 0) == 0 && pairs.r.role == 0, "disable clears a hand-set repeater role");
+  /* 0x3F reports it at d[12] */
+  uint8_t in[64] = { 0x3F, 1, 0xFF }, d[61] = { 0 }, st = 0;
+  link_cmd(in, d, &st);
+  CHECK(st == 0 && d[12] == 0, "0x3F d[12] says disabled: %u", d[12]);
+  cmd_repeater_mode(1, 0);
+  memset(d, 0, sizeof d); link_cmd(in, d, &st);
+  CHECK(d[12] == 1, "0x3F d[12] says enabled: %u", d[12]);
+}
+
 int main(void)
 {
   test_master_equal(0, 20000);
@@ -343,6 +398,7 @@ int main(void)
   test_home_random(0xFC00, 3000);
   test_fixed();
   test_tuning();
+  test_repeater_mode();
   printf("hop_test: %d checks, %d failed\n", checks, fails);
   return fails != 0;
 }

@@ -2348,6 +2348,14 @@ void Ui::Repeater(const DongleState& d) {
     case Role::Spare: RepeaterSpare(d); break;
     case Role::Main: RepeaterMain(d); break;
   }
+  // Repeater mode, kept on the dongle: off, it never becomes a repeater (on its own or by hand).
+  ImGui::Spacing();
+  const float fs = ImGui::GetFontSize(), w = fs * 14;
+  ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - w);
+  if (TintButton(d.repeaterEnabled ? "Disable repeater mode" : "Enable repeater mode", d.repeaterEnabled ? kBad : kGood, w)) {
+    if (const auto dongle = Current())
+      dongle->SetRepeaterMode(!d.repeaterEnabled, [this](bool ok, const std::string& msg) { Post(ok ? msg : "Failed: " + msg, ok); });
+  }
 }
 
 // The two confirms: a picture first, one line, the verb on the button.
@@ -2777,7 +2785,8 @@ void Ui::RepeaterMain(const DongleState& d) {
 void Ui::RepeaterSpare(const DongleState& d) {
   (void)d;
   ImGui::Spacing();
-  ImGui::TextColored(kMuted, "Nothing connected. Becomes a repeater on its own when it hears a dongle with devices.");
+  ImGui::TextColored(kMuted, "%s", d.repeaterEnabled ? "Nothing connected. Becomes a repeater on its own when it hears a dongle with devices."
+                                                     : "Nothing connected. Repeater mode is off.");
 }
 
 // The repeater's own view, on USB: what it hears, the same as on its charger.
@@ -2901,14 +2910,9 @@ void Ui::RepeaterSelf(const DongleState& d) {
   // the action row
   ImGui::Spacing();
   {
-    const float bw = fs * 9, rw = fs * 12, gapX = ImGui::GetStyle().ItemSpacing.x, ls = ImGui::GetTextLineHeight();
-    ImGui::SetCursorPosX(ImGui::GetCursorPosX() + W - bw - rw - gapX * 2 - ls);
+    const float bw = fs * 9;
+    ImGui::SetCursorPosX(ImGui::GetCursorPosX() + W - bw);
     if (BigButton("Placement", bw)) placementOpen_ = !placementOpen_;
-    ImGui::SameLine();
-    if (TintButton("Return to normal", kBad, rw)) { returnFor_ = d.serial; openReturn_ = true; }
-    ImGui::SameLine();
-    ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (ImGui::GetFrameHeight() * 1.25f - ls) / 2);
-    InfoHover("returninfo", kInfoReturnText);
   }
 }
 

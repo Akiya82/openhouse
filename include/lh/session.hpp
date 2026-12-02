@@ -278,6 +278,10 @@ struct SessionOptions {
   std::string capturePath;
   // Live USB: always keep the last few minutes of raw reports here (SaveRecentCapture); empty: off.
   std::string recentCaptureDir;
+  // Live USB, Doorman Dongles: where the device radio images are (a package's firmwares/radio) for
+  // over-the-air updates (empty: none), and whether a radio too old to track with is updated on its own.
+  std::string radioImageDir;
+  bool autoRadioUpdate = false;
   // 1.0 and 2.0 base stations together, from the start (SetMixedLight changes it). In a replay
   // it sorts the recorded LH1 pulses; the light modes are the recording's.
   MixedLightOptions mixedLight;
@@ -347,8 +351,20 @@ class Session {
     // openhouse, on a main with repeaters in use (else -1): answers per second taken from a repeater, their
     // share of the slot's answers, and the loss there would be without them (lossPercent is with them)
     double viaRepeaterPerSec = -1, viaRepeaterPercent = -1, lossAlonePercent = -1;
+    bool radioIncompatible = false;   // openhouse: its radio is too old to track with until it's updated
+    // openhouse: its radio's update: "none", "waiting" (for the device to be on), "sending", "checking",
+    // "restarting", "turnOn" (turn the device on to finish), "done", "failed" (updateError says why)
+    std::string update = "none";
+    float updateProgress = 0;         // 0..1 while sending
+    std::string updateError;
   };
   virtual std::vector<Receiver> Receivers() const = 0;
+  // openhouse: updates the radio of the device in a slot ("OHDG-.../3") over the air (once it's on);
+  // false if there's no such slot.
+  virtual bool StartRadioUpdate(const std::string& receiver) { (void)receiver; return false; }
+  // openhouse: lets go of a Doorman Dongle ("OHDG-...") for `seconds` so another program has it to itself
+  // (openhouse-updater writing its firmware); 0 takes it back.
+  virtual void HoldDoormanDongle(const std::string& serial, double seconds) { (void)serial; (void)seconds; }
   // openhouse: the role and repeater status of each Doorman Dongle whose firmware has repeaters.
   virtual std::vector<DoormanRepeaterStatus> DoormanDongles() const { return {}; }
   // Stores a name on an openhouse slot ("OHDG-.../3"); false if there's no such slot.

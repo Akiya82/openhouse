@@ -290,6 +290,26 @@ static void handle(const uint8_t *in, uint16_t len) {
     pending_reply = 1;
 }
 
+/* A repeater: a command its main relayed over the air (link_remote_take). Only its info and self-update (banks.h)
+   are taken; the reply goes back with the next SREPs. A commit's restart waits a moment, so that reply gets out. */
+static uint32_t remote_reset_ms;
+static void remote_run(void) {
+    if (pending_reply || pending_action) return;    /* a USB command's reply still going out: next pass */
+    uint8_t in[64];
+    const int n = link_remote_take(in);
+    if (n < 2) return;
+    const uint8_t c = in[0];
+    if (c != CMD_INFO && c != CMD_BANK_BEGIN && c != CMD_BANK_WRITE && c != CMD_BANK_COMMIT) {
+        const uint8_t r[3] = { c, in[1], ST_BAD_CMD };
+        link_remote_reply(r, 3);
+        return;
+    }
+    handle(in, (uint16_t)n);
+    pending_reply = 0;                              /* not for USB */
+    link_remote_reply(reply, c == CMD_INFO ? 64 : 3 + 8);
+    if (pending_action == CMD_RESET) { pending_action = 0; remote_reset_ms = ms_ticks + 600; if (!remote_reset_ms) remote_reset_ms = 1; }
+}
+
 static void do_action(uint8_t a, uint8_t arg) {
     uint32_t t = ms_ticks; while (ms_ticks - t < 20) tud_task();   /* let the reply leave */
     switch (a) {
@@ -405,6 +425,8 @@ int main(void) {
         if (!safe_mode) link_poll();        /* one TDMA cycle; services USB through usb_service() */
         if (pending_scan) { pending_scan = 0; link_rssi_scan(scan_first, reply + 3, 60); reply[2] = ST_OK; pending_reply = 1; }
         usb_service();
+        remote_run();
+        if (remote_reset_ms && (int32_t)(ms_ticks - remote_reset_ms) >= 0) NVIC_SystemReset();   /* the stub boots the new bank */
         if (pending_action && !pending_reply) { uint8_t a = pending_action; pending_action = 0; do_action(a, reply[3]); }
         /* Repeater: relaying = solid (green); attached, nothing to relay = slow pulse (orange), or 1 s on and
            1 s off on a plain LED; weak signal to its main = fast flash (orange); looking for a main = a short

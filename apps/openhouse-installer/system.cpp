@@ -23,6 +23,7 @@
 #else
 #include <dirent.h>
 #include <signal.h>
+#include <fcntl.h>
 #include <spawn.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -402,13 +403,27 @@ std::string PickFolder(const std::string& title) {
 #endif
 }
 
-void StartApp(const fs::path& exe) {
+fs::path UpdaterApp() {
+  std::error_code ec;
+#ifdef _WIN32
+  const std::string name = "openhouse-updater.exe";
+#else
+  const std::string name = "openhouse-updater";
+#endif
+  for (const fs::path& p : {ExeDirectory() / "apps" / name, ExeDirectory() / name, DataDirectory() / name,
+                            DataDirectory() / "package" / "apps" / name})
+    if (fs::exists(p, ec)) return p;
+  return {};
+}
+
+void StartApp(const fs::path& exe, const std::vector<std::string>& args) {
 #ifdef _WIN32
   // Launch asynchronously: ShellExecuteW on the GUI thread can stall for seconds on Defender /
   // SmartScreen checks for freshly extracted binaries. Prefer CreateProcessW for direct .exe
   // launches, falling back to ShellExecuteW on the worker thread if needed.
-  std::thread([exe] {
+  std::thread([exe, args] {
     std::wstring cmd = L"\"" + exe.wstring() + L"\"";
+    for (const auto& a : args) cmd += L" \"" + fs::u8path(a).wstring() + L"\"";
     const std::wstring dir = exe.parent_path().wstring();
     STARTUPINFOW si{sizeof si};
     PROCESS_INFORMATION pi{};
@@ -423,7 +438,24 @@ void StartApp(const fs::path& exe) {
     CoUninitialize();
   }).detach();
 #else
-  std::thread([exe] { RunProcess({exe.string()}, nullptr); }).detach();
+  // Detached: its own session, output to /dev/null, so it keeps running when this program quits
+  // (through RunProcess's pipe it would die writing to it).
+  std::vector<std::string> argv{exe.string()};
+  argv.insert(argv.end(), args.begin(), args.end());
+  std::vector<char*> cargv;
+  for (auto& a : argv) cargv.push_back(a.data());
+  cargv.push_back(nullptr);
+  posix_spawn_file_actions_t files;
+  posix_spawn_file_actions_init(&files);
+  for (int fd : {0, 1, 2}) posix_spawn_file_actions_addopen(&files, fd, "/dev/null", fd ? O_WRONLY : O_RDONLY, 0);
+  posix_spawnattr_t attr;
+  posix_spawnattr_init(&attr);
+  posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETSID);
+  pid_t pid = 0;
+  if (posix_spawn(&pid, cargv[0], &files, &attr, cargv.data(), environ) == 0)
+    std::thread([pid] { int status = 0; waitpid(pid, &status, 0); }).detach();   // no zombie while we run
+  posix_spawnattr_destroy(&attr);
+  posix_spawn_file_actions_destroy(&files);
 #endif
 }
 

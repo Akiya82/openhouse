@@ -17,7 +17,11 @@
 //                       "state","result","valid","p","q","v","primary","bases":[...],
 //                       "coverage":[{"base","frames","sensors"}],"basesSeen":N}],
 //           "receivers":[{"serial","connected", Doorman slots: "firmware","firmwareOld" (the dongle's),
-//                         "radio","radioOld" (the device's radio; Old: older than the driver's)}],
+//                         "radio","radioOld" (the device's radio; Old: older than the driver's),
+//                         "radioIncompatible" (too old to track with until updated),
+//                         while its radio is being updated (or was): "update" ("waiting" for the device to be on,
+//                         "sending", "checking", "restarting", "turnOn", "done", "failed"), "updateProgress" 0..1,
+//                         "updateError"}],
 //             a Doorman slot ("<dongle>/<slot>") also "slot","paired","linked","loss","drops","rssi":[dongle,device],
 //             and on a main with repeaters in use "viaRepeater" (answers/s taken from a repeater),
 //             "viaRepeaterShare" (% of its answers), "lossAlone" (% loss without the repeater; "loss" is with it)
@@ -43,6 +47,9 @@
 //       Names are trimmed of spaces and limited to 63 UTF-8 bytes without ASCII control characters.
 //       An empty name clears the alias for a known tracker.
 //   {"type":"command","id":N,"cmd":"pair","receiver":"<dongle serial>","seconds":S}
+//   {"type":"command","id":N,"cmd":"updateRadio","receiver":"<dongle serial>/<slot>"}   over the air, once it's on
+//   {"type":"command","id":N,"cmd":"holdDongle","receiver":"<dongle serial>","seconds":S}   the driver lets go of
+//       that dongle for S s (0: takes it back), so openhouse-updater has it to itself while writing its firmware
 // and get {"type":"reply","id":N,"ok":B,"error":"..."} back. Under SteamVR "set" writes the
 // settings page's value (kept); elsewhere it lasts for the session.
 //

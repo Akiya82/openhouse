@@ -83,6 +83,8 @@ struct SlotState {
   int saturationPercent = -1;                          // answers that left data queued, last 2 s (firmware 0x0028+)
   double deviceDropsPerSec = 0, deviceReplyDropsPerSec = 0;  // dropped in the device's radio (radio fw that reports it)
   uint64_t frames = 0, drops = 0;                      // totals since the dongle started
+  uint32_t radio = 0;        // its radio firmware while it's on ('X'), 0 unknown
+  uint32_t storedRadio = 0;  // what the dongle remembers for it, off too (cmd 0x38, firmware 0x002C+), 0 unknown
   std::deque<float> lossHistory, rssiHistory, kbpsHistory;
 };
 
@@ -187,6 +189,7 @@ struct DongleState {
   struct AutoRep { std::string serial; int board = -1, firmware = 0, state = -1, hearsMainRssi = 0, heardRssi = 0; };
   std::array<AutoRep, kMaxRepeaters> autoReps{};
   bool autoRepeater = false;           // a repeater on its own (it heard a main with devices); stored role 0
+  bool repeaterEnabled = true;         // repeater mode (0x31): off, it's never a repeater, on its own or by hand
   int satState = -1;                   // repeater: its LED state, 0 looking, 1 standby, 2 relaying, 3 weak
   // main: per slot, over the last second: answers relayed by a repeater, and taken in order
   std::array<double, kSlots> relayRelayedPerSec{}, relayAcceptedPerSec{};
@@ -234,6 +237,10 @@ class Dongle {
   // progress gets 0..1 while it writes; done ends it.
   void BankUpdate(std::vector<uint8_t> image, std::function<void(float)> progress, Done done);
   void ClearCrash(Done done);
+  // Updates a slot's device radio over the air (radio-fw air_update): sends `image`, has the radio check
+  // it and restart into it. done(true, "restarting"): it rejoins on the new radio; done(true, "turnOn"):
+  // its radio has no restart, so the device was turned off and installs when turned on.
+  void UpdateRadio(int slot, std::string image, uint32_t version, std::function<void(float)> progress, Done done);
   void SetNickname(int slot, const std::string& name);
   // Stores the name on the dongle (firmware with names): it goes wherever the dongle goes.
   void SetName(int slot, std::string name, Done done);
@@ -251,6 +258,12 @@ class Dongle {
   // save: also into the dongle's flash now (a page erase halts its radio ~85 ms: set-up only). Without it
   // the mask is in RAM at once and saved by the dongle once nothing is connected.
   void SetRepeaters(uint8_t mask, bool save, Done done);
+  // Repeater mode on or off (0x31, kept on the dongle). Off: never a repeater, and one now goes back to normal.
+  void SetRepeaterMode(bool on, Done done);
+  // A repeater of this main, over the air (cmd 0x43, firmware 0x0035+ on both): its board and running bank, then
+  // the firmware for its other bank, and it restarts into it. image(board, softdevice, bank) gives that firmware.
+  void RepeaterBankUpdate(int satId, std::function<std::vector<uint8_t>(int board, bool softdevice, int bank)> image,
+                          std::function<void(float)> progress, Done done);
 
  private:
   struct Reply { int status = -1; std::array<uint8_t, 61> data{}; };
@@ -317,6 +330,18 @@ class Dongle {
   int waitSlot_ = -1;
   std::vector<uint8_t> waitReply_;
   bool waitDone_ = false;
+  // an air updater reply being waited for (AirRequest): slot, its op letter, and a check of it
+  int airSlot_ = -1;
+  char airSub_ = 0;
+  std::function<bool(const std::vector<uint8_t>&)> airWant_;
+  std::vector<uint8_t> airReply_;
+  bool airDone_ = false;
+  // One command relayed to repeater satId; its USB-style reply ([cmd][seq][status][data]) or empty after timeout.
+  std::vector<uint8_t> RepeaterCommand(int satId, const std::vector<uint8_t>& inner, double timeout);
+  std::vector<uint8_t> AirRequest(int slot, char sub, const std::string& payload,
+                                  std::function<bool(const std::vector<uint8_t>&)> want = nullptr, int tries = 4);
+  std::array<double, kSlots> radioAskT_{};
+  std::array<int, kSlots> radioTries_{};
   double nextLive_ = 0, nextSlow_ = 0, nextStats_ = 0;
   // timing mode
   std::atomic<int> keepMode_{-2};             // -2: the UI hasn't said yet

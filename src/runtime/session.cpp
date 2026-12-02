@@ -224,6 +224,8 @@ class SessionImpl final : public Session, public InputSinkBase {
         o.firmware = r.firmware; o.radio = r.radio; o.firmwareOld = r.firmwareOld; o.radioOld = r.radioOld;
         o.viaRepeaterPerSec = r.viaRepeaterPerSec; o.viaRepeaterPercent = r.viaRepeaterPercent;
         o.lossAlonePercent = r.lossAlonePercent;
+        o.radioIncompatible = r.radioIncompatible; o.update = r.update; o.updateProgress = r.updateProgress;
+        o.updateError = r.updateError;
         out.push_back(o);
       }
     return out;
@@ -252,6 +254,10 @@ class SessionImpl final : public Session, public InputSinkBase {
   }
   bool SetReceiverName(const std::string& receiver, const std::string& name) override {
     return usb_ && usb_->SetReceiverName(receiver, name);
+  }
+  bool StartRadioUpdate(const std::string& receiver) override { return usb_ && usb_->StartRadioUpdate(receiver); }
+  void HoldDoormanDongle(const std::string& serial, double seconds) override {
+    if (usb_) usb_->HoldDoormanDongle(serial, seconds);
   }
   bool SetPairing(const std::string& receiver, double seconds) override {
     return usb_ && usb_->SetPairing(receiver, int(std::lround(seconds * 1000)));
@@ -530,6 +536,8 @@ bool SessionImpl::Start(std::string* error) {
     o.steamLighthouseConfigDir = options_.steamConfigDir;
     o.capturePath = options_.capturePath;
     o.recentCaptureDir = options_.replayPath.empty() ? options_.recentCaptureDir : std::string();
+    o.radioImageDir = options_.radioImageDir;
+    o.autoRadioUpdate = options_.autoRadioUpdate;
     o.onCommandResult = [this](const usb::DeviceCommandResult& result) {
       // A power-off is rare and worth seeing in the host log whatever happened to it.
       const bool routine = std::string(result.status) == "written" && !result.powerOff;

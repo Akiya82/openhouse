@@ -151,6 +151,10 @@ void TelemetryClient::Handle(const std::string& line) {
       }
       x.firmware = r.value("firmware", 0); x.firmwareOld = r.value("firmwareOld", false);
       x.radio = r.value("radio", uint32_t(0)); x.radioOld = r.value("radioOld", false);
+      x.radioIncompatible = r.value("radioIncompatible", false);
+      x.update = r.value("update", std::string());
+      x.updateProgress = r.value("updateProgress", 0.f);
+      x.updateError = r.value("updateError", std::string());
       x.viaRepeater = r.value("viaRepeater", -1.0); x.viaRepeaterShare = r.value("viaRepeaterShare", -1.0);
       x.lossAlone = r.value("lossAlone", -1.0);
       s.receivers.push_back(std::move(x));

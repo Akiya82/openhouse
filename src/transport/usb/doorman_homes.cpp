@@ -267,36 +267,30 @@ void DoormanHomePlanner::Rebalance(double now) {
     if (int(v.good.size()) > kKeep && (!donor || v.good.size() > donor->good.size())) donor = &v;
   }
   if (!needy || !donor || needy == donor) return;
-  // The donor's spare: its best good channel past the kKeep it hops on that the needy dongle is
-  // allowed to use and doesn't already have.
+  // The needy dongle takes the donor's channel at the border between their homes: the border moves, the homes
+  // stay blocks apart from each other. Swapping a bad channel back instead put it among the donor's, and dongles
+  // side by side deafen each other on neighbouring channels (one's POLL, centimetres away, swamps the other's
+  // receiver while it listens for a far device): 00FF/FF00 became 21DD/DE22 that way, at 30-40% loss. Its own
+  // bad channels stay in its home; its hopping leaves them out.
   int gift = -1;
-  for (size_t i = size_t(kKeep); i < donor->good.size(); ++i) {
-    const int k = donor->good[i];
-    if (((needy->d->allowed >> k) & 1) && !((needy->d->home >> k) & 1)) { gift = k; break; }
+  for (int k = 0; k < kDoormanChannels && gift < 0; ++k) {
+    if (!((donor->d->home >> k) & 1) || !((needy->d->allowed >> k) & 1)) continue;
+    const bool border = (k > 0 && ((needy->d->home >> (k - 1)) & 1)) || (k + 1 < kDoormanChannels && ((needy->d->home >> (k + 1)) & 1));
+    if (border) gift = k;
   }
   if (gift < 0) return;
-  // The needy dongle's worst: one it switched off, else the most lossy, else one it never measured,
-  // constrained to channels the donor is allowed to take and doesn't already have.
-  int back = -1;
-  double worst = -1;
-  for (int k = 0; k < kDoormanChannels; ++k) {
-    if (!((needy->d->home >> k) & 1) || std::find(needy->good.begin(), needy->good.end(), k) != needy->good.end()) continue;
-    if (!((donor->d->allowed >> k) & 1) || ((donor->d->home >> k) & 1)) continue;
-    const Channel& c = needy->d->ch[size_t(k)];
-    const double score = c.off ? 1000 + c.loss : c.measured ? c.loss : 500;
-    if (score > worst) { worst = score; back = k; }
-  }
-  if (back < 0) return;
-  needy->d->home = uint16_t((needy->d->home & ~(1u << back)) | (1u << gift));
-  donor->d->home = uint16_t((donor->d->home & ~(1u << gift)) | (1u << back));
-  // What each knew about the two channels stays with the channel's new owner unmeasured: a fresh look.
+  // the donor keeps kKeep good ones and its home a valid size without it
+  const bool giftGood = std::find(donor->good.begin(), donor->good.end(), gift) != donor->good.end();
+  if (int(donor->good.size()) - (giftGood ? 1 : 0) < kKeep || DoormanPopcount(donor->d->home) - 1 < kDoormanMinHomeChannels) return;
+  needy->d->home = uint16_t(needy->d->home | (1u << gift));
+  donor->d->home = uint16_t(donor->d->home & ~(1u << gift));
+  // What the donor knew about it stays with it unmeasured: a fresh look.
   needy->d->ch[size_t(gift)] = Channel{};
-  donor->d->ch[size_t(back)] = Channel{};
   for (auto& [serial, d] : dongles_) d.reports = 0;
   changedAt_ = now;
   char b[200];
-  std::snprintf(b, sizeof b, "%s takes %d MHz from %s and gives back %d MHz (%zu good channels of its own)", needy->serial->c_str(),
-                2404 + 5 * gift, donor->serial->c_str(), 2404 + 5 * back, needy->good.size());
+  std::snprintf(b, sizeof b, "%s takes %d MHz from %s (%zu good channels of its own)", needy->serial->c_str(),
+                2404 + 5 * gift, donor->serial->c_str(), needy->good.size());
   change_ = b;
 }
 

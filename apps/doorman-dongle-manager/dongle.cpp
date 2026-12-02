@@ -150,7 +150,7 @@ bool Dongle::Command(uint8_t cmd, const uint8_t* args, size_t n, Reply* reply, i
         OnReport(q, m);
       }
     if (got == 0) continue;
-    if (r[0] == cmd && r[1] == seq) {
+    if (got == sizeof(r) && r[0] == cmd && r[1] == seq) {
       if (reply) { reply->status = r[2]; std::memcpy(reply->data.data(), r + 3, 61); }
       return r[2] == 0;
     }
@@ -302,9 +302,7 @@ void Dongle::Poll(double now) {
       const uint8_t* d = r.data.data();
       std::lock_guard lock(mutex_);
       state_.firmware = d[4] | d[5] << 8;
-      state_.softdeviceVariant = d[6];
-      state_.board = d[57] <= 4 ? d[57] : 0;
-      state_.bank = d[59];
+      state_.ReadBoardInfo(r.data);
       state_.slotCount = d[60] >= 1 && d[60] <= kSlots ? d[60] : 8;
       state_.watchdog = d[7];
       state_.resetReason = Rd32(d + 12);

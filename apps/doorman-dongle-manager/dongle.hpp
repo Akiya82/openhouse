@@ -59,6 +59,12 @@ inline bool TimingModeOffered(int mode) { return mode == 1 || mode == kDefaultTi
 // A dongle's serial, short: the 8 hex digits after "OHDG-".
 inline std::string ShortSerial(const std::string& s) { return s.rfind("OHDG-", 0) == 0 ? s.substr(5, 8) : s.substr(0, 8); }
 
+// Wireless repeaters report their board ID, but not their SoftDevice layout.
+inline std::string BoardName(int id, bool softdevice = false) {
+  if (const auto* b = lh::doorman_boards::Find(id, softdevice)) return b->display;
+  return id < 0 ? "Unknown board" : "Unknown board (#" + std::to_string(id) + ")";
+}
+
 // What a device on a slot is, as far as anyone knows.
 struct Identity {
   std::string serial;  // "LHR-0AC3E7C8"
@@ -93,9 +99,17 @@ struct DongleState {
   // CMD_INFO
   int firmware = 0;          // 0x0004
   bool softdeviceVariant = false, watchdog = false;
-  int board = 0;  // 0 UF2 (Pro Micro), 1 Holyiot 21017, 2 PCA10059, 3 Kuroshin (Nordic DFU), 4 Valve Index HMD radio
+  int board = -1;  // CMD_INFO byte 57, unknown until the first successful read
   int bank = 0;   // 1 A, 2 B: the bank running (0: older firmware, updates through its bootloader)
   int slotCount = 8;  // slots it has (it says so from firmware 0x002A; older ones have 8)
+  void ReadBoardInfo(const std::array<uint8_t, 61>& info) {
+    softdeviceVariant = info[6] != 0;
+    board = info[57];
+    bank = info[59];
+  }
+  const lh::doorman_boards::Board* FirmwareBoard() const {
+    return lh::doorman_boards::FindExact(board, softdeviceVariant);
+  }
   bool NordicDfu() const {   // updates through Nordic's open DFU bootloader (doorman/boards)
     const auto* b = lh::doorman_boards::Find(board, softdeviceVariant);
     return b && std::strcmp(b->bootloader, "nordic_dfu") == 0;

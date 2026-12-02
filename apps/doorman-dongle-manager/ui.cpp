@@ -483,9 +483,6 @@ Sock SockFor(const DongleState& d, int k, uint8_t mask, uint8_t known) {
   if (d.relaying && d.relaySats[k].msSinceSrep < 3000) return Sock::Live;
   return Sock::Standby;
 }
-const char* BoardWord(int board) {
-  switch (board) { case 0: return "Pro Micro"; case 1: return "Holyiot"; case 2: return "PCA10059"; case 3: return "Kuroshin"; default: return "Dongle"; }
-}
 ImVec4 SockColor(Sock s) {
   switch (s) {
     case Sock::Live: return kGood;
@@ -528,25 +525,25 @@ void Ui::Sidebar(float height) {
   ImGui::Spacing();
   // which dongle (more than one can be plugged in)
   const auto& all = manager_.Dongles();
+  const auto cur = Current();
+  const DongleState s = cur ? cur->Snapshot() : DongleState{};
+  if (cur) ImGui::TextWrapped("%s", BoardName(s.board, s.softdeviceVariant).c_str());
   if (all.size() > 1) {
-    // each entry: the role's colour dot (the Repeater page's strip is the legend), then role and serial
-    const auto label = [](const DongleState& s) { return std::string("  ") + BoardWord(s.board) + " " + ShortSerial(s.serial); };   // (the dot's color is its role)
+    // The closed selector shows the serial so two dongles of the same model can be told apart.
     const float r = ImGui::GetFontSize() * 0.26f;
-    std::string preview = dongle_;
-    ImVec4 previewColor = kOff;
-    for (const auto& d : all)
-      if (d->Serial() == dongle_) { const auto s = d->Snapshot(); preview = label(s); previewColor = RoleColor(s); }
+    const std::string preview = "  " + ShortSerial(dongle_);
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImVec2 at = ImGui::GetCursorScreenPos();
     ImGui::SetNextItemWidth(-1);
     const bool open = ImGui::BeginCombo("##dongle", preview.c_str());
-    dl->AddCircleFilled(ImVec2(at.x + ImGui::GetStyle().FramePadding.x + r, at.y + ImGui::GetFrameHeight() / 2), r, U32(previewColor));
+    dl->AddCircleFilled(ImVec2(at.x + ImGui::GetStyle().FramePadding.x + r, at.y + ImGui::GetFrameHeight() / 2), r, U32(cur ? RoleColor(s) : kOff));
     if (open) {
       for (const auto& d : all) {
-        const auto s = d->Snapshot();
+        const auto entry = d->Snapshot();
+        const std::string label = "  " + ShortSerial(entry.serial) + "  " + BoardName(entry.board, entry.softdeviceVariant);
         const ImVec2 p = ImGui::GetCursorScreenPos();
-        if (ImGui::Selectable((label(s) + "##" + s.serial).c_str(), s.serial == dongle_)) dongle_ = s.serial;
-        ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(p.x + r, p.y + ImGui::GetTextLineHeight() / 2), r, U32(RoleColor(s)));
+        if (ImGui::Selectable((label + "##" + entry.serial).c_str(), entry.serial == dongle_)) dongle_ = entry.serial;
+        ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(p.x + r, p.y + ImGui::GetTextLineHeight() / 2), r, U32(RoleColor(entry)));
       }
       ImGui::EndCombo();
     }
@@ -563,8 +560,6 @@ void Ui::Sidebar(float height) {
                                {Page::Firmware, "Firmware", Icon::Chip},     {Page::About, "About", Icon::About}};
   const float rowHeight = ImGui::GetFrameHeight() * 1.3f;
   // Timing, Repeater: only for firmware that has them (asked from the dongle, DongleState)
-  const auto cur = Current();
-  const DongleState s = cur ? cur->Snapshot() : DongleState{};
   const bool extras = s.extras;
   ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(ImGui::GetStyle().ItemSpacing.x, 4 * lh::ui::Scale()));
   // the Repeater item's dot: red when a repeater of this main doesn't answer, blue while a set-up is pending
@@ -2413,7 +2408,11 @@ void Ui::DongleStrip(const DongleState& d) {
   ImDrawList* dl = ImGui::GetWindowDrawList();
   const float fs = ImGui::GetFontSize(), lh = ImGui::GetTextLineHeight(), fh = ImGui::GetFrameHeight(), px = Px();
   const float tlh = TitleHeight(), pad = fs * 0.6f, gap = fs * 1.1f, W = ImGui::GetContentRegionAvail().x;
-  const float cw = fs * 14, ch = pad * 2 + tlh + lh + fh + fs * 0.4f, rowStep = ch + fs * 1.3f;
+  float cw = fs * 14;
+  for (const auto& s : list)
+    cw = std::max(cw, pad * 2 + tlh + fs * 0.45f + TextSize(BoardName(s.board, s.softdeviceVariant).c_str(), g_title).x);
+  cw = std::min(cw, W);
+  const float ch = pad * 2 + tlh + lh + fh + fs * 0.4f, rowStep = ch + fs * 1.3f;
   const int perRow = std::max(1, int((W + gap) / (cw + gap)));
   const int rows = std::max(1, (int(order.size()) + perRow - 1) / perRow);
   const ImVec2 p = ImGui::GetCursorScreenPos();
@@ -2448,9 +2447,9 @@ void Ui::DongleStrip(const DongleState& d) {
     float x = a.x + pad, y = a.y + pad;
     lh::ui::DrawIcon(dl, role == Role::Repeater ? Icon::Repeater : Icon::Dongle, ImVec2(x + tlh / 2, y + tlh / 2), tlh, U32(rc, alpha));
     const float tx = x + tlh + fs * 0.45f;
-    std::string board = BoardWord(s.board);
-    for (auto& ch : board) ch = char(std::toupper(static_cast<unsigned char>(ch)));
-    TextAt(dl, ImVec2(tx, y), rc, board.c_str(), g_title, alpha);   // (its role shows in the colour, the icon and row 3)
+    dl->PushClipRect(a, b, true);
+    TextAt(dl, ImVec2(tx, y), rc, BoardName(s.board, s.softdeviceVariant).c_str(), g_title, alpha);
+    dl->PopClipRect();
     y += tlh + fs * 0.2f;
     float sx = x;
     if (role == Role::Repeater && s.haveRole) {
@@ -2588,10 +2587,13 @@ void Ui::RepeaterMain(const DongleState& d) {
     const float iy = a.y + pad;
     const bool wireless = d.autoMask >> k & 1;
     const auto& ar = d.autoReps[k];
-    const std::string title = wireless && !ar.serial.empty() ? std::string(BoardWord(ar.board)) + " " + ar.serial : RName(k);
+    const std::string title = wireless && !ar.serial.empty() ? BoardName(ar.board) + " " + ar.serial : RName(k);
     lh::ui::DrawIcon(dl, wireless && who[k].empty() ? Icon::Wireless : who[k].empty() ? Icon::Repeater : Icon::Wire,
                      ImVec2(a.x + pad + tlh / 2, iy + tlh / 2), tlh, U32(kAccent, st == Sock::Off ? 0.6f : 1));
+    const float titleRight = b.x - pad - lh - fs * (st == Sock::Lost ? 1.8f : 0.3f);
+    dl->PushClipRect(a, ImVec2(titleRight, b.y), true);
     TextAt(dl, ImVec2(a.x + pad + tlh + fs * 0.45f, iy), kAccent, title.c_str(), wireless ? nullptr : g_title);
+    dl->PopClipRect();
     ImGui::SetCursorScreenPos(ImVec2(b.x - pad - lh, iy + (tlh - lh) / 2));
     InfoHover("switch", kInfoSwitchText);
     if (st == Sock::Lost && std::fmod(now_, 1.0) < 0.6) {
@@ -2626,8 +2628,8 @@ void Ui::RepeaterMain(const DongleState& d) {
     }
     char tip[320];
     const std::string last = r.msSinceSrep == 0xFFFFFFFFu ? "-" : [&] { char t[24]; std::snprintf(t, sizeof t, "%.1f s", r.msSinceSrep / 1000.0); return std::string(t); }();
-    std::snprintf(tip, sizeof tip, "Last answer %s\nAsked %.0f/s\nAnswered %.0f/s\nTaken %.0f/s%s%s", last.c_str(), r.asksPerSec, r.srepsPerSec,
-                  r.acceptedPerSec, who[k].empty() ? "" : "\n", who[k].c_str());
+    std::snprintf(tip, sizeof tip, "%s\nLast answer %s\nAsked %.0f/s\nAnswered %.0f/s\nTaken %.0f/s%s%s", title.c_str(), last.c_str(),
+                  r.asksPerSec, r.srepsPerSec, r.acceptedPerSec, who[k].empty() ? "" : "\n", who[k].c_str());
     if (wireless) {
       const size_t n = std::strlen(tip);
       std::snprintf(tip + n, sizeof tip - n, "\nJoined on its own\nHears the main at %d dBm\nHeard at %d dBm%s", ar.hearsMainRssi, ar.heardRssi,
@@ -3559,8 +3561,7 @@ void Ui::Firmware(const DongleState& d) {
     };
     char t[96];
     row("Dongle", d.serial);
-    const auto* boardInfo = lh::doorman_boards::Find(d.board, d.softdeviceVariant);
-    std::snprintf(t, sizeof t, "%d (%s%s%s)", d.firmware, boardInfo ? boardInfo->display : "unknown board",
+    std::snprintf(t, sizeof t, "%d (%s%s%s)", d.firmware, BoardName(d.board, d.softdeviceVariant).c_str(),
                   d.bank == 1 ? ", bank A" : d.bank == 2 ? ", bank B" : "", d.watchdog ? ", watchdog" : "");
     row("Firmware", t);
     row("Up for", Uptime(d.uptimeMs));
@@ -3586,14 +3587,17 @@ void Ui::Firmware(const DongleState& d) {
 
   ImGui::Spacing();
   ImGui::SeparatorText("Update");
-  if (d.IndexRadio()) {
+  const auto* board = d.FirmwareBoard();
+  if (d.board < 0) {
+    ImGui::TextDisabled("Waiting for dongle information");
+  } else if (d.IndexRadio()) {
     ImGui::TextWrapped("Update it from openhouse-installer: Update Dongles");
   } else if (d.Banked()) {
     // Updates itself: the packaged firmware (its board's zip) for the bank that isn't running.
-    const auto* board = lh::doorman_boards::Find(d.board, d.softdeviceVariant);
     const fs::path dir = PackagedDongleDir();
     const bool have = board && !dir.empty() && lh::dongle_firmware::Has(dir, *board);
-    if (!have) ImGui::TextColored(kWarn, "Firmware not found next to the app");
+    if (!board) ImGui::TextColored(kWarn, "No firmware package matches board #%d (%s SoftDevice).", d.board, d.softdeviceVariant ? "with" : "without");
+    else if (!have) ImGui::TextColored(kWarn, "Firmware not found next to the app");
     else ImGui::TextDisabled("%s", lh::doorman_boards::ZipName(*board).c_str());
     ImGui::BeginDisabled(!have || updating_);
     if (TintButton(updating_ ? "Updating..." : "Update", kAccent, ImGui::GetFontSize() * 12)) ImGui::OpenPopup("Update?");
@@ -3602,7 +3606,6 @@ void Ui::Firmware(const DongleState& d) {
       StartBankUpdate(dongle, dir, *board, lh::doorman_boards::BankEntry(d.bank));
   } else {
     // Older firmware: through its bootloader, from a file (the install image in its board's zip).
-    const auto* board = lh::doorman_boards::Find(d.board, d.softdeviceVariant);
     if (board)
       ImGui::TextWrapped("Pick %s from %s", lh::doorman_boards::InstallEntry(*board), lh::doorman_boards::ZipName(*board).c_str());
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - ImGui::GetFontSize() * 13);

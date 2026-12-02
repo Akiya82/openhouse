@@ -10,5 +10,6 @@
     "active_low": false
   },
   "pair_page": "0xEC000",
-  "install_name": "doorman-dongle-nosd.uf2"
+  "install_name": "doorman-dongle-nosd.uf2",
+  "slimevr_board": "promicro_uf2"
 }

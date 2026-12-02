@@ -1,0 +1,20 @@
+{
+  "id": 21,
+  "display": "FoxProMicro RFEK",
+  "product": "Dongle FoxProMicro RFEK",
+  "note": "SlimeVR receiver (UF2)",
+  "soc": "nrf52840",
+  "bootloader": "uf2",
+  "led": {
+    "pin": "P0.15",
+    "active_low": false
+  },
+  "fem": {
+    "ctx": "P1.00",
+    "crx": "P0.11",
+    "txpower": "Neg4dBm"
+  },
+  "regout0_3v0": true,
+  "pair_page": "0xEC000",
+  "slimevr_board": "foxpromicro_rfek_uf2"
+}

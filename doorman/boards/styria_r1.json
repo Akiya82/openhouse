@@ -1,0 +1,20 @@
+{
+  "id": 18,
+  "display": "Styria R1",
+  "product": "Dongle Styria R1",
+  "note": "SlimeVR receiver (UF2)",
+  "soc": "nrf52840",
+  "bootloader": "uf2",
+  "led": {
+    "pin": "P0.06",
+    "active_low": true
+  },
+  "fem": {
+    "ctx": "P0.24",
+    "crx": "P0.22",
+    "txpower": "Neg4dBm"
+  },
+  "regout0_3v0": true,
+  "pair_page": "0xEC000",
+  "slimevr_board": "styria_r1_uf2"
+}

@@ -1,0 +1,25 @@
+{
+  "id": 11,
+  "display": "NekoNya Receiver",
+  "product": "Dongle NekoNya",
+  "note": "SlimeVR receiver (UF2)",
+  "soc": "nrf52833",
+  "bootloader": "uf2",
+  "led": {
+    "pin": "P0.28",
+    "active_low": true,
+    "rgb": [
+      "P0.28",
+      "P0.30",
+      "P0.29"
+    ]
+  },
+  "fem": {
+    "ctx": "P0.17",
+    "crx": "P0.15",
+    "txpower": "Neg4dBm"
+  },
+  "regout0_3v0": true,
+  "pair_page": "0x5F000",
+  "slimevr_board": "nekonya_uf2"
+}

@@ -52,8 +52,7 @@ inline uint16_t PackageVersion(const fs::path& dongleDir) {
   return 0;
 }
 
-// Writes one file from the board's zip to `to`, for the steps that take a file (a UF2 drive copy, a
-// .hex loader).
+// Writes an entry to a file for the Nordic HEX loader or the Index radio updater.
 inline bool Extract(const fs::path& dongleDir, const Board& b, const std::string& entry, const fs::path& to) {
   std::vector<uint8_t> data;
   if (!Read(dongleDir, b, entry, &data)) return false;

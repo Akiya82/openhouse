@@ -1,0 +1,16 @@
+{
+  "id": 14,
+  "display": "SlimeVR Butterfly P5",
+  "product": "Dongle Butterfly P5",
+  "note": "SlimeVR receiver (UF2)",
+  "soc": "nrf52833",
+  "bootloader": "uf2",
+  "fem": {
+    "ctx": "P0.10",
+    "crx": "P0.09",
+    "txpower": "Neg4dBm"
+  },
+  "regout0_3v0": true,
+  "pair_page": "0x5F000",
+  "slimevr_board": "butterfly_p5_uf2"
+}

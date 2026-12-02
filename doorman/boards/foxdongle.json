@@ -1,0 +1,25 @@
+{
+  "id": 19,
+  "display": "FoxDongle",
+  "product": "Dongle FoxDongle",
+  "note": "SlimeVR receiver (UF2)",
+  "soc": "nrf52840",
+  "bootloader": "uf2",
+  "led": {
+    "pin": "P1.09",
+    "active_low": false,
+    "rgb": [
+      "P0.12",
+      "P1.09",
+      "P0.08"
+    ]
+  },
+  "fem": {
+    "ctx": "P1.00",
+    "crx": "P0.24",
+    "txpower": "Neg4dBm"
+  },
+  "regout0_3v0": true,
+  "pair_page": "0xEC000",
+  "slimevr_board": "foxdongle_uf2"
+}

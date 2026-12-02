@@ -1,0 +1,20 @@
+{
+  "id": 12,
+  "display": "Dawn Tracker Receiver 2",
+  "product": "Dongle DawnRX 2",
+  "note": "SlimeVR receiver (UF2)",
+  "soc": "nrf52833",
+  "bootloader": "uf2",
+  "led": {
+    "pin": "P1.09",
+    "active_low": true
+  },
+  "fem": {
+    "ctx": "P0.10",
+    "crx": "P0.09",
+    "txpower": "Neg4dBm"
+  },
+  "regout0_3v0": true,
+  "pair_page": "0x5F000",
+  "slimevr_board": "dawnrx_2_uf2"
+}

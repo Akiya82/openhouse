@@ -11,5 +11,6 @@
   },
   "pair_page": "0xEC000",
   "install_name": "doorman-dongle-sd.uf2",
-  "softdevice": true
+  "softdevice": true,
+  "slimevr_board": "promicro_uf2"
 }

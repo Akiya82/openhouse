@@ -1,0 +1,25 @@
+{
+  "id": 10,
+  "display": "FoxDongle33",
+  "product": "Dongle FoxDongle33",
+  "note": "SlimeVR receiver (UF2)",
+  "soc": "nrf52833",
+  "bootloader": "uf2",
+  "led": {
+    "pin": "P0.03",
+    "active_low": false,
+    "rgb": [
+      "P0.03",
+      "P0.28",
+      "P0.02"
+    ]
+  },
+  "fem": {
+    "ctx": "P0.17",
+    "crx": "P0.15",
+    "txpower": "Neg4dBm"
+  },
+  "regout0_3v0": true,
+  "pair_page": "0x5F000",
+  "slimevr_board": "foxdongle33_uf2"
+}

@@ -1,4 +1,5 @@
 #include "nordic_dfu.hpp"
+#include "common/slimevr_flash.hpp"
 #include "platform/platform.hpp"
 
 #include <algorithm>
@@ -6,7 +7,10 @@
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <filesystem>
 #include <map>
+#include <mutex>
+#include <set>
 #include <thread>
 
 #include <zlib.h>
@@ -426,37 +430,82 @@ bool LoadHex(const std::string& path, uint32_t minAddress, uint32_t maxAddress, 
   return true;
 }
 
-std::vector<std::string> FindBootloaderPorts() {
-  std::vector<std::string> out;
+#ifdef _WIN32
+static std::string UsbLocation(DEVINST node) {
+  wchar_t paths[1024] = {};
+  ULONG size = sizeof paths;
+  if (CM_Get_DevNode_Registry_PropertyW(node, CM_DRP_LOCATION_PATHS, nullptr, paths, &size, 0) != CR_SUCCESS) return {};
+  return lh::platform::ToUtf8(paths);  // first path in the UTF-16 REG_MULTI_SZ
+}
+#endif
+
+std::string DoormanUsbLocation(const std::string& serial) {
+  if (serial.empty()) return {};
+#ifdef _WIN32
+  std::string id = R"(USB\VID_6767&PID_0727\)" + lh::slimevr_flash::NormalizeSerial(serial);
+  DEVINST node;
+  if (CM_Locate_DevNodeA(&node, id.data(), CM_LOCATE_DEVNODE_NORMAL) == CR_SUCCESS) return UsbLocation(node);
+#else
+  std::error_code ec;
+  for (const auto& e : std::filesystem::directory_iterator("/sys/bus/usb/devices", ec)) {
+    std::string vid, pid, value;
+    if (std::ifstream(e.path() / "idVendor") >> vid && vid == "6767" &&
+        std::ifstream(e.path() / "idProduct") >> pid && pid == "0727" &&
+        std::ifstream(e.path() / "serial") >> value && lh::slimevr_flash::SerialMatches(value, serial))
+      return std::filesystem::canonical(e.path(), ec).string();
+  }
+#endif
+  return {};
+}
+
+std::vector<BootloaderPort> FindSerialPortsWithIdentity(uint16_t vid, uint16_t pid) {
+  std::vector<BootloaderPort> out;
 #ifdef _WIN32
   static const GUID kPorts = {0x4D36E978, 0xE325, 0x11CE, {0xBF, 0xC1, 0x08, 0x00, 0x2B, 0xE1, 0x03, 0x18}};
   HDEVINFO set = SetupDiGetClassDevsW(&kPorts, nullptr, nullptr, DIGCF_PRESENT);
   if (set == INVALID_HANDLE_VALUE) return out;
   char want[32];
-  std::snprintf(want, sizeof want, "VID_%04X&PID_%04X", kVid, kPid);
+  std::snprintf(want, sizeof want, "VID_%04X&PID_%04X", vid, pid);
   SP_DEVINFO_DATA info{};
   info.cbSize = sizeof info;
   for (DWORD i = 0; SetupDiEnumDeviceInfo(set, i, &info); ++i) {
-    char ids[1024] = {};
-    if (!SetupDiGetDeviceRegistryPropertyA(set, &info, SPDRP_HARDWAREID, nullptr, reinterpret_cast<BYTE*>(ids), sizeof ids - 2, nullptr))
-      continue;
-    bool match = false;
-    for (const char* s = ids; *s; s += std::strlen(s) + 1) {
-      std::string id = s;
-      for (auto& c : id) c = char(std::toupper(static_cast<unsigned char>(c)));
-      if (id.find(want) != std::string::npos) match = true;
+    char id[512] = {};
+    if (CM_Get_Device_IDA(info.DevInst, id, sizeof id - 1, 0) != CR_SUCCESS) continue;
+    std::string ids = lh::slimevr_flash::Upper(id);
+    if (ids.find(want) == std::string::npos) continue;
+    DEVINST usbNode = info.DevInst;
+    if (ids.find("&MI_") != std::string::npos) {
+      DEVINST parent;
+      char pidBuf[512] = {};
+      if (CM_Get_Parent(&parent, info.DevInst, 0) == CR_SUCCESS &&
+          CM_Get_Device_IDA(parent, pidBuf, sizeof pidBuf - 1, 0) == CR_SUCCESS) {
+        usbNode = parent;
+        ids = lh::slimevr_flash::Upper(pidBuf);
+      }
     }
-    if (!match) continue;
+    std::string serial;
+    const size_t slash = ids.rfind('\\');
+    if (slash != std::string::npos) {
+      const std::string tail = ids.substr(slash + 1);
+      // Windows synthesizes instance IDs containing '&' when a USB device has no real serial string.
+      if (tail.find('&') == std::string::npos) serial = tail;
+    }
     HKEY key = SetupDiOpenDevRegKey(set, &info, DICS_FLAG_GLOBAL, 0, DIREG_DEV, KEY_READ);
     if (key == INVALID_HANDLE_VALUE) continue;
     char name[64] = {};
     DWORD size = sizeof name - 1, type = 0;
     if (RegQueryValueExA(key, "PortName", nullptr, &type, reinterpret_cast<BYTE*>(name), &size) == ERROR_SUCCESS && type == REG_SZ)
-      out.push_back(name);
+      out.push_back({name, serial, UsbLocation(usbNode)});
     RegCloseKey(key);
   }
   SetupDiDestroyDeviceInfoList(set);
 #else
+  auto readLine = [](const std::string& file) {
+    std::ifstream f(file);
+    std::string v;
+    std::getline(f, v);
+    return lh::slimevr_flash::Trim(v);
+  };
   auto readHex = [](const std::string& file) {
     std::ifstream f(file);
     unsigned v = 0;
@@ -467,15 +516,135 @@ std::vector<std::string> FindBootloaderPorts() {
     while (dirent* e = readdir(dir)) {
       const std::string name = e->d_name;
       if (name.rfind("ttyACM", 0) != 0) continue;
-      // device -> the USB interface; its parent holds the IDs
       const std::string usb = "/sys/class/tty/" + name + "/device/../";
-      if (readHex(usb + "idVendor") == kVid && readHex(usb + "idProduct") == kPid) out.push_back("/dev/" + name);
+      if (readHex(usb + "idVendor") == vid && readHex(usb + "idProduct") == pid) {
+        std::error_code ec;
+        const auto location = std::filesystem::canonical(usb, ec);
+        out.push_back({"/dev/" + name, lh::slimevr_flash::Upper(readLine(usb + "serial")), location.string()});
+      }
     }
     closedir(dir);
   }
-  std::sort(out.begin(), out.end());
+  std::sort(out.begin(), out.end(), [](const BootloaderPort& a, const BootloaderPort& b) { return a.port < b.port; });
 #endif
   return out;
+}
+
+std::vector<BootloaderPort> FindBootloaderPortsWithIdentity() {
+  return FindSerialPortsWithIdentity(kVid, kPid);
+}
+
+std::vector<std::string> FindBootloaderPorts() {
+  std::vector<std::string> out;
+  for (const auto& p : FindBootloaderPortsWithIdentity()) out.push_back(p.port);
+  return out;
+}
+
+namespace {
+std::mutex g_slimeCacheMu;
+std::map<std::string, SlimeVrPort> g_slimeCache;
+
+bool ProbeSlimeVrPort(Port& serial, std::string* board, std::string* target) {
+  std::this_thread::sleep_for(std::chrono::milliseconds(60));
+  uint8_t buf[256];
+  while (serial.Read(buf, sizeof buf) > 0) {}
+  const char* cmd = "\r\ninfo\r\n";
+  if (!serial.Write(reinterpret_cast<const uint8_t*>(cmd), std::strlen(cmd))) return false;
+  std::string text;
+  bool complete = false;
+  const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(800);
+  while (std::chrono::steady_clock::now() < until) {
+    const long n = serial.Read(buf, sizeof buf);
+    if (n < 0) break;
+    if (n > 0) {
+      text.append(reinterpret_cast<const char*>(buf), size_t(n));
+      lh::slimevr_flash::ParseSlimeVrInfo(text, board, target, &complete);
+      if (complete) break;
+    }
+  }
+  return complete;
+}
+}  // namespace
+
+std::vector<SlimeVrPort> FindSlimeVrReceivers() {
+  constexpr uint16_t kSlimeVid = 0x1209, kSlimePid = 0x7690;
+  const auto ports = FindSerialPortsWithIdentity(kSlimeVid, kSlimePid);
+  std::set<std::string> presentKeys;
+  for (const auto& p : ports) presentKeys.insert(p.port + "|" + p.serial);
+  {
+    std::lock_guard<std::mutex> lk(g_slimeCacheMu);
+    for (auto it = g_slimeCache.begin(); it != g_slimeCache.end();) {
+      if (!presentKeys.count(it->first)) it = g_slimeCache.erase(it);
+      else ++it;
+    }
+  }
+  std::vector<SlimeVrPort> out;
+  for (const auto& p : ports) {
+    const std::string key = p.port + "|" + p.serial;
+    {
+      std::lock_guard<std::mutex> lk(g_slimeCacheMu);
+      auto it = g_slimeCache.find(key);
+      if (it != g_slimeCache.end() && !it->second.board.empty()) {
+        out.push_back(it->second);
+        continue;
+      }
+    }
+    SlimeVrPort item;
+    item.port = p.port;
+    item.serial = p.serial;
+    item.location = p.location;
+    Port serial;
+    std::string err;
+    bool complete = false;
+    if (serial.Open(p.port, &err)) complete = ProbeSlimeVrPort(serial, &item.board, &item.target);
+    if (complete && !item.board.empty()) {
+      std::lock_guard<std::mutex> lk(g_slimeCacheMu);
+      g_slimeCache[key] = item;
+    }
+    out.push_back(std::move(item));
+  }
+  return out;
+}
+
+bool SendSlimeVrDfu(const SlimeVrPort& expected,
+                    std::string* error) {
+  const auto& portName = expected.port;
+  constexpr uint16_t kSlimeVid = 0x1209, kSlimePid = 0x7690;
+  {
+    std::lock_guard<std::mutex> lk(g_slimeCacheMu);
+    for (auto it = g_slimeCache.begin(); it != g_slimeCache.end();) {
+      if (it->second.port == portName) it = g_slimeCache.erase(it);
+      else ++it;
+    }
+  }
+  // Re-verify the port still belongs to the expected SlimeVR receiver before sending `dfu`.
+  const auto ports = FindSerialPortsWithIdentity(kSlimeVid, kSlimePid);
+  auto it = std::find_if(ports.begin(), ports.end(), [&](const BootloaderPort& p) { return p.port == portName; });
+  if (it == ports.end()) {
+    if (error) *error = "SlimeVR receiver on " + portName + " was disconnected";
+    return false;
+  }
+  const std::string wantSer = lh::slimevr_flash::Upper(expected.serial);
+  if ((!wantSer.empty() && it->serial != wantSer) || (!expected.location.empty() && it->location != expected.location)) {
+    if (error) *error = "a different device is now on " + portName + "; refusing to enter DFU";
+    return false;
+  }
+  Port serial;
+  if (!serial.Open(portName, error)) return false;
+  std::string board, target;
+  if (!ProbeSlimeVrPort(serial, &board, &target) || board != expected.board || target != expected.target ||
+      !lh::doorman_boards::SlimeVrUnsupportedReason(board, target).empty() ||
+      !lh::doorman_boards::BySlimeVrBoard(board, target)) {
+    if (error) *error = "couldn't confirm the selected SlimeVR board and target on " + portName;
+    return false;
+  }
+  const char* cmd = "\r\ndfu\r\n";
+  if (!serial.Write(reinterpret_cast<const uint8_t*>(cmd), std::strlen(cmd))) {
+    if (error) *error = "failed to send dfu command to " + portName;
+    return false;
+  }
+  std::this_thread::sleep_for(std::chrono::milliseconds(60));
+  return true;
 }
 
 bool Flash(const std::string& portName, const Image& image, const std::function<void(float)>& progress, std::string* error,
@@ -517,6 +686,7 @@ std::vector<ValvePort> FindValveBootloaders() {
     for (auto& c : ids) c = char(std::toupper(static_cast<unsigned char>(c)));
     if (ids.find(want) == std::string::npos) continue;
     // A composite device's interface has a made-up instance; the serial is on its parent.
+    DEVINST usbNode = info.DevInst;
     if (ids.find("&MI_") != std::string::npos) {
       DEVINST parent;
       char pid[512] = {};

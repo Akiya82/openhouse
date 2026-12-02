@@ -90,6 +90,8 @@ def board(name):
 def header(b):
     uf2, serial = GPREGRET[b['bootloader']]
     led, fem = b['led'], b['fem']
+    has_plain_led = led is not None and 'pin' in led
+    ws = (led or {}).get('ws2812_spi')
     lines = [
         f'/* Board {b["name"]}: made by doorman/tools/boards.py from doorman/boards/{b["name"]}.json. Don\'t edit. */',
         '#pragma once',
@@ -105,9 +107,9 @@ def header(b):
         f'#define BOARD_PAIR_PAGE {b["pair_page"]}u',
         f'#define GPREGRET_UF2_DFU 0x{uf2:02X}',
         f'#define GPREGRET_SERIAL_DFU 0x{serial:02X}',
-        f'#define BOARD_HAS_LED {int(led is not None)}',
+        f'#define BOARD_HAS_LED {int(has_plain_led)}',
     ]
-    if led is not None:
+    if has_plain_led:
         port, n = pin(b, led['pin'], 'led pin')
         lines += [f'#define BOARD_LED_PORT {port}', f'#define BOARD_LED_PIN {n}',
                   f'#define BOARD_LED_ACTIVE_LOW {int(led["active_low"])}']
@@ -119,6 +121,11 @@ def header(b):
         for c, p in zip('RGB', rgb):
             port, n = pin(b, p, 'led rgb')
             lines.append(f'#define BOARD_RGB_{c}_PIN {port * 32 + n}')
+    lines.append(f'#define BOARD_HAS_WS2812_SPI {int(ws is not None)}')
+    if ws is not None:
+        mosi, sck = pin(b, ws['mosi'], 'ws2812 mosi'), pin(b, ws['sck'], 'ws2812 sck')
+        lines += [f'#define BOARD_WS2812_MOSI_PIN {mosi[0] * 32 + mosi[1]}',
+                  f'#define BOARD_WS2812_SCK_PIN {sck[0] * 32 + sck[1]}']
     lines.append(f'#define BOARD_HAS_FEM {int(fem is not None)}')
     if fem is not None:   # GPIOTE takes port * 32 + pin
         ctx, crx = pin(b, fem['ctx'], 'fem ctx'), pin(b, fem['crx'], 'fem crx')
@@ -147,13 +154,16 @@ def cstr(s):
 def cpp(boards):
     rows = []
     for b in sorted((b for b in boards if b['kind'] != 'check'), key=lambda b: (b['id'], b['softdevice'], b['name'])):
-        rows.append('  {%s, %d, %s, %s, %s, %s, %s, %s, %s},' % (
+        rows.append('  {%s, %d, %s, %s, %s, %s, %s, %s, %s, %s},' % (
             cstr(b['name']), b['id'], 'true' if b['softdevice'] else 'false', cstr(b['display']), cstr(b.get('note', '')),
             cstr(b['soc']), cstr(b['bootloader']),
-            'true' if b['kind'] == 'index_radio' else 'false', 'true' if b.get('dfu_by_pads') else 'false'))
+            'true' if b['kind'] == 'index_radio' else 'false', 'true' if b.get('dfu_by_pads') else 'false',
+            cstr(b.get('slimevr_board', ''))))
     return f'''// Doorman dongle boards, made by doorman/tools/boards.py from doorman/boards/*.json. Don't edit:
 // change the board files and run `python3 doorman/tools/boards.py cpp src/common/doorman_boards.hpp`.
 #pragma once
+#include <algorithm>
+#include <cctype>
 #include <cstring>
 #include <string>
 
@@ -169,6 +179,7 @@ struct Board {{
   const char* bootloader;  // "uf2", "nordic_dfu" or "valve_serial"
   bool indexRadio;
   bool dfuByPads;
+  const char* slimevrBoard;  // optional CONFIG_BOARD name from SlimeVR nRF Receiver `info`
 }};
 
 // Ids up to this are openhouse's own dongles (the installer's tiles); the others are listed under Other Dongles.
@@ -190,10 +201,58 @@ inline const Board* Find(int id, bool softdevice) {{
   return any;
 }}
 
+// Strict lookup: returns nullptr when the exact (id, softdevice) variant is not packaged.
+inline const Board* FindExact(int id, bool softdevice) {{
+  for (const auto& b : kBoards)
+    if (b.id == id && b.softdevice == softdevice) return &b;
+  return nullptr;
+}}
+
 inline const Board* Named(const std::string& name) {{
   for (const auto& b : kBoards)
     if (name == b.name) return &b;
   return nullptr;
+}}
+
+// Exact identifier match against SlimeVR `info` Board (or Target's board token before '/').
+// Never substring-matches so unknown board revisions (e.g. foxdongle_uf2_rev2) are rejected.
+inline const Board* BySlimeVrBoard(const std::string& board, const std::string& target) {{
+  auto normalize = [](std::string s) {{
+    size_t a = 0;
+    while (a < s.size() && std::isspace(static_cast<unsigned char>(s[a]))) ++a;
+    size_t z = s.size();
+    while (z > a && std::isspace(static_cast<unsigned char>(s[z - 1]))) --z;
+    s = s.substr(a, z - a);
+    std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) {{ return char(std::tolower(c)); }});
+    return s;
+  }};
+  const std::string b = normalize(board);
+  std::string t = normalize(target);
+  const size_t slash = t.find('/');
+  if (slash != std::string::npos) t = t.substr(0, slash);
+  if (b.empty() && t.empty()) return nullptr;
+  for (const auto& entry : kBoards) {{
+    if (!entry.slimevrBoard || !entry.slimevrBoard[0]) continue;
+    const std::string id = normalize(entry.slimevrBoard);
+    const std::string idSoc = id + "_" + normalize(entry.soc);
+    if ((!b.empty() && (b == id || b == idSoc)) || (!t.empty() && (t == id || t == idSoc))) return &entry;
+  }}
+  return nullptr;
+}}
+
+inline std::string SlimeVrUnsupportedReason(const std::string& board, const std::string& target) {{
+  auto lower = [](std::string s) {{
+    std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) {{ return char(std::tolower(c)); }});
+    return s;
+  }};
+  const std::string b = lower(board), t = lower(target);
+  if (b == "butterfly_p3" || b == "kounolab_dongle_uf2" || t.find("/nrf52820") != std::string::npos || t == "nrf52820")
+    return "nRF52820 (32 KB RAM) cannot run Doorman firmware (requires >= 128 KB RAM)";
+  if (b == "butterfly_p1_uf2" || b == "butterfly_p1" || t.find("nrf21540") != std::string::npos)
+    return "nRF21540 4-pin FEM is not yet supported";
+  if (b == "xiao_ble" || b == "xiao_ble_nrf52840" || t.rfind("xiao_ble/", 0) == 0)
+    return "Seeed XIAO BLE (0x27000 SoftDevice layout) is not yet supported";
+  return {{}};
 }}
 
 // Its zip in a package (firmwares/dongle/<name>.zip) and the files in it.

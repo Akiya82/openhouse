@@ -8,12 +8,17 @@
   "led": {
     "pin": "P0.06",
     "active_low": true,
-    "rgb": ["P0.08", "P1.09", "P0.12"]
+    "rgb": [
+      "P0.08",
+      "P1.09",
+      "P0.12"
+    ]
   },
   "fem": {
     "ctx": "P0.24",
     "crx": "P0.22",
     "txpower": "Neg4dBm"
   },
-  "pair_page": "0xDA000"
+  "pair_page": "0xDA000",
+  "slimevr_board": "holyiot_21017"
 }

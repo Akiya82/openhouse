@@ -30,11 +30,13 @@ std::string CheckBaseStationImage(const std::string& image);
 struct Uf2Drive : Drive {
   std::string board;          // INFO_UF2.TXT "Board-ID"
   std::string model;          // INFO_UF2.TXT "Model"
-  bool softDevice = false;    // a SoftDevice is in flash (the "_sd" firmware goes after it)
-  bool softDeviceKnown = false;
+  std::string usbSerial;      // USB device serial (uppercase), empty if unavailable
+  std::string softDevice;     // Raw INFO_UF2.TXT model/version or absence marker.
+  bool is52833 = false;       // INFO_UF2.TXT indicates nRF52833
+  bool is52840 = false;       // INFO_UF2.TXT indicates nRF52840
 };
 std::vector<Uf2Drive> FindUf2Drives();
-bool CopyUf2(const Uf2Drive& d, const fs::path& file, std::string* error, const std::function<void(float)>& progress);
+bool CopyUf2(const Uf2Drive& d, const fs::path& boardZip, std::string* error, const std::function<void(float)>& progress);
 
 void Eject(const Drive& d);  // Linux: unmount; Windows: nothing (the device resets itself)
 

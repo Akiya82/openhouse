@@ -270,7 +270,7 @@ bool DoormanDongle::TakeOpened() {
   }
   for (auto& s : slots_) {
     s.used = s.active = s.noIdent = false; s.identSeq = -1; s.identTries = 0;
-    s.relayedPs = s.takenPs = -1;
+    s.relayedPs = s.takenPs = -1; s.haveTaken = false;
     s.haveStats = s.logHave = false;   // a reopened dongle may have restarted: its link stats start over
   }
   for (int i = 0; i < kSlots; ++i) { frag_[i].clear(); packSeq_[i] = -1; }
@@ -285,6 +285,7 @@ bool DoormanDongle::TakeOpened() {
   repFw_ = -1; roleTries_ = 0; roleSeq_ = -1; repSeq_ = {-1, -1, -1, -1}; readRole_ = true; nextRep_ = 0;
   rep_ = {};
   satTotals_ = slotTotals_[0] = slotTotals_[1] = heardTotals_ = {};
+  repPage0_ = repInWindow_ = false;
   log_(LogLevel::Info, "Doorman Dongle " + serial_ + " opened");
   return true;
 }
@@ -503,14 +504,19 @@ void DoormanDongle::Pump(double now) {
     std::string line;
     for (int i = 0; i < kSlots; ++i) {
       Slot& s = slots_[i];
+      const uint32_t taken = s.haveTaken ? s.taken - s.logTaken : 0;   // answers taken from a repeater since the last line
+      s.logTaken = s.taken;
       if (!s.active || !s.haveStats) { s.logHave = false; continue; }
       if (s.logHave && !first && s.statsT > s.logT) {
         const double dt = s.statsT - s.logT;
         const uint32_t dp = s.polls - s.logPolls, dok = s.respOk - s.logOk;
-        char b[160];
-        std::snprintf(b, sizeof b, "%s slot %d: loss %.1f%%, %.1f kB/s, drops %.1f/s, rssi %d/%d dBm",
+        char b[224];
+        const int k = std::snprintf(b, sizeof b, "%s slot %d: loss %.1f%%, %.1f kB/s, drops %.1f/s, rssi %d/%d dBm",
                       line.empty() ? "" : ";", i, dp ? 100.0 * (1.0 - double(std::min(dok, dp)) / dp) : 0.0,
                       (s.bytesUp - s.logBytes) / dt / 1000, (s.drops - s.logDrops) / dt, s.rssiD, s.rssiT);
+        if (repInWindow_ && k > 0 && size_t(k) < sizeof b)   // only with repeaters: the line is as before without
+          std::snprintf(b + k, sizeof b - size_t(k), ", %u answers from a repeater (%.1f%%)", unsigned(taken),
+                        dok ? std::min(100.0, 100.0 * taken / dok) : 0.0);
         line += b;
       }
       s.logHave = true; s.logT = s.statsT;
@@ -540,6 +546,7 @@ void DoormanDongle::Pump(double now) {
       }
     }
     chLogSamples_ = 0; chLogLossSum_ = {}; chLogOnCount_ = {};
+    repInWindow_ = rep_.role == 0 && rep_.mask;
   }
   {   // names kept on the dongle: writes first, then every paired slot's every 2 s
     std::vector<std::pair<int, std::string>> writes;
@@ -783,7 +790,9 @@ void DoormanDongle::OnReport(double t, const uint8_t* r, int n, bool last) {
       else std::snprintf(b, sizeof b, ": main, repeaters in use 0x%X", d[10]);
       log_(LogLevel::Info, "Doorman Dongle " + serial_ + b);
       rep_ = {};
-      for (auto& s : slots_) s.relayedPs = s.takenPs = -1;
+      for (auto& s : slots_) { s.relayedPs = s.takenPs = -1; s.haveTaken = false; }
+      repLogged_ = {}; repLogged_.mask = running == 0 ? d[10] : 0;   // what that line said: changes from it are logged
+      repPage0_ = false; repLogNext_ = 0; repNoSerialT_ = -1;
     }
     rep_.role = running; rep_.autoRole = autoRole; if (!autoRole) rep_.id = d[1]; rep_.mainBase = mainBase; rep_.netBase = Rd32(d + 6); rep_.mask = d[10];
     nextRep_ = 0;
@@ -872,6 +881,7 @@ void DoormanDongle::PollRepeater(double now) {
     roleSeq_ = seq_;
     return;
   }
+  LogRepeaters(now);   // from the replies to the last round
   const uint8_t p0[2] = {0, 0}, p1 = 1;
   Send(kCmdRepStatus, p0, 1);
   repSeq_[0] = seq_;
@@ -931,6 +941,9 @@ void DoormanDongle::OnRepeaterReply(double t, uint8_t cmd, int kind, const uint8
     rep_.relaying = d[36] == 1;
     rep_.uselessFor = d[37];
     autoMask_ = firmware_ >= 0x0032 ? d[38] & 3 : 0;
+    for (int k = 0; k < 2; ++k) autoBase_[size_t(k)] = autoMask_ >> k & 1 ? Rd32(d + 39 + 4 * k) : 0;
+    repPage0_ = true;
+    repInWindow_ |= rep_.mask != 0;
     uint32_t v[4];
     double r[4];
     for (int k = 0; k < 2; ++k) { v[2 * k] = Rd32(d + 1 + 16 * k); v[2 * k + 1] = Rd32(d + 1 + 16 * k + 4); }   // asked, SREPs
@@ -973,9 +986,54 @@ void DoormanDongle::OnRepeaterReply(double t, uint8_t cmd, int kind, const uint8
     uint32_t v[12];
     double r[12];
     for (int k = 0; k < 6; ++k) { v[2 * k] = Rd32(d + 1 + 9 * k); v[2 * k + 1] = Rd32(d + 1 + 9 * k + 4); }   // relayed, taken
+    for (int k = 0; k < 6; ++k) {   // the total for the 30 s line, counted from when it's first seen or went down
+      Slot& s = slots_[first + k];
+      if (!s.haveTaken || v[2 * k + 1] < s.taken) s.logTaken = v[2 * k + 1];
+      s.taken = v[2 * k + 1]; s.haveTaken = true;
+    }
     if (!Rates(slotTotals_[first / 4], t, v, 12, r)) return;
     for (int k = 0; k < 6; ++k) { slots_[first + k].relayedPs = r[2 * k]; slots_[first + k].takenPs = r[2 * k + 1]; }
   }
+}
+
+// A main's repeaters joining and leaving, and relaying starting and stopping: one line when that changes, at
+// most every 30 s (relaying can go on and off within seconds), with the state then. A repeater that joined on
+// its own is named by its serial, which comes a few seconds after it joined: a line waits up to 8 s for it.
+void DoormanDongle::LogRepeaters(double now) {
+  if (rep_.role != 0 || !repPage0_) return;
+  RepLog cur;
+  cur.mask = rep_.mask;
+  cur.relaying = rep_.mask && rep_.relaying;
+  bool noSerial = false;
+  for (const auto& x : rep_.repeaters) {
+    if (x.id < 0 || x.id > 1) continue;
+    const size_t k = size_t(x.id);
+    cur.base[k] = x.wireless ? autoBase_[k] : 0;
+    cur.serial[k] = !x.serial.empty() || cur.base[k] != repLogged_.base[k] ? x.serial : repLogged_.serial[k];
+    noSerial |= x.wireless && x.serial.empty();
+  }
+  if (!noSerial) repNoSerialT_ = -1;
+  else if (repNoSerialT_ < 0) repNoSerialT_ = now;
+  if (cur.mask == repLogged_.mask && cur.relaying == repLogged_.relaying && cur.base == repLogged_.base) {
+    repLogged_.serial = cur.serial;   // (one known only now: for the line when it leaves)
+    return;
+  }
+  if (now < repLogNext_ || (noSerial && now - repNoSerialT_ < 8)) return;
+  const auto named = [](const std::string& s) { return s.empty() ? std::string() : " (" + s + ")"; };
+  char b[48];
+  std::snprintf(b, sizeof b, ": repeaters in use 0x%X", unsigned(cur.mask));
+  std::string line = "Doorman Dongle " + serial_ + b;
+  for (size_t k = 0; k < 2; ++k) {
+    const bool is = cur.mask >> k & 1, was = repLogged_.mask >> k & 1;
+    const bool other = is && was && cur.base[k] != repLogged_.base[k] && repLogged_.base[k];   // another one took its id
+    const std::string id = ", repeater " + std::to_string(k);
+    if (was && (!is || other)) line += id + named(repLogged_.serial[k]) + " left";
+    if (is) line += id + named(cur.serial[k]) + (!was || other ? " joined" : "");
+  }
+  if (cur.mask) line += cur.relaying ? ", relaying" : ", standby";
+  log_(LogLevel::Info, line);
+  repLogged_ = cur;
+  repLogNext_ = now + 30;
 }
 
 void DoormanDongle::OnFrame(int slot, double t, const uint8_t* f, int n, bool last) {

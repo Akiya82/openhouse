@@ -63,6 +63,8 @@ static void led_set(uint8_t r, uint8_t g, uint8_t b)
   const uint32_t grb = ((uint32_t)(g >> 3) << 16) | ((uint32_t)(r >> 3) << 8) | (uint32_t)(b >> 3);
   if (grb == last) return;
   last = grb;
+  /* EasyDMA may still be reading ws_buf. Wait here in the main loop, after link_poll(), before
+     reusing the buffer. A full 24-byte SPI transfer takes 48 us on the wire at 4 Mbps. */
   while (NRF_SPIM2->EVENTS_STARTED && !NRF_SPIM2->EVENTS_END) {}
   NRF_SPIM2->EVENTS_STARTED = 0;
   NRF_SPIM2->EVENTS_END = 0;

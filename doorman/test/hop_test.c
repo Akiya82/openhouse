@@ -357,6 +357,12 @@ static void test_repeater_mode(void)
   /* with nothing connected for a while: it may listen (become a repeater on its own) */
   ms_ticks = 100000;
   CHECK(auto_may_listen(0), "idle dongle may become a repeater");
+  /* nothing paired: right after start-up too */
+  const uint16_t used = pairs.used; pairs.used = 0; own_dev_ms = 0; ms_ticks = 1000; auto_listen_ms = 0;
+  CHECK(auto_may_listen(0), "nothing paired: listens at once after start-up");
+  pairs.used = 1; auto_listen_ms = 0;
+  CHECK(!auto_may_listen(0), "paired: waits AUTO_IDLE_MS after start-up");
+  ms_ticks = 100000;
   /* the hysteresis: a device of its own seen, then gone: not for AUTO_IDLE_MS */
   auto_may_listen(1);
   ms_ticks += 2000;
@@ -371,6 +377,7 @@ static void test_repeater_mode(void)
   CHECK(!auto_rep && (pairs.r.flags & ROLE_F_NO_AUTO) && pairs_dirty, "disabled: auto repeater off, saved");
   ms_ticks += 100000;
   CHECK(!auto_may_listen(0), "disabled: never listens");
+  pairs.used = used;
   /* a repeater set by hand: off clears it too */
   CHECK(cmd_repeater_mode(1, &en) == 0 && en == 1 && !(pairs.r.flags & ROLE_F_NO_AUTO), "enable");
   pairs.r.role = 1;

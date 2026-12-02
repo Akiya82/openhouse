@@ -801,8 +801,16 @@ std::vector<uint8_t> Dongle::RepeaterCommand(int satId, const std::vector<uint8_
   const uint8_t read = 0xFF;
   while (Now() < until && alive_ && !stop_) {
     ReadPending(3);
-    if (Command(0x43, &read, 1, &r) && r.data[0] == 2 && r.data[1] == seq)
-      return std::vector<uint8_t>(r.data.begin() + 3, r.data.begin() + 3 + std::min<int>(r.data[2], 58));
+    if (Command(0x43, &read, 1, &r) && r.data[0] == 2 && r.data[1] == seq) {
+      const int n = r.data[2];
+      std::vector<uint8_t> out(r.data.begin() + 3, r.data.begin() + 3 + std::min(n, 58));
+      if (n > 58) {   // the rest: a second read from byte 58 (one read carries 58)
+        const uint8_t more[2] = {0xFF, 58};
+        if (!Command(0x43, more, 2, &r) || r.data[1] != seq) return {};
+        out.insert(out.end(), r.data.begin() + 3, r.data.begin() + 3 + std::min(n - 58, 58));
+      }
+      return out;
+    }
   }
   return {};
 }

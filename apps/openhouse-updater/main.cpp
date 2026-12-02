@@ -53,8 +53,8 @@ bool OnlyInstance() {
   return fd < 0 || flock(fd, LOCK_EX | LOCK_NB) == 0;   // (kept open: the lock lasts as long as this process)
 #endif
 }
-void HandOver(bool automatic) {
-  std::ofstream(RequestFile(), std::ios::trunc) << (automatic ? "auto" : "show") << "\n";
+void HandOver(const std::string& what) {
+  std::ofstream(RequestFile(), std::ios::trunc) << what << "\n";
 }
 // The open window's side: "" none, else what was asked.
 std::string TakeRequest() {
@@ -102,8 +102,9 @@ int main(int argc, char** argv) {
   for (int i = 1; i < argc; ++i) {
     if (!std::strcmp(argv[i], "--auto")) options.automatic = true;
     else if (!std::strcmp(argv[i], "--dongle") && i + 1 < argc) options.dongle = argv[++i];
+    else if (!std::strcmp(argv[i], "--device") && i + 1 < argc) options.device = argv[++i];
   }
-  if (!OnlyInstance()) { HandOver(options.automatic); return 0; }
+  if (!OnlyInstance()) { HandOver(options.automatic ? "auto" : !options.device.empty() ? "device:" + options.device : "show"); return 0; }
   { std::error_code ec; std::filesystem::remove(RequestFile(), ec); }   // (a stale one, from before)
   if (!glfwInit()) { std::fprintf(stderr, "openhouse-updater: no display\n"); return 1; }
   constexpr int kBaseW = 460, kBaseH = 720;   // narrow and tall
@@ -144,6 +145,7 @@ int main(int argc, char** argv) {
         askT = glfwGetTime();
         if (const std::string asked = TakeRequest(); !asked.empty()) {
           if (asked == "auto") ui.SetAutomatic();
+          else if (asked.rfind("device:", 0) == 0) ui.SetDevice(asked.substr(7));
           if (glfwGetWindowAttrib(window, GLFW_ICONIFIED)) glfwRestoreWindow(window);
           glfwShowWindow(window);
           glfwFocusWindow(window);

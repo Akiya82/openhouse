@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "dongle.hpp"
+#include "imgui.h"
 #include "telemetry_client.hpp"
 
 namespace openhouse::updater {
@@ -27,6 +28,7 @@ namespace fs = std::filesystem;
 struct Options {
   bool automatic = false;     // --auto: update everything that needs it, without asking
   std::string dongle;         // --dongle OHDG-...: open on that dongle
+  std::string device;         // --device SERIAL (SteamVR's Update on a device or repeater): updates it at once
 };
 
 // One paired slot as the window shows it.
@@ -34,6 +36,7 @@ struct DeviceRow {
   int slot = 0;
   bool on = false;
   std::string name;
+  std::string serial;          // the device's (LHR-...), when the driver knows it
   uint32_t radio = 0;          // its radio, or what the dongle remembers while it's off (0 unknown)
   bool incompatible = false;   // too old to track with
   bool outdated = false;
@@ -52,6 +55,8 @@ class Ui {
   void Poll(double now);
   // Another launch handed over to this window (one window at a time): --auto there turns it on here.
   void SetAutomatic() { options_.automatic = true; autoSelected_ = true; }   // (back to the main page if several need it)
+  // ... or its --device: that one updated at once.
+  void SetDevice(const std::string& serial) { options_.device = serial; deviceT_ = -1; }
   void Draw(float width, float height);
   // Something is being updated (closing asks first).
   bool Busy() const;
@@ -95,6 +100,16 @@ class Ui {
   void DrawDongle(DongleView& v, float width);
   void DrawDevice(const DongleView& v, const DeviceRow& d, float width);
   void DrawRepeaters(const DongleView& v, float width);
+  void StartRepeater(const DongleView& v, int k, const std::string& serial);
+  int StartOldRepeaters(const DongleView& v);
+  void StartAsked(double now);
+  void CardBegin(float width);
+  void CardEnd();
+  void LoadNames();
+  void RememberName(const std::string& pairId, const std::string& name);
+  std::map<std::string, std::string> names_;   // device names by pair id (remembered)
+  void CardLine(const ImVec4& c, const std::string& name, const std::string& note, const std::string& state);
+  double deviceT_ = -1;   // when the --device request came
   void StartRun(DongleView& v, bool ask);
   void StartRadio(DongleView& v, int slot);
   void StartDongleUpdate(DongleView& v);

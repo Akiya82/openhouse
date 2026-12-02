@@ -2,6 +2,7 @@
 // firmware (1.0 base stations, doorman dongles, trackers' and controllers' radios), with a guided
 // window for each. Windows and Linux; everything it needs is linked in, and the firmware files
 // come from the package's firmwares/ folder.
+#include <cctype>
 #include <string>
 #include <GLFW/glfw3.h>
 #include <imgui.h>
@@ -157,12 +158,22 @@ int Run(const std::string& mode) {
 int main(int argc, char** argv) {
   lh::crash::Install("openhouse-installer");
   std::string mode = argc > 1 ? argv[1] : "";
+  // openhouse://update-dongles?device=SERIAL: the updater starts that device at once
+  std::string device;
+  if (mode == "--url" && argc > 2) {
+    const std::string link = argv[2];
+    const size_t k = link.find("device=");
+    if (k != std::string::npos) device = link.substr(k + 7, link.find('&', k) - (k + 7));
+    std::erase_if(device, [](char c) { return !std::isalnum(static_cast<unsigned char>(c)) && c != '-'; });
+  }
+  if (mode == "--dongles" && argc > 3 && std::string(argv[2]) == "--device") device = argv[3];
   if (mode == "--url") {
 #ifdef _WIN32
     // Started by SteamVR: out of its job first, or closing SteamVR for the update closes this too.
     wchar_t self[MAX_PATH * 2]{};
     GetModuleFileNameW(nullptr, self, DWORD(std::size(self)));
     std::wstring command = L"\"" + std::wstring(self) + L"\" --dongles";
+    if (!device.empty()) command += L" --device " + std::wstring(device.begin(), device.end());
     STARTUPINFOW si{sizeof si};
     PROCESS_INFORMATION pi{};
     if (CreateProcessW(nullptr, command.data(), nullptr, nullptr, FALSE, CREATE_BREAKAWAY_FROM_JOB, nullptr, nullptr, &si, &pi)) {
@@ -177,7 +188,8 @@ int main(int argc, char** argv) {
   // which works with VR running. This installer's own pages only for a package without it.
   if (mode == "--dongles") {
     if (const auto updater = openhouse::installer::UpdaterApp(); !updater.empty()) {
-      openhouse::installer::StartApp(updater);
+      if (device.empty()) openhouse::installer::StartApp(updater);
+      else openhouse::installer::StartApp(updater, {"--device", device});
       std::this_thread::sleep_for(std::chrono::milliseconds(500));   // StartApp's thread starts it
       return 0;
     }

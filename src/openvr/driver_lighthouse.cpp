@@ -667,7 +667,8 @@ class Device : public ITrackedDeviceServerDriver {
   //   standby: no valid pose -> "searching", the standby icon;  off: not connected.
   void UpdateRepeater(RepeaterState state, bool gradient) {
     if (!active_ || (repeaterPublished_ && state == repeaterState_ && gradient == info_.repeaterGradient)) return;
-    const bool iconsChanged = !repeaterPublished_ || gradient != info_.repeaterGradient;
+    const bool iconsChanged = !repeaterPublished_ || gradient != info_.repeaterGradient ||
+                              (state == RepeaterState::Update) != (repeaterState_ == RepeaterState::Update);
     repeaterPublished_ = true;
     repeaterState_ = state;
     info_.repeaterGradient = gradient;
@@ -755,8 +756,11 @@ class Device : public ITrackedDeviceServerDriver {
     set(Prop_NamedIconPathDeviceStandby_String, "standby");
     set(Prop_NamedIconPathDeviceNotReady_String, "standby");
     set(Prop_NamedIconPathDeviceReady_String, "ready");
-    set(Prop_NamedIconPathDeviceReadyAlert_String, "ready_alert");
-    set(Prop_NamedIconPathDeviceAlertLow_String, "ready_alert");
+    // SteamVR shows its alert icon for more than updates (it kept it on an updated repeater): the alert image
+    // only while it needs one
+    const char* alert = repeaterState_ == RepeaterState::Update ? "ready_alert" : "ready";
+    set(Prop_NamedIconPathDeviceReadyAlert_String, alert);
+    set(Prop_NamedIconPathDeviceAlertLow_String, alert);
   }
 
 
@@ -797,7 +801,8 @@ class Device : public ITrackedDeviceServerDriver {
     updateWarning_ = false;
     props->SetBoolProperty(c, Prop_Firmware_UpdateAvailable_Bool, false);   // SetUpdateWarning, once versions are in
     props->SetBoolProperty(c, Prop_Firmware_ManualUpdate_Bool, true);
-    props->SetStringProperty(c, Prop_Firmware_ManualUpdateURL_String, kUpdateUrl);
+    // its own link: the updater starts this one at once
+    props->SetStringProperty(c, Prop_Firmware_ManualUpdateURL_String, (std::string(kUpdateUrl) + "?device=" + info_.serial).c_str());
     props->SetBoolProperty(c, Prop_CanUnifyCoordinateSystemWithHmd_Bool, true);
     props->SetBoolProperty(c, Prop_DeviceCanPowerOff_Bool,
                            !info_.repeater && (info_.role == lh::DeviceRole::Controller || info_.role == lh::DeviceRole::Tracker));
@@ -1824,6 +1829,24 @@ class Provider : public IServerTrackedDeviceProvider {
             Log(lh::LogLevel::Warn, b);
             updaterFor_.insert(dongle);   // (logged once, with the window off too)
             if (autoUpdating.empty()) autoUpdating = dongle;
+          }
+        }
+        // A repeater on older firmware, heard by a main: updated over the air from the window (0x0035+ both ends;
+        // an older one is updated by plugging it in). Once per repeater.
+        for (const auto& d : session_->DoormanDongles()) {
+          if (d.role != 0) continue;
+          int mainFw = 0;
+          for (const auto& r : session_->Receivers())
+            if (r.serial.rfind(d.serial, 0) == 0 && r.firmware) mainFw = r.firmware;
+          for (const auto& rep : d.repeaters) {
+            if (rep.serial.empty() || !rep.firmware || rep.firmware >= int(DONGLE_FW_VERSION) || rep.firmware < 0x0035 ||
+                mainFw < 0x0035 || updaterFor_.count("repeater " + rep.serial))
+              continue;
+            updaterFor_.insert("repeater " + rep.serial);
+            char b[160];
+            std::snprintf(b, sizeof b, "Doorman repeater %s: firmware 0x%04X, updating it over the air", rep.serial.c_str(), unsigned(rep.firmware));
+            Log(lh::LogLevel::Info, b);
+            if (autoUpdating.empty()) autoUpdating = "repeater " + rep.serial;
           }
         }
         // Its window: the update's progress, and the devices to turn on. Once per receiver: a device turned on

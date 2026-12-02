@@ -838,7 +838,8 @@ static int auto_may_listen(int n)
 {
   if (n) own_dev_ms = ms_ticks;
   return !n && !pairs.r.role && !(pairs.r.flags & ROLE_F_NO_AUTO) && ms_ticks >= pairing_until_ms &&
-         ms_ticks - own_dev_ms >= AUTO_IDLE_MS && ms_ticks - auto_listen_ms >= AUTO_LISTEN_EVERY;
+         (ms_ticks - own_dev_ms >= AUTO_IDLE_MS || !pairs.used) &&   /* nothing paired: nothing to wait for */
+         ms_ticks - auto_listen_ms >= AUTO_LISTEN_EVERY;
 }
 /* ---- dongles in step (0x0035) ----
    Dongles side by side deafen each other: one's POLL, centimetres away, swamps the other's receiver while it
@@ -2080,8 +2081,8 @@ void link_poll(void)
   sy_need_slot = (uint16_t)slot_us; sy_need_n = (uint8_t)n;
   {                                                         /* its repeaters' room, the join window kept clear */
     uint32_t r = sat_on && ru_on ? sat_reserve() : 0u;
-    if (r) r += SAT_JOIN_US - SAT_TAIL_US;
-    if (rc_state == 1 && r < RC_RESERVE_US) r = RC_RESERVE_US;
+    if (rc_state == 1 && r < RC_RESERVE_US) r = RC_RESERVE_US;   /* a relayed command's reply (before the window: */
+    if (r) r += SAT_JOIN_US - SAT_TAIL_US;                       /* in step the NEEDs end ahead of it too) */
     r = (r + 7u) / 8u;
     sy_need_r8 = (uint8_t)(r > 255u ? 255u : r);
   }
@@ -2410,10 +2411,15 @@ int link_cmd(const uint8_t *in, uint8_t *d, uint8_t *st)    /* 0x20..0x3F, 0x43,
     d[12] = (pairs.r.flags & ROLE_F_NO_AUTO) ? 0 : 1;      /* repeater mode enabled (0x0035+; 0 before: read 0x31) */
     return 1;
   /* a command for repeater [id] (fw 0x0035+): [id][n][n bytes: [cmd][seq][args]] -> [state]; [0xFF] reads:
-     [state 0 none / 1 waiting / 2 replied][seq][n][n bytes: the repeater's reply]. One at a time; a new one
-     replaces one still waiting. */
+     [state 0 none / 1 waiting / 2 replied][seq][n][n bytes: the repeater's reply]; [0xFF][offset]: from that byte
+     of the reply on (a reply longer than the 58 bytes one read carries). One at a time; a new one replaces one
+     still waiting. */
   case 0x43:
-    if (in[2] == 0xFF) { d[0] = rc_state; d[1] = rc_seq; d[2] = rr_len; memcpy(d + 3, rr_buf, rr_len > 58 ? 58 : rr_len); return 1; }
+    if (in[2] == 0xFF) {
+      const uint8_t off = in[3] < rr_len ? in[3] : rr_len, m = (uint8_t)(rr_len - off);
+      d[0] = rc_state; d[1] = rc_seq; d[2] = rr_len; memcpy(d + 3, rr_buf + off, m > 58 ? 58 : m);
+      return 1;
+    }
     if (pairs.r.role || in[2] >= DML_SAT_MAX || !in[3] || in[3] > 58) { *st = 2; return 1; }
     rc_sid = in[2]; rc_len = in[3]; memcpy(rc_buf, in + 4, rc_len); rc_seq++; rr_len = 0; rc_state = 1;
     d[0] = rc_state; d[1] = rc_seq;

@@ -1,4 +1,5 @@
 #include "ui.hpp"
+#include "platform/platform.hpp"
 
 #include <imgui.h>
 
@@ -82,6 +83,7 @@ std::string ReadAll(const fs::path& p) {
 
 Ui::Ui(Options options) : options_(std::move(options)), telemetry_(lh::telemetry::PortFromEnvironment()) {
   selected_ = options_.dongle;
+  LoadNames();
 }
 
 Ui::~Ui() = default;
@@ -168,10 +170,11 @@ void Ui::Poll(double now) {
     if (!r.ok) std::fprintf(stderr, "openhouse-updater: driver: %s\n", r.error.c_str());
   Refresh(now);
   AdvanceRuns(now);
+  if (!options_.device.empty() && now - startT_ > 1) StartAsked(now);
   // --auto: every dongle with something to update starts once the dongles and the driver had a moment to
   // show up (devices that are off wait to be turned on). After that, a device turned on later with an old
   // radio (or a dongle plugged in) starts too, in this window: once each.
-  if (options_.automatic && now - startT_ > 4) {
+  if (options_.automatic && now - startT_ > 2) {
     const bool first = !autoStarted_;
     autoStarted_ = true;
     int devices = 0;
@@ -191,6 +194,7 @@ void Ui::Poll(double now) {
       }
       if (run.active) { for (int slot : slots) { runs_[serial].radios.insert(slot); StartRadio(v, slot); devices++; } }
       else if (dongle || !slots.empty()) { StartRun(v, false); devices += int(slots.size()); }
+      devices += StartOldRepeaters(v);   // a repeater that joined later (once each)
     }
     if (devices) Notify(devices == 1 ? "Updating a device's radio firmware" : "Updating your devices' radio firmware");
   }
@@ -233,14 +237,21 @@ void Ui::Refresh(double now) {
       d.slot = i;
       d.on = s.active;
       d.radio = s.active && s.radio ? s.radio : s.storedRadio;
-      d.name = !s.nickname.empty() ? s.nickname : !s.id.model.empty() ? s.id.model : !s.id.serial.empty() ? s.id.serial : "Paired device";
+      d.name = !s.nickname.empty() ? s.nickname : !s.id.model.empty() ? s.id.model : !s.id.serial.empty() ? s.id.serial : "";
       const auto r = rx.find(st.serial + "/" + std::to_string(i));
       if (r != rx.end()) {
         if (r->second.radio) d.radio = r->second.radio;
         d.on = r->second.linked;
+        d.serial = r->second.connected;
         if (!r->second.connected.empty() && names.count(r->second.connected)) d.name = names[r->second.connected];
         if (r->second.update != "none") { d.update = r->second.update; d.progress = r->second.updateProgress; d.error = r->second.updateError; }
       }
+      // the name: the one known now is remembered (by the radio's pair id), for when it's off
+      if (!s.pairId.empty()) {
+        if (!d.name.empty()) RememberName(s.pairId, d.name);
+        else if (auto n = names_.find(s.pairId); n != names_.end()) d.name = n->second;
+      }
+      if (d.name.empty()) d.name = "Paired device";
       const auto& j = local[size_t(i)];
       if (!j.state.empty() && (r == rx.end() || d.update.empty())) { d.update = j.state; d.progress = j.progress; d.error = j.error; }
       d.incompatible = lh::radio::Incompatible(d.radio);
@@ -263,6 +274,23 @@ void Ui::Refresh(double now) {
   if (!selected_.empty() && std::none_of(views_.begin(), views_.end(), [&](const auto& v) { return v.state.serial == selected_; }) &&
       views_.size() > 1)
     selected_.clear();
+}
+
+// Device names by pair id, kept between runs ("pairId<TAB>name" lines).
+static fs::path NamesFile() { return fs::u8path(lh::platform::DataDirectory() + "/updater-names.txt"); }
+void Ui::LoadNames() {
+  std::ifstream in(NamesFile());
+  std::string line;
+  while (std::getline(in, line))
+    if (const size_t t = line.find('\t'); t != std::string::npos && t + 1 < line.size()) names_[line.substr(0, t)] = line.substr(t + 1);
+}
+void Ui::RememberName(const std::string& pairId, const std::string& name) {
+  if (name.find_first_of("\t\n") != std::string::npos) return;
+  std::string& n = names_[pairId];
+  if (n == name) return;
+  n = name;
+  std::ofstream out(NamesFile(), std::ios::trunc);
+  for (const auto& [id, nm] : names_) out << id << '\t' << nm << '\n';
 }
 
 // ---- updates ----
@@ -373,6 +401,7 @@ void Ui::StartRun(DongleView& v, bool ask) {
       StartRadio(v, d.slot);
     }
   }
+  StartOldRepeaters(v);   // over the air, before the dongle's own (it waits for them)
   run.dongleNext = v.firmwareOld && v.canUpdateHere;
 }
 
@@ -429,6 +458,14 @@ void Ui::AdvanceRuns(double now) {
     bool sending = false;
     for (const auto& d : v->devices)
       if (run.radios.count(d.slot) && (d.update == "sending" || d.update == "checking" || d.update == "restarting")) sending = true;
+    {   // its repeaters: the main's restart would cut their update off
+      std::lock_guard lock(*jobMutex_);
+      for (int k = 0; k < dongle::kMaxRepeaters; ++k)
+        if ((v->state.autoMask >> k) & 1) {
+          const auto it = repJobs_.find(v->state.autoReps[size_t(k)].serial);
+          if (it != repJobs_.end() && it->second.state == "sending") sending = true;
+        }
+    }
     if (!sending && run.dongleNext && !run.dongleStarted && now - startT_ > 1) {
       run.dongleStarted = true;
       StartDongleUpdate(*v);
@@ -546,6 +583,8 @@ void Ui::DrawDongle(DongleView& v, float width) {
   } else {
     ImGui::TextColored(kGood, "Dongle firmware %s, up to date", Hex4(st.firmware).c_str());
   }
+  if ((options_.automatic && !autoStarted_) || !options_.device.empty())
+    ImGui::TextColored(kInfo, "Starting the update...");
   ImGui::Spacing();
   ImGui::SeparatorText("Devices");
   // The list scrolls; the Update button stays at the bottom.
@@ -589,7 +628,7 @@ void Ui::DrawDevice(const DongleView& v, const DeviceRow& d, float width) {
   const float fs = ImGui::GetFontSize();
   (void)fs;
   ImGui::PushID(d.slot);
-  ImGui::BeginChild("dev", ImVec2(width, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY);
+  CardBegin(width);
   ImVec4 c = !d.on ? kMuted : d.incompatible ? kBad : d.outdated ? kWarn : kGood;
   std::string state;
   if (d.update == "waiting") c = kWarn, state = "Waiting for the device to be turned on, please turn it on!";
@@ -599,27 +638,132 @@ void Ui::DrawDevice(const DongleView& v, const DeviceRow& d, float width) {
   else if (d.update == "turnOn") c = kWarn, state = "Turn on the device to verify the update";
   else if (d.update == "done" && !d.outdated) c = kGood, state = "Updated";
   else if (d.update == "failed") c = kBad, state = "Update failed: " + d.error;
-  else if (!d.on && !d.radio) state = "Off: turn it on to check it";
-  else if (!d.on && d.outdated) c = kWarn, state = "Off, needs an update: turn it on";
+  else if (!d.on && !d.radio) state = "Off, turn it on to check";
+  else if (!d.on && d.outdated) c = kWarn, state = "Off, turn it on to update";
   else if (!d.on) state = "Off, up to date";
   else if (d.incompatible) state = "Update is required to use it with this version of openhouse. Update it";
   else if (d.outdated) state = "Update available";
   else state = "Up to date";
-  Dot(c);
-  ImGui::TextUnformatted(d.name.c_str());
-  ImGui::SameLine();
-  ImGui::TextColored(kMuted, "slot %d", d.slot + 1);
-  if (d.radio) {
-    const std::string r = "radio " + Hex8(d.radio);
-    ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - ImGui::CalcTextSize(r.c_str()).x);
-    ImGui::TextColored(kMuted, "%s", r.c_str());
-  }
-  ImGui::PushTextWrapPos(0);
-  ImGui::TextColored(c, "%s", state.c_str());
-  ImGui::PopTextWrapPos();
-  if (d.update == "sending") ImGui::ProgressBar(d.progress, ImVec2(-1, fs * 0.9f), "");
-  ImGui::EndChild();
+  CardLine(c, d.name, "slot " + std::to_string(d.slot + 1) + (d.radio ? "  " + Hex8(d.radio) : ""), state);
+  if (d.update == "sending") ImGui::ProgressBar(d.progress, ImVec2(-1, fs * 0.6f), "");
+  CardEnd();
   ImGui::PopID();
+}
+
+// A device or repeater row: a bordered card, thinner than the default padding so ten fit.
+void Ui::CardBegin(float width) {
+  const float fs = ImGui::GetFontSize();
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(fs * 0.5f, fs * 0.12f));
+  ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(fs * 0.4f, fs * 0.15f));
+  ImGui::BeginChild("card", ImVec2(width, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding);
+}
+// One line: a dot, the name and a muted note on the left, the state on the right; the state on a line of its own
+// (wrapped) when it doesn't fit there.
+void Ui::CardLine(const ImVec4& c, const std::string& name, const std::string& note, const std::string& state) {
+  Dot(c);
+  ImGui::TextUnformatted(name.c_str());
+  if (!note.empty()) { ImGui::SameLine(); ImGui::TextColored(kMuted, "%s", note.c_str()); }
+  if (state.empty()) return;
+  const float right = ImGui::GetWindowContentRegionMax().x, w = ImGui::CalcTextSize(state.c_str()).x;
+  ImGui::SameLine();
+  const float x = ImGui::GetCursorPosX() + ImGui::GetFontSize() * 0.6f;
+  if (x + w <= right) {
+    ImGui::SameLine(right - w);
+    ImGui::TextColored(c, "%s", state.c_str());
+  } else {
+    ImGui::NewLine();
+    ImGui::PushTextWrapPos(0);
+    ImGui::TextColored(c, "%s", state.c_str());
+    ImGui::PopTextWrapPos();
+  }
+}
+void Ui::CardEnd() {
+  ImGui::EndChild();
+  ImGui::PopStyleVar(2);
+  ImGui::Dummy(ImVec2(0, ImGui::GetFontSize() * 0.02f));
+}
+
+// --device: SteamVR's Update on that device or repeater. Its dongle older than the package: the whole run (its
+// devices and repeaters, then the dongle, which they need to match). Otherwise just that one, right away.
+// Waits (a few seconds at most) for the dongle that has it to show up.
+void Ui::StartAsked(double now) {
+  if (deviceT_ < 0) deviceT_ = now;
+  const std::string want = options_.device;
+  for (auto& v : views_) {
+    int slot = -1, rep = -1;
+    for (const auto& d : v.devices) if (!d.serial.empty() && d.serial == want) slot = d.slot;
+    // a repeater: OHDG- and the first 8 digits of its serial, as SteamVR shows it
+    auto id8 = [](std::string s) {
+      if (s.rfind("OHDG-", 0) == 0) s = s.substr(5);
+      for (auto& c : s) c = char(std::toupper(static_cast<unsigned char>(c)));
+      return s.substr(0, 8);
+    };
+    for (int k = 0; k < dongle::kMaxRepeaters; ++k)
+      if ((v.state.autoMask >> k) & 1 && !v.state.autoReps[size_t(k)].serial.empty() &&
+          want.rfind("OHDG-", 0) == 0 && id8(v.state.autoReps[size_t(k)].serial) == id8(want)) rep = k;
+    if (slot < 0 && rep < 0 && want != v.state.serial) continue;
+    options_.device.clear();
+    selected_ = v.state.serial; autoSelected_ = false;
+    if (v.firmwareOld && v.canUpdateHere) { if (!runs_[v.state.serial].active) StartRun(v, false); return; }
+    if (slot >= 0) {
+      Run& run = runs_[v.state.serial];
+      if (!run.active) { run = {}; run.active = true; }
+      run.radios.insert(slot);
+      StartRadio(v, slot);
+    } else if (rep >= 0) {
+      const std::string serial = v.state.autoReps[size_t(rep)].serial;
+      { std::lock_guard lock(*jobMutex_); repJobs_[serial] = RepJob{"sending", "", 0}; }
+      StartRepeater(v, rep, serial);
+    }
+    return;
+  }
+  if (now - deviceT_ > 15) options_.device.clear();   // not found: just the window
+}
+
+// A repeater of dongle v (id k) updated over the air, through v (firmware 0x0035+ on both).
+void Ui::StartRepeater(const DongleView& v, int k, const std::string& serial) {
+  const fs::path dongleDir = PackageFolder("dongle");
+  auto mu = jobMutex_;
+  v.dongle->RepeaterBankUpdate(
+      k,
+      [dongleDir](int board, bool sd, int bank) {
+        std::vector<uint8_t> img;
+        const auto* b = lh::doorman_boards::Find(board, sd);
+        if (b) lh::dongle_firmware::Read(dongleDir, *b, lh::doorman_boards::BankEntry(bank), &img);
+        return img;
+      },
+      [this, mu, serial](float f) { std::lock_guard l(*mu); repJobs_[serial].progress = f; },
+      [this, mu, serial](bool ok, const std::string& msg) {
+        std::lock_guard l(*mu);
+        repJobs_[serial] = RepJob{ok ? "done" : "failed", ok ? "" : msg, 1};
+      });
+}
+
+// The repeaters of v that can be updated over the air now: older than the package, not plugged in here (USB is
+// the way then), 0x0035+ on both ends, not started yet. Started; how many.
+int Ui::StartOldRepeaters(const DongleView& v) {
+  const fs::path dongleDir = PackageFolder("dongle");
+  const uint16_t packaged = dongleDir.empty() ? 0 : lh::dongle_firmware::PackageVersion(dongleDir);
+  const auto& st = v.state;
+  int n = 0;
+  for (int k = 0; k < dongle::kMaxRepeaters; ++k) {
+    if (!((st.autoMask >> k) & 1)) continue;
+    const auto& r = st.autoReps[size_t(k)];
+    if (r.serial.empty() || !packaged || !r.firmware || r.firmware >= packaged) continue;
+    if (st.firmware < 0x0035 || r.firmware < 0x0035) continue;
+    bool onUsb = false;
+    for (const auto& o : views_) onUsb |= o.state.serial.find(r.serial) != std::string::npos;
+    if (onUsb) continue;
+    {
+      std::lock_guard lock(*jobMutex_);
+      RepJob& j = repJobs_[r.serial];
+      if (!j.state.empty()) continue;   // running, done, or failed once: by hand from here
+      j = RepJob{"sending", "", 0};
+    }
+    StartRepeater(v, k, r.serial);
+    n++;
+  }
+  return n;
 }
 
 void Ui::DrawRepeaters(const DongleView& v, float width) {
@@ -641,38 +785,40 @@ void Ui::DrawRepeaters(const DongleView& v, float width) {
     for (const auto& o : views_) onUsb |= !r->serial.empty() && o.state.serial == r->serial;
     // wireless needs 0x0035+ on both ends
     const bool air = st.firmware >= 0x0035 && r->firmware >= 0x0035;
-    Dot(old ? kWarn : kGood);
-    ImGui::Text("Repeater %s", r->serial.c_str());
-    ImGui::SameLine();
-    std::lock_guard lock(*jobMutex_);
-    RepJob& j = repJobs_[r->serial];
-    if (j.state == "sending") { ImGui::TextColored(kMuted, "updating %d%%", int(j.progress * 100)); continue; }
-    if (j.state == "done") { ImGui::TextColored(kGood, "updated"); continue; }
-    if (j.state == "failed") { ImGui::TextColored(kBad, "%s", j.error.c_str()); ImGui::SameLine(); }
-    if (!old) { ImGui::TextColored(kMuted, "firmware %s, up to date", Hex4(r->firmware).c_str()); continue; }
-    if (onUsb) { ImGui::TextColored(kWarn, "firmware %s: update it on its own page", Hex4(r->firmware).c_str()); continue; }
-    if (!air) { ImGui::TextColored(kWarn, "firmware %s: plug it in here to update it", Hex4(r->firmware).c_str()); continue; }
-    ImGui::TextColored(kWarn, "firmware %s", Hex4(r->firmware).c_str());
-    ImGui::SameLine();
-    ImGui::PushID(k);
-    if (ImGui::SmallButton("Update")) {
-      j = RepJob{"sending", "", 0};
-      const std::string serial = r->serial;
-      auto mu = jobMutex_;
-      v.dongle->RepeaterBankUpdate(
-          k,
-          [dongleDir](int board, bool sd, int bank) {
-            std::vector<uint8_t> img;
-            const auto* b = lh::doorman_boards::Find(board, sd);
-            if (b) lh::dongle_firmware::Read(dongleDir, *b, lh::doorman_boards::BankEntry(bank), &img);
-            return img;
-          },
-          [this, mu, serial](float f) { std::lock_guard l(*mu); repJobs_[serial].progress = f; },
-          [this, mu, serial](bool ok, const std::string& msg) {
-            std::lock_guard l(*mu);
-            repJobs_[serial] = RepJob{ok ? "done" : "failed", ok ? "" : msg, 1};
-          });
+    RepJob j;
+    {
+      std::lock_guard lock(*jobMutex_);
+      j = repJobs_[r->serial];
     }
+    ImVec4 c = old ? kWarn : kGood;
+    std::string state;
+    if (j.state == "sending") c = kInfo, state = j.progress > 0 ? "Updating" : "Starting the update...";
+    else if (j.state == "done") c = kGood, state = "Updated, restarting";
+    else if (j.state == "failed") c = kBad, state = "Update failed: " + j.error;
+    else if (!old) state = "Up to date";
+    else if (onUsb) state = "Update available: update it on its own page";
+    else if (!air) state = "Update available: plug it in here to update it";
+    else state = "Update available";
+    ImGui::PushID("repeater");   // (apart from the device cards, which use the slot number)
+    ImGui::PushID(k);
+    CardBegin(width);
+    const bool button = old && air && !onUsb && j.state != "sending" && j.state != "done";
+    CardLine(c, "Repeater " + dongle::ShortSerial(r->serial), r->firmware ? Hex4(r->firmware) : "", button ? "" : state);
+    if (button) {
+      ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - ImGui::CalcTextSize("Update").x - ImGui::GetStyle().FramePadding.x * 2);
+      if (ImGui::SmallButton(j.state == "failed" ? "Retry" : "Update")) {
+        { std::lock_guard lock(*jobMutex_); repJobs_[r->serial] = RepJob{"sending", "", 0}; }
+        StartRepeater(v, k, r->serial);
+      }
+    }
+    if (button && j.state == "failed") {
+      ImGui::PushTextWrapPos(0);
+      ImGui::TextColored(kBad, "%s", state.c_str());
+      ImGui::PopTextWrapPos();
+    }
+    if (j.state == "sending") ImGui::ProgressBar(j.progress, ImVec2(-1, ImGui::GetFontSize() * 0.6f), "");
+    CardEnd();
+    ImGui::PopID();
     ImGui::PopID();
   }
 }

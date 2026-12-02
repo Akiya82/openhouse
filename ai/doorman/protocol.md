@@ -102,8 +102,9 @@ for 15 s. While it isn't relaying the main sends no NEEDs and its cycles are as 
 repeaters cost the devices nothing); the repeater keeps time from the main's POLLs and JOIN beacons. Late
 answers are kept off while it relays (its cycles shift a little, and early POLLs doubled those devices' loss).
 
-Automatic repeaters (dongle 0x0032). Every dongle starts as a normal one. With no device connected it
-listens on the join channel for 22 ms once a second; hearing a JOIN from another main with devices (byte 22
+Automatic repeaters (dongle 0x0032). Every dongle starts as a normal one. With no device of its own connected for
+30 s (`AUTO_IDLE_MS`, 0x0035+: before it, a device that lost a few answers turned its dongle into a repeater and
+back every few seconds) it listens on the join channel for 22 ms once a second; hearing a JOIN from another main with devices (byte 22
 bit 0x40) it becomes a repeater (RAM only). It's a dongle again after 15 s without hearing such a main, when
 pairing opens on it (0x24), or when one of its own paired devices answers the short JOIN it sends every 100 ms
 while it has pairings. Two dongles without devices both stay dongles. A repeater set by hand (0x3F with a main)
@@ -115,6 +116,12 @@ and names it in its JOINs (bytes 23-27, the auto repeaters in turn); no place wi
 main (that one is skipped for 30 s). It sends the SREQ again every 4 s from the JOIN, with its status (serial,
 board, firmware, how it hears the main, LED state), and the main drops it 12 s after its last SREQ or SREP.
 Once a minute it moves to a main losing 10 points more than its own. None of this is saved to flash.
+Repeater mode off (0x31) stops all of it.
+
+A repeater leaving its main (0x0035+: a dongle again, its role cleared, or repeater mode off) says so first: it
+listens on the join channel for up to 300 ms and answers the main's next JOIN with an SBYE
+`[0x09][its net base x4][main's net base x4][sat id | 0x80 if set by hand, else 0]`. The main drops it from its
+repeaters at once (a hand-set one from the mask it saves once idle) instead of asking an absent repeater.
 
 JOIN from 0x0032: 28 bytes. [21] worst device loss % as the main alone; [22] repeaters in use (bits 0-1),
 0x40 devices connected, 0x80 relaying now; [23] an auto repeater's id | 0x80 (0: none), [24..27] its net base.
@@ -275,6 +282,7 @@ and `doorman_link.py`. Older two-interface firmware isn't supported.
 | 0x2E | deferred decode `[0/1, 0xFF keeps]` (default 1) |
 | 0x2F | re-poll missed slots in the same cycle `[0/1, 0xFF keeps]`, then re-polls and answered (u32). Default 0 |
 | 0x30 | adaptive-hopping tuning (fw 0x0034+, RAM only) `[bad_pct][min_on][everywhere_pct][flags]` (0 keeps, 0xFF resets to default; `bad_pct` 2..25 default 8, `min_on` 3..16 or 0xFF for built-in floor rule, `everywhere_pct` 10..50 default 20, `flags` `0x80 \| bits`: bit 0 lower-quartile baseline, bit 1 lock channels in `home`) -> `[bad_pct][min_on][everywhere_pct][flags][def_bad][def_min][def_everywhere]` |
+| 0x31 | repeater mode (fw 0x0035+) `[0 off / 1 on / 0xFF reads]` -> `[on]`. On by default. Off: never a repeater, on its own or set by hand (that role is cleared); an automatic repeater turns back into a dongle at once. Kept in flash with the pairings (role page flags byte, `ROLE_F_NO_AUTO`) |
 | 0x32 | ghost-follow `[0/1, 0xFF keeps]` (other values: status 2): on (0), ghost polls sent and answered (u32 at 2 / 6, since start). Default 1 |
 | 0x33 | rejoin `[slot]`: the slot is not polled (for 1.5 s at most), so its radio rejoins (status 2: not paired). The host sends it when a connected device has sent nothing for 6 s |
 | 0x34 | set a slot's name `[slot][len][UTF-8, up to 59 B]`, len 0 clears (status 2: not paired or too long). Kept in flash with the pairings; forgetting or re-pairing the slot clears it |
@@ -290,7 +298,7 @@ and `doorman_link.py`. Older two-interface firmware isn't supported.
 mask][39 and 43 their net bases u32][52, 53 -dBm the main hears each repeater at]`. Page 2 (0x0032): per auto
 repeater 20 B from 1+20k: net base u32, SREQ bytes 9-21 (device id x8, board, firmware u16, -dBm of the main,
 LED state), -dBm at the main, 0.1 s since its last SREQ u16. 1 `[first 0-4]`: 6 slots of 9 B: relayed, taken (u32), -dBm at the repeater. Totals; 0x23 counts an answer relayed in its own cycle as an answer |
-| 0x3F | role `[0/1, 0xFF reads][sat id 0-1][main net base u32]` -> `[role][sat id][main base u32][own net base u32][mask in use][role running]`. 1: a repeater of that main (kept in the pair page after the radio versions, applied at once; status 2 for an invalid base or its own). A repeater refuses 0x21 and 0x24. Firmware without repeaters: status 1 |
+| 0x3F | role `[0/1, 0xFF reads][sat id 0-1][main net base u32]` -> `[role][sat id][main base u32][own net base u32][mask in use][role running][repeater mode on (0x0035+)]`. 1: a repeater of that main (kept in the pair page after the radio versions, applied at once; status 2 for an invalid base or its own). A repeater refuses 0x21 and 0x24. Firmware without repeaters: status 1 |
 
 ## Device frames (uplink, inside RESP)
 
@@ -338,3 +346,37 @@ decodes OOTX. A stock-LPC device doesn't put it in its config, so the host reads
   at ~23 kB/s each (air saturated) plus 20 kB/s on slots 6-7, all six read their configs in 0.55-1.3 s
   with 0 drops; dongle 0x000D under the same load: 19 failed config reads in a minute, 170-300 drops/s.
 
+## Dongles in step (dongle 0x0035)
+
+Dongles side by side deafen each other on any channel: one's POLL, centimetres away, swamps the other's receiver
+while it listens for a far device (measured: a second dongle on the other 8 channels doubled a dongle's loss;
+Holyiot amplifiers made 2-5% into 20-30%). Dongles that hear each other therefore run in step: the same cycle
+start, slot length and slot count, so all send their POLLs at the same moments and listen at the same moments.
+
+- JOIN gains bytes 28-35 (`DML_JOIN_LEN_S` 36): [28] the slot it needs / 8 us, [29] its devices, [30] flags
+  (`DML_SYNC_F_FOLLOW` 1, `DML_SYNC_F_LEAD` 2), [31] [32] the shared slot / 8 us and slot count (leader), [33] how
+  late its last beacon started after its due time, us, [34] the repeater room it needs / 8 us, [35] the shared
+  repeater room / 8 us (leader).
+- A dongle on its own with devices listens 22 ms on the join channel every 5 s. The lowest net base leads: a fixed
+  cycle (count x slot + 700 us window, every cycle), its beacon every 8 cycles at the window's start, listening for
+  the others in the windows of even cycles between. A change of the shared cycle is announced in a beacon and taken
+  from the cycle after it.
+- A follower takes slot and count from the leader's beacon and its cycle start from the beacon's address time (TIMER3
+  capture) - 64 us - [33] + 700 us; small errors (under 150 us) are corrected by half each beacon. Its own beacon goes
+  2 x rank cycles after the leader's (rank: 1 + the dongles between the leader's base and its own; up to 4 in step).
+  2 s without the leader's beacon: on its own again.
+- Repeaters: every cycle in step is count x slot + the shared repeater room + the 700 us window. A main's NEEDs
+  and its repeaters' SREPs go in the room (after every dongle's slots, never in the window); a repeater follows its
+  main's NEEDs and beacon, so it's in step with all of them.
+- cmd 0x44: [1][1 off / 0 on] switches it (RAM only, for tests); else reads [mode 0 alone/1 leading/2 following]
+  [rank][cycle of 8][slot/8][count][error us s16][corrections u32][leader lost u32][leader base u32][beacon lag][heard]
+  [windows listened u32][leader heard in them u32][cycle restarts u32][repeater room / 8 us].
+  `dongle.py sync [SECS] | on|off`.
+- Measured (Kuroshin + Pro Micro, 2 devices each, split homes, 4 A/B rounds): off 5.1% / 3.9% loss, on 1.6% / 1.4%;
+  follower error mean 11 us, max 33 us.
+
+cmd 0x43 (0x0035): a command for repeater [id] `[id][n][n bytes: cmd seq args]` -> `[state]`; `[0xFF]` reads
+`[state 0 none/1 waiting/2 replied][seq][n][reply]`. Carried in a NEED with `DML_NEED_F_CMD` (0x02) after the expected
+seqs as `[seq][n][bytes]`; the repeater runs it in its main loop (only 0x01 and the bank commands 0x40-0x42) and
+answers in an SREP record `[0x7E][n+1][seq][reply]`. Used for wireless repeater updates; a repeater also on USB is
+updated over USB.

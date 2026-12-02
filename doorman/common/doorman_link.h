@@ -79,6 +79,13 @@ enum { DML_POLL = 0x01, DML_RESP = 0x02, DML_JOIN = 0x03, DML_JREQ = 0x04 };
 #define DML_JOIN_LEN_X     28
 /* [23] a repeater it took on its own: id | 0x80 (0: none) and [24..27] that repeater's net base. The main
    names each such repeater in turn, so they know they still have their place. */
+/* From dongle 0x0035, dongles that hear each other run in step (DML_SYNC_*): [28] the slot length it needs / 8 us,
+   [29] its devices, [30] DML_SYNC_F_*, [31] the shared slot length / 8 us and [32] slot count (the leader's), [33]
+   its last beacon's start after its due time, us, [34] the repeater room it needs / 8 us, [35] the shared repeater
+   room / 8 us (the leader's). */
+#define DML_JOIN_LEN_S     36
+#define DML_SYNC_F_FOLLOW  0x01               /* in step with another dongle's beacon */
+#define DML_SYNC_F_LEAD    0x02               /* others follow it: [31] [32] are the shared cycle */
 /* Tagged feature reads: the host sends [0xC5][tag][report id]; the radio asks the main MCU with
    ['P'][report id] and sends the answer back as [0xC4][tag][answer without the 'P']. The main MCU's
    answers carry no id, so without the tag a late answer was taken for the next request. */
@@ -96,7 +103,11 @@ enum { DML_POLL = 0x01, DML_RESP = 0x02, DML_JOIN = 0x03, DML_JREQ = 0x04 };
 #define DML_JF_BATCH       0x04               /* JREQ: can send batches (doorman_lh2p.h); JOIN: do (for the assigned id) */
 #define DML_JF_BATCH32      0x08               /* with BATCH: wide batches, up to 32 frames (doorman_lh2p.h DMC_BATCH_W) */
 /* Repeater dongles: NEED / SREP (see above). */
-enum { DML_NEED = 0x06, DML_SREP = 0x07, DML_SREQ = 0x08 };
+enum { DML_NEED = 0x06, DML_SREP = 0x07, DML_SREQ = 0x08, DML_SBYE = 0x09 };
+/* SBYE [type][repeater net base x4][main net base x4][sat id | 0x80 if set by hand, else 0]: a repeater leaving its
+   main (it became a dongle again, or its repeater mode was turned off), in reply to that main's JOIN. The main
+   drops it at once instead of asking an absent repeater until it times out. (0x0035+; older mains ignore it.) */
+#define DML_SBYE_LEN       10
 /* SREQ [type][repeater net base x4][main net base x4]: a repeater without a set main asks for a place, in reply
    to that main's JOIN (as a JREQ, same address), and again every few seconds to keep it. */
 #define DML_SREQ_LEN       9
@@ -110,6 +121,13 @@ enum { DML_NEED = 0x06, DML_SREP = 0x07, DML_SREQ = 0x08 };
 #define DML_NEED_HDR       14
 #define DML_SREP_HDR       5
 #define DML_NEED_F_NOSTART 0x01               /* NEED flag: no valid next start (the cycle overran) */
+/* NEED flag (0x0035+): a command for the repeater follows the expected seqs: [seq][n][n bytes, a USB command as
+   [cmd][seq][args]]. The repeater runs it in its main loop and answers it in an SREP record [DML_SREP_CMD][n+1]
+   [seq][n bytes, its USB reply] to a later NEED (one runs at a time; a NEED with the same seq is a resend).
+   Only the repeater's info and self-update commands (0x01, 0x40-0x42) are taken this way. */
+#define DML_NEED_F_CMD     0x02
+#define DML_SREP_CMD       0x7E               /* SREP record "slot" of a command reply (older mains skip it) */
+#define DML_CMD_MAX        64
 #define DML_SREP_TURN_US   60                 /* NEED end -> repeater TXEN (main receives from ~45 us) */
 /* Top bit set in every byte: never a network base (they have it clear) or the join base. */
 #define DML_SAT_BASE(net)  ((net) ^ 0x80808080u)

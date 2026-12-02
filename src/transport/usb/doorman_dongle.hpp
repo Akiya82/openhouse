@@ -226,6 +226,7 @@ class DoormanDongle {
     uint32_t polls = 0, respOk = 0, framesUp = 0, bytesUp = 0, drops = 0;
     double kBps = 0, fps = 0, loss = -1, dps = 0, pollsPs = 0, okPs = 0; int rssiD = 0, rssiT = 0;
     double relayedPs = -1, takenPs = -1;   // 0x3E page 1, per second: answers relayed by a repeater, and taken
+    uint32_t taken = 0, logTaken = 0; bool haveTaken = false;   // its total of answers taken, and at the 30 s line
     std::array<uint32_t, 15> raw{};   // the last 0x23 reply as is
     // Silent while connected: data stopped but the slot still answers. Logged (with the radio's own
     // status) and then made to rejoin, so the cause shows in the log.
@@ -281,6 +282,7 @@ class DoormanDongle {
   void RefreshStatsCache();
   void PollRepeater(double now);
   void OnRepeaterReply(double t, uint8_t cmd, int kind, const uint8_t* d);
+  void LogRepeaters(double now);
   // Turns u32 totals into per-second rates since the same page's previous reply. No rates (false) the first
   // time, when a total went down (the dongle restarted, or a repeater was newly turned on), or when the role
   // changed.
@@ -377,6 +379,14 @@ class DoormanDongle {
   DoormanRepeaterStatus rep_;                       // the reader thread's
   Totals satTotals_, slotTotals_[2], heardTotals_;
   DoormanRepeaterStatus repCache_;                  // copy for other threads, under mutex_
+  // A main's repeaters in the log: the state last logged (repeaters in use, the net base of each that joined on
+  // its own, relaying), at most once in 30 s; and whether any were in use since the last 30 s link line.
+  struct RepLog { int mask = 0; bool relaying = false; std::array<uint32_t, 2> base{}; std::array<std::string, 2> serial; };
+  RepLog repLogged_;
+  std::array<uint32_t, 2> autoBase_{};              // 0x3E page 0: each auto repeater's net base, 0 none
+  bool repPage0_ = false;                           // a 0x3E page 0 read since the role was read
+  double repLogNext_ = 0, repNoSerialT_ = -1;   // repNoSerialT_: since when one that joined on its own has no serial
+  bool repInWindow_ = false;
 };
 
 }  // namespace lh::usb

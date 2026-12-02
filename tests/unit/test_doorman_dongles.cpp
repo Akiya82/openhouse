@@ -1648,6 +1648,10 @@ struct RepeaterFirmware {
   double* t = nullptr;
   double t0 = 0;
   bool slot8 = false;           // a device in slot 8 (0x29 from 6)
+  int mask = 1;                 // main: the repeaters in use
+  bool relaying = false;
+  uint32_t autoBase = 0, autoId = 0;   // main: repeater 0 joined on its own (net base, device id), 0 none
+  int firmware = 0;             // answers 0x01 with this firmware (0: only with slot8, firmware 0)
   static constexpr uint32_t kMainBase = 0x21436587;
   void operator()(fake::Handle& h, const std::vector<uint8_t>& w) const {
     const uint8_t cmd = w[1];
@@ -1659,7 +1663,7 @@ struct RepeaterFirmware {
     if (cmd == 0x3F) {
       if (upstream) { r[2] = 1; h.input.push_back(r); return; }
       d[0] = d[11] = uint8_t(role); d[1] = 0;
-      put(d + 2, role ? kMainBase : 0); std::memcpy(d + 6, &netBase, 4); d[10] = role ? 0 : 1;
+      put(d + 2, role ? kMainBase : 0); std::memcpy(d + 6, &netBase, 4); d[10] = uint8_t(role ? 0 : mask);
     } else if (cmd == 0x23 && w[3] == 0) {
       put(d, 1000 * s); put(d + 4, 900 * s);   // polls, answers (relayed ones too): 10 % loss
     } else if (cmd == 0x3D) {
@@ -1668,15 +1672,17 @@ struct RepeaterFirmware {
     } else if (cmd == 0x3E && w[3] == 0) {
       put(d + 1, 60 * s); put(d + 1 + 4, 55 * s); put(d + 1 + 8, 50 * s); put(d + 1 + 12, 100);   // asked, SREPs, taken, ms
       put(d + 1 + 16 + 12, 0xFFFFFFFFu);
-      d[33] = 1;
+      d[33] = uint8_t(mask); d[36] = relaying; d[38] = autoBase ? 1 : 0; put(d + 39, autoBase);
+    } else if (cmd == 0x3E && w[3] == 2) {
+      put(d + 1, autoBase); put(d + 1 + 4, autoId);   // the auto repeater's net base and device id
     } else if (cmd == 0x3E && w[3] == 1 && w[4] == 0) {
       put(d + 1, 50 * s); put(d + 1 + 4, 40 * s);   // slot 0: relayed, taken
     } else if (cmd == 0x3E && w[3] == 1 && w[4] == 4) {
       put(d + 1 + 9 * 4, 30 * s); put(d + 1 + 9 * 4 + 4, 20 * s);   // slot 8 (slots 4-9 from 4)
     } else if (cmd == 0x29 && slot8) {
       d[w[3] == 6 ? 2 * 10 : 0] = 3;   // slots 0 and 8 used and active
-    } else if (cmd == 0x01 && slot8) {
-      std::memcpy(d, "OHDG", 4); d[60] = 10;   // 10 slots
+    } else if (cmd == 0x01 && (slot8 || firmware)) {
+      std::memcpy(d, "OHDG", 4); d[4] = uint8_t(firmware); d[5] = uint8_t(firmware >> 8); d[60] = slot8 ? 10 : 8;
     } else {
       return;
     }
@@ -2037,4 +2043,92 @@ TEST_F(Doorman, AHeldDongleIsClosedUntilTakenBack) {
   transport->HoldDoormanDongle("OHDG-TESTA", 0);
   for (int i = 0; i < 10 && !fake::Open("A0"); ++i) Step();
   EXPECT_NE(fake::Open("A0"), nullptr);
+}
+
+namespace {
+// The 30 s link lines of a dongle, in order.
+std::vector<std::string> LinkLines(const Sink& sink, const std::string& dongle) {
+  std::lock_guard lock(sink.logMutex);
+  std::vector<std::string> out;
+  for (const auto& l : sink.logs)
+    if (l.rfind("Doorman Dongle " + dongle + " link (30 s):", 0) == 0) out.push_back(l);
+  return out;
+}
+// A slot entry's "N answers from a repeater (P%)" in a 30 s line; false without one.
+bool FromRepeater(const std::string& line, unsigned* n, double* percent) {
+  const size_t at = line.find(" answers from a repeater (");
+  if (at == std::string::npos) return false;
+  const size_t start = line.rfind(", ", at);
+  return start != std::string::npos &&
+         std::sscanf(line.c_str() + start + 2, "%u answers from a repeater (%lf%%)", n, percent) == 2;
+}
+}  // namespace
+
+// A main logs its repeaters joining and leaving and relaying starting and stopping, once each, named by the
+// serial an auto repeater sends; nothing while that stays the same, and at most a line in 30 s.
+TEST_F(Doorman, AMainLogsItsRepeatersJoiningLeavingAndRelaying) {
+  Plug("A", L"TESTA");
+  RepeaterFirmware fw{false, 0, RepeaterFirmware::kMainBase, &t, t};
+  fw.mask = 0;
+  fw.firmware = 0x0033;   // repeaters that join on their own: from 0x0032
+  fake::onWrite = [&fw](fake::Handle& h, const std::vector<uint8_t>& w) { fw(h, w); };
+  const auto run = [&](double seconds) { for (const double end = t + seconds; t < end;) Step(); };
+  const auto lines = [&] { return sink.CountContaining("Doorman Dongle OHDG-TESTA: repeaters in use"); };
+  const std::string head = "Doorman Dongle OHDG-TESTA: repeaters in use ";
+  run(10);
+  ASSERT_EQ(sink.Count("Doorman Dongle OHDG-TESTA: main, repeaters in use 0x0"), 1u);
+  EXPECT_EQ(lines(), 0u) << "none in use, as at the open";
+  fw.mask = 1; fw.autoBase = 0x5A5A0001; fw.autoId = 0x0000C0DE;   // a spare dongle joins on its own
+  run(10);
+  EXPECT_EQ(sink.Count(head + "0x1, repeater 0 (0000C0DE) joined, standby"), 1u);
+  EXPECT_EQ(lines(), 1u) << "one line, with its serial";
+  run(60);
+  EXPECT_EQ(lines(), 1u) << "nothing while it stays as it is";
+  fw.relaying = true;
+  run(3);
+  EXPECT_EQ(sink.Count(head + "0x1, repeater 0 (0000C0DE), relaying"), 1u);
+  for (int i = 0; i < 20; ++i) { fw.relaying = !fw.relaying; run(1); }   // on and off
+  EXPECT_EQ(lines(), 2u) << "at most a line in 30 s";
+  fw.relaying = false;
+  run(15);
+  EXPECT_EQ(sink.Count(head + "0x1, repeater 0 (0000C0DE), standby"), 1u) << "then the state at the end";
+  EXPECT_EQ(lines(), 3u);
+  fw.mask = 0; fw.autoBase = fw.autoId = 0;   // gone (unplugged, out of range)
+  run(35);
+  EXPECT_EQ(sink.Count(head + "0x0, repeater 0 (0000C0DE) left"), 1u);
+  EXPECT_EQ(lines(), 4u);
+}
+
+// With a repeater in use, each slot's entry in the 30 s line counts the answers taken from it, and that against
+// the slot's answers. Without one the line stays as it was, for the tools that read it.
+TEST_F(Doorman, The30sLinkLineCountsAnswersFromARepeater) {
+  Plug("A", L"TESTA");
+  RepeaterFirmware fw{false, 0, RepeaterFirmware::kMainBase, &t, t};
+  fw.mask = 0;
+  fake::onWrite = [&fw](fake::Handle& h, const std::vector<uint8_t>& w) { fw(h, w); };
+  const auto run = [&](double seconds) { for (const double end = t + seconds; t < end;) Step(); };
+  Step();
+  Queue("A0", Live(0b1, 0b1));
+  Step();
+  Queue("A0", Ident(0, kA1));
+  run(100);
+  const std::string plain = "Doorman Dongle OHDG-TESTA link (30 s): slot 0: loss 10.0%, 0.0 kB/s, drops 0.0/s, rssi 0/0 dBm";
+  auto links = LinkLines(sink, "OHDG-TESTA");
+  ASSERT_GE(links.size(), 2u);
+  EXPECT_EQ(links.back(), plain) << "no repeater: as before";
+  const size_t before = links.size();
+  fw.mask = 1;   // 900 answers a second, 40 of them taken from the repeater
+  run(65);
+  links = LinkLines(sink, "OHDG-TESTA");
+  ASSERT_GE(links.size(), before + 2);
+  unsigned n = 0;
+  double percent = 0;
+  ASSERT_TRUE(FromRepeater(links.back(), &n, &percent)) << links.back();
+  EXPECT_NEAR(n, 40 * 30, 40 * 1.5);
+  EXPECT_NEAR(percent, 100.0 * 40 / 900, 0.3);
+  EXPECT_EQ(links.back().rfind(plain + ", ", 0), 0u) << "added at the end";
+  fw.mask = 0;
+  run(65);
+  links = LinkLines(sink, "OHDG-TESTA");
+  EXPECT_EQ(links.back(), plain) << "none in use for a whole 30 s: as before again";
 }

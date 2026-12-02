@@ -862,7 +862,7 @@ static int auto_may_listen(int n)
 enum { SY_ALONE, SY_LEAD, SY_FOLLOW };
 static GRP_M struct { uint32_t base, ms; uint8_t slot8, n, flags, r8; } sy_peer[SYNC_PEERS];
 static GRP_M uint8_t sy_mode, sy_cnt, sy_rank, sy_slot8, sy_n, sy_anchor_new, sy_d, sy_my_beacon;
-static GRP_M uint32_t sy_root, sy_root_ms, sy_disc_ms, sy_anchor, sy_tail, sy_hits, sy_lost;
+static GRP_M uint32_t sy_root, sy_root_ms, sy_disc_ms, sy_anchor, sy_tail, sy_hits, sy_lost, sy_lost_ms;
 static GRP_M int32_t sy_err;                   /* the last error found against the leader, us */
 static GRP_M uint16_t sy_need_slot;            /* the slot length this dongle needs alone */
 static GRP_M uint8_t sy_need_n;
@@ -950,7 +950,7 @@ static void sy_decide(int n, int sat)
   }
   (void)sat;
   if (!link_on || sy_off) { sy_mode = SY_ALONE; return; }      /* repeaters move its cycle: on its own */
-  if (sy_mode == SY_FOLLOW && (ms_ticks - sy_root_ms > SYNC_LOST_MS || sy_root != lowest)) { sy_mode = SY_ALONE; sy_lost++; }
+  if (sy_mode == SY_FOLLOW && (ms_ticks - sy_root_ms > SYNC_LOST_MS || sy_root != lowest)) { sy_mode = SY_ALONE; sy_lost++; sy_lost_ms = ms_ticks; }
   if (sy_mode != SY_FOLLOW) sy_mode = live && lowest == net_base ? SY_LEAD : SY_ALONE;
   if (sy_mode == SY_LEAD) {                                 /* the shared cycle: the most any of them needs */
     uint32_t sl8 = sy_need_slot / 8u + 1u, cnt = (uint32_t)n, r8 = sy_need_r8;
@@ -2052,7 +2052,9 @@ void link_poll(void)
     auto_listen_ms = ms_ticks;
     if (hear_busy_main(AUTO_LISTEN_US)) { auto_rep = 1; auto_busy_ms = ms_ticks; return; }   /* a repeater from the next call */
   }
-  if (sy_mode == SY_ALONE && n && !sy_off && ms_ticks - sy_disc_ms >= SYNC_DISCOVER_MS) {   /* other dongles to run in step with */
+  /* other dongles to run in step with: every SYNC_DISCOVER_MS, or every 0.5 s for 10 s after losing the leader */
+  if (sy_mode == SY_ALONE && n && !sy_off &&
+      ms_ticks - sy_disc_ms >= (sy_lost && ms_ticks - sy_lost_ms < 10000u ? 500u : SYNC_DISCOVER_MS)) {
     sy_disc_ms = ms_ticks;
     sy_listen(us_now() + SYNC_LISTEN_US, 1);
   }
@@ -2119,7 +2121,12 @@ void link_poll(void)
   cycle_len = period_us;
   late_tick(period_us, sat);                                /* off while relaying: early POLLs doubled the loss */
   if ((int32_t)(us_now() - t_c) > (int32_t)period_us || (int32_t)(t_c - us_now()) > (int32_t)period_us)
-  { t_c = us_now(); if (sync) sy_behind++; }               /* fell behind / first run: restart the plan */
+  {                                                         /* fell behind / first run: restart the plan */
+    t_c = us_now();
+    /* In step: back on the leader's grid at once (it's fixed; the last beacon still places it), not a random
+       start that missed its beacons until it counted as lost and was found again seconds later. */
+    if (sync) { sy_behind++; if (sy_mode == SY_FOLLOW) sy_anchor_new = 1; }
+  }
   if (sync && sy_mode == SY_FOLLOW && sy_anchor_new) {
     /* The leader's cycle starts at sy_anchor + j x P: this cycle is made longer (or, by a little, shorter) so
        the next one starts with one of them. Never longer than a POLL can say: the rest the cycle after. */

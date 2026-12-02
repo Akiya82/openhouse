@@ -226,6 +226,11 @@ class DoormanDongle {
     uint32_t polls = 0, respOk = 0, framesUp = 0, bytesUp = 0, drops = 0;
     double kBps = 0, fps = 0, loss = -1, dps = 0, pollsPs = 0, okPs = 0; int rssiD = 0, rssiT = 0;
     double relayedPs = -1, takenPs = -1;   // 0x3E page 1, per second: answers relayed by a repeater, and taken
+    // loss: over the last kLossWindow reads (~1 s apart): one second alone flashed red on a short burst the
+    // tracking never noticed
+    static constexpr int kLossWindow = 5;
+    std::array<uint32_t, kLossWindow> lossPolls{}, lossOk{};
+    int lossAt = 0, lossN = 0;
     uint32_t taken = 0, logTaken = 0; bool haveTaken = false;   // its total of answers taken, and at the 30 s line
     std::array<uint32_t, 15> raw{};   // the last 0x23 reply as is
     // Silent while connected: data stopped but the slot still answers. Logged (with the radio's own
@@ -387,6 +392,13 @@ class DoormanDongle {
   bool repPage0_ = false;                           // a 0x3E page 0 read since the role was read
   double repLogNext_ = 0, repNoSerialT_ = -1;   // repNoSerialT_: since when one that joined on its own has no serial
   bool repInWindow_ = false;
+  // In step with other dongles (cmd 0x44, firmware 0x0035+): read once a second, changes logged, so a report shows
+  // whether loss on every slot at once lines up with the dongles losing step.
+  void OnSyncStatus(const uint8_t* d);
+  int syncSeq_ = -1, syncMode_ = -1;
+  double nextSync_ = 0;
+  uint32_t syncLost_ = 0, syncBehind_ = 0, syncRoot_ = 0;
+  bool haveSync_ = false;
 };
 
 }  // namespace lh::usb

@@ -1814,6 +1814,17 @@ class Provider : public IServerTrackedDeviceProvider {
             if (r.firmwareOld || r.radioOld) old.insert(r.connected);
           }
           if (r.radioIncompatible && r.update != "none" && !updaterFor_.count(r.serial)) autoUpdating = r.serial;
+          // A dongle older than the radios' codec: it loses step with them on channel 15/16 bases. Updated on its
+          // own, once per dongle.
+          const std::string dongle = r.serial.substr(0, r.serial.find('/'));
+          if (r.firmware > 0 && r.firmware < DML_DONGLE_MIN && dongle.rfind("OHDG-", 0) == 0 && !updaterFor_.count(dongle)) {
+            char b[160];
+            std::snprintf(b, sizeof b, "Doorman Dongle %s: firmware 0x%04X is too old for this openhouse's radios; updating it",
+                          dongle.c_str(), unsigned(r.firmware));
+            Log(lh::LogLevel::Warn, b);
+            updaterFor_.insert(dongle);   // (logged once, with the window off too)
+            if (autoUpdating.empty()) autoUpdating = dongle;
+          }
         }
         // Its window: the update's progress, and the devices to turn on. Once per receiver: a device turned on
         // later starts it again, which hands over to the window if it's still open (one window at a time).

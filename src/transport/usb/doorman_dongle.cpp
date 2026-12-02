@@ -33,7 +33,7 @@ constexpr double kFeatureTimeout = 0.15;
 
 constexpr uint8_t kCmdChannels = 0x27, kCmdHopTuning = 0x30, kCmdHome = 0x36, kCmdRadios = 0x38, kCmdRejoin = 0x33, kCmdSetName = 0x34, kCmdGetName = 0x35, kCmdPacked = 0x37, kCmdInfo = 0x01;
 constexpr size_t kNameMax = 59;   // what the dongle keeps (link.c DML_NAME_MAX)
-constexpr uint8_t kCmdRole = 0x3F, kCmdRepStatus = 0x3D, kCmdRelay = 0x3E;   // repeaters (ai/doorman/protocol.md)
+constexpr uint8_t kCmdRole = 0x3F, kCmdRepStatus = 0x3D, kCmdRelay = 0x3E, kCmdSync = 0x44;   // repeaters (ai/doorman/protocol.md)
 constexpr uint8_t kCmdDown = 0x21, kCmdStats = 0x23, kCmdPair = 0x24, kCmdSlots = 0x25, kCmdLive = 0x29, kCmdIdent = 0x2A;
 
 uint32_t Rd32(const uint8_t* p) { uint32_t v; std::memcpy(&v, p, 4); return v; }
@@ -319,7 +319,7 @@ bool DoormanDongle::TakeOpened() {
   for (auto& s : slots_) {
     s.used = s.active = s.noIdent = false; s.identSeq = -1; s.identTries = 0;
     s.relayedPs = s.takenPs = -1; s.haveTaken = false;
-    s.haveStats = s.logHave = false;   // a reopened dongle may have restarted: its link stats start over
+    s.haveStats = s.logHave = false; s.lossN = s.lossAt = 0;   // a reopened dongle may have restarted: its link stats start over
   }
   for (int i = 0; i < kSlots; ++i) { frag_[i].clear(); packSeq_[i] = -1; }
   const uint8_t on = 1;
@@ -334,6 +334,7 @@ bool DoormanDongle::TakeOpened() {
   rep_ = {};
   satTotals_ = slotTotals_[0] = slotTotals_[1] = heardTotals_ = {};
   repPage0_ = repInWindow_ = false;
+  syncSeq_ = syncMode_ = -1; nextSync_ = 0; haveSync_ = false;
   log_(LogLevel::Info, "Doorman Dongle " + serial_ + " opened");
   return true;
 }
@@ -532,6 +533,11 @@ void DoormanDongle::Pump(double now) {
       Send(kCmdSlots, &first, 1);
       idsSeq_[page] = seq_;
     }
+  }
+  if (firmware_ >= 0x0035 && now >= nextSync_) {   // in step with other dongles: once a second
+    nextSync_ = now + 1.0;
+    Send(kCmdSync, nullptr, 0);
+    syncSeq_ = seq_;
   }
   if (now >= nextStats_) {             // one paired slot's counters every 1/kSlots s: each slot once a second
     nextStats_ = now + 1.0 / kSlots;
@@ -805,6 +811,9 @@ void DoormanDongle::OnReport(double t, const uint8_t* r, int n, bool last) {
       s.pairId = id;
       s.havePairId = true;
     }
+  } else if (r[0] == kCmdSync && syncSeq_ >= 0 && r[1] == (syncSeq_ & 0xff)) {
+    syncSeq_ = -1;
+    if (r[2] == 0 && n >= 3 + 34) OnSyncStatus(d);
   } else if (r[0] == kCmdStats && r[2] == 0 && n >= 63 && statsSeq_ >= 0 && r[1] == (statsSeq_ & 0xff)) {
     Slot& s = slots_[statsSeq_ >> 8];
     statsSeq_ = -1;
@@ -812,15 +821,22 @@ void DoormanDongle::OnReport(double t, const uint8_t* r, int n, bool last) {
     std::memcpy(v, d, sizeof v);
     // A dongle that restarted (reset, replugged) counts from 0 again: against the old totals the
     // first rates came out as ~4e9 (140,000 kB/s, 143M drops/s in the 30 s line). Both start over.
-    if (v[0] < s.polls || v[1] < s.respOk || v[5] < s.framesUp || v[6] < s.bytesUp || v[7] < s.drops)
+    if (v[0] < s.polls || v[1] < s.respOk || v[5] < s.framesUp || v[6] < s.bytesUp || v[7] < s.drops) {
       s.haveStats = s.logHave = false;
+      s.lossN = s.lossAt = 0;
+    }
     if (s.haveStats && t > s.statsT) {
       const double dt = t - s.statsT;
       const uint32_t dp = v[0] - s.polls, dok = v[1] - s.respOk;
       s.fps = (v[5] - s.framesUp) / dt;
       s.kBps = (v[6] - s.bytesUp) / dt / 1000;
       s.dps = (v[7] - s.drops) / dt;
-      s.loss = dp ? 100.0 * (1.0 - double(std::min(dok, dp)) / dp) : -1;
+      s.lossPolls[size_t(s.lossAt)] = dp; s.lossOk[size_t(s.lossAt)] = std::min(dok, dp);
+      s.lossAt = (s.lossAt + 1) % Slot::kLossWindow;
+      s.lossN = std::min(s.lossN + 1, Slot::kLossWindow);
+      uint64_t polls = 0, ok = 0;
+      for (int k = 0; k < s.lossN; ++k) { polls += s.lossPolls[size_t(k)]; ok += s.lossOk[size_t(k)]; }
+      s.loss = polls ? 100.0 * (1.0 - double(ok) / double(polls)) : -1;
     }
     if (s.haveStats && t > s.statsT) {
       s.pollsPs = (v[0] - s.polls) / (t - s.statsT);
@@ -1089,6 +1105,34 @@ void DoormanDongle::LogRepeaters(double now) {
   log_(LogLevel::Info, line);
   repLogged_ = cur;
   repLogNext_ = now + 30;
+}
+
+// cmd 0x44: [mode 0 alone / 1 leading / 2 following][rank][cycle][slot/8][count][error s16][corrections u32]
+// [leader lost u32][leader base u32][beacon lag][heard][windows u32][leader heard u32][cycle restarts u32][room/8]
+void DoormanDongle::OnSyncStatus(const uint8_t* d) {
+  const int mode = d[0];
+  int16_t err;
+  std::memcpy(&err, d + 5, 2);
+  const uint32_t lost = Rd32(d + 11), root = Rd32(d + 15), behind = Rd32(d + 29);
+  const std::string who = "Doorman Dongle " + serial_;
+  if (haveSync_) {
+    if (lost > syncLost_)
+      log_(LogLevel::Warn, who + ": lost the leading dongle's timing" + (lost - syncLost_ > 1 ? " (" + std::to_string(lost - syncLost_) + " times)" : std::string()) +
+                               ", on its own until it hears it again");
+    if (behind > syncBehind_)
+      log_(LogLevel::Warn, who + ": its cycle fell behind and restarted" +
+                               (behind - syncBehind_ > 1 ? " (" + std::to_string(behind - syncBehind_) + " times)" : std::string()) + " while in step");
+  }
+  if (!haveSync_ || mode != syncMode_ || (mode == 2 && root != syncRoot_)) {
+    char b[160];
+    if (mode == 1) std::snprintf(b, sizeof b, ": in step, leading (%u other dongle%s, slot %u us x %u)", unsigned(d[20]), d[20] == 1 ? "" : "s",
+                                 unsigned(d[3]) * 8u, unsigned(d[4]));
+    else if (mode == 2) std::snprintf(b, sizeof b, ": in step, following the dongle with network base %08X (rank %u, error %+d us)",
+                                      unsigned(root), unsigned(d[1]), int(err));
+    else std::snprintf(b, sizeof b, ": on its own (no other dongle in step)");
+    if (haveSync_ || mode != 0) log_(LogLevel::Info, who + b);
+  }
+  haveSync_ = true; syncMode_ = mode; syncLost_ = lost; syncBehind_ = behind; syncRoot_ = root;
 }
 
 void DoormanDongle::OnFrame(int slot, double t, const uint8_t* f, int n, bool last) {

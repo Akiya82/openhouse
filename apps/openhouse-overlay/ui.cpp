@@ -275,6 +275,7 @@ void Ui::Poll(double now) {
   now_ = now;
   client_.Poll(now);
   PollBaseChannels();
+  CheckInterference(client_.Current());
   for (const auto& r : client_.TakeReplies()) {
     const auto it = pending_.find(r.id);
     const std::string what = it == pending_.end() ? "command" : it->second;
@@ -1134,6 +1135,38 @@ void Ui::CheckRepeaters(const State& s) {
       alerts_.push_back(v.main + " and " + v.name + " have low signal, bring them closer");
     }
   }
+}
+
+// Strong signal both ways and still high loss, on most of a dongle's devices: not distance but something next to
+// the dongle (a Wi-Fi router, a speaker on Wi-Fi, a USB 3 port). Only loss high enough to feel, held for ~30 s,
+// and one notification every 15 minutes at most.
+void Ui::CheckInterference(const State& s) {
+  constexpr double kLoss = 20, kStrong = -60, kEvery = 15 * 60, kTau = 30;
+  if (interferenceT_ < 0) interferenceT_ = now_;
+  const double dt = std::clamp(now_ - interferenceT_, 0.0, 5.0);
+  interferenceT_ = now_;
+  if (dt <= 0 || !client_.FreshState(HostClockSeconds())) return;
+  struct Count { int strong = 0, lossy = 0; double loss = 0; };
+  std::map<std::string, Count> dongles;
+  for (const auto& r : s.receivers) {
+    if (r.serial.rfind("OHDG-", 0) != 0 || r.connected.empty() || r.loss < 0) continue;
+    if (r.rssiDongle == 0 || r.rssiDongle < kStrong || r.rssiDevice == 0 || r.rssiDevice < kStrong) continue;
+    Count& c = dongles[r.serial.substr(0, r.serial.find('/'))];
+    c.strong++; c.loss += r.loss;
+  }
+  const double a = 1 - std::exp(-dt / kTau);
+  for (auto& [dongle, c] : dongles) {
+    double& avg = lossAvg_[dongle];
+    avg += a * (c.loss / c.strong - avg);
+    lossSeen_[dongle] = now_;
+    if (c.strong >= 1 && avg >= kLoss && now_ - interferenceTold_ >= kEvery) {
+      interferenceTold_ = now_;
+      alerts_.push_back("Doorman Dongle " + dongle.substr(5, 4) + " is getting interference. Move it away from Wi-Fi routers, "
+                        "speakers and other wireless devices.");
+    }
+  }
+  for (auto it = lossAvg_.begin(); it != lossAvg_.end();)   // unplugged or nothing connected: start over
+    it = now_ - lossSeen_[it->first] > 10 ? (lossSeen_.erase(it->first), lossAvg_.erase(it)) : std::next(it);
 }
 
 void Ui::Dongles() {

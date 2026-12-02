@@ -62,6 +62,10 @@ class Ui {
   void RepeaterLine(const RepeaterView& v);
   void CheckRepeaters(const viewer::State& s);
   std::map<std::string, double> weakSince_, weakTold_;
+  // Interference at a dongle: strong signal both ways, high loss (per dongle: loss averaged over ~30 s)
+  void CheckInterference(const viewer::State& s);
+  std::map<std::string, double> lossAvg_, lossSeen_;
+  double interferenceTold_ = -1e9, interferenceT_ = -1;
   std::vector<std::string> alerts_;
   void Map();
   void SettingsPage();

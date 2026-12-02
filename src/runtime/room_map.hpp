@@ -62,7 +62,10 @@ Eigen::Matrix3d Leveling(double pitch, double roll, int method);
 
 class RoomMap {
  public:
-  static inline double (*clockForTest)() = nullptr;  // tests: a clock they move
+  // Tests: a clock they move (nullptr: the system clock). A function, not a public variable:
+  // the Windows tests link lh.dll, and a variable defined in this header is a second copy in
+  // the test executable, one Now() never reads.
+  static void SetClockForTest(double (*clock)());
   static constexpr int kMinLocateKeyframes = 12;  // keyframes before the solver first places a base
   // Persistence (own format). Missing file = empty map, not an error.
   bool Load(const std::string& path, std::string* error = nullptr);

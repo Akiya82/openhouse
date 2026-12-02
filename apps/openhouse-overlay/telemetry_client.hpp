@@ -54,6 +54,10 @@ struct Receiver {
   int firmware = 0;                            // Doorman: the dongle's firmware, 0 unknown
   uint32_t radio = 0;                          // Doorman: the device's radio firmware, 0 unknown
   bool firmwareOld = false, radioOld = false;  // older than what the driver came with
+  bool radioIncompatible = false;              // too old to track with until it's updated
+  std::string update;                          // its radio's update (lh/telemetry.hpp), "" none
+  float updateProgress = 0;
+  std::string updateError;
   // On a main with repeaters in use (else -1): answers per second taken from a repeater, their share of
   // the slot's answers (%), and the loss there would be without them
   double viaRepeater = -1, viaRepeaterShare = -1, lossAlone = -1;

@@ -19,6 +19,7 @@
 #include "common/desktop_identity.hpp"
 #include "common/ui_scale.hpp"
 #include "logo_rgba.h"
+#include "system.hpp"
 #include "ui.hpp"
 
 #ifdef _WIN32
@@ -171,6 +172,15 @@ int main(int argc, char** argv) {
     }
 #endif
     mode = "--dongles";   // not in a job (or no breakaway allowed): run here
+  }
+  // The dongle update (SteamVR's Update button, the overlay's firmware warning): openhouse-updater's,
+  // which works with VR running. This installer's own pages only for a package without it.
+  if (mode == "--dongles") {
+    if (const auto updater = openhouse::installer::UpdaterApp(); !updater.empty()) {
+      openhouse::installer::StartApp(updater);
+      std::this_thread::sleep_for(std::chrono::milliseconds(500));   // StartApp's thread starts it
+      return 0;
+    }
   }
   return Run(mode);
 }

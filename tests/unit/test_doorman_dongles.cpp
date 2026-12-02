@@ -23,6 +23,8 @@
 #include <hidapi/hidapi.h>
 
 #include "usb_transport.hpp"
+#include "doorman_dongle.hpp"
+#include "../../doorman/common/doorman_versions.h"
 
 namespace fake {
 struct Interface {
@@ -263,6 +265,8 @@ std::string Serial(uint32_t id) {
 struct Sink : lh::InputSinkBase {
   lh::usb::UsbTransport* transport = nullptr;
   std::vector<std::string> attached, detached, logs;
+  int imuSamples = 0;
+  void OnImu(const lh::DeviceId&, const lh::ImuSample&) override { ++imuSamples; }
   void OnDeviceAttached(const lh::DeviceId& id, const std::string&) override { attached.push_back(id); }
   // SessionImpl forwards detach notifications to the transport.
   void OnDeviceDetached(const lh::DeviceId& id) override {
@@ -649,20 +653,17 @@ struct PlannerRun {
 };
 std::array<uint8_t, 16> Flat(uint8_t pct) { std::array<uint8_t, 16> a; a.fill(pct); return a; }
 
-TEST(DoormanHomesPlan, ADongleShortOfGoodChannelsTakesASpareAndGivesBackItsWorst) {
+TEST(DoormanHomesPlan, ADongleShortOfGoodChannelsTakesTheChannelAtTheBorder) {
   PlannerRun r;
   ASSERT_EQ(r.homes, (std::vector<uint16_t>{0x00FF, 0xFF00}));
   // Wi-Fi on A's lower channels: A switched off 0-4 and has 3 good ones left; B is clean.
   r.Run(60, {Flat(3), Flat(3)}, {0x001F, 0});
   ASSERT_FALSE(r.changes.empty());
-  EXPECT_EQ(__builtin_popcount(r.homes[0]), 8);   // homes keep their size
-  EXPECT_EQ(__builtin_popcount(r.homes[1]), 8);
-  EXPECT_EQ(r.homes[0] & r.homes[1], 0);           // and never share a channel
-  EXPECT_NE(r.homes[0] & 0xFF00, 0);               // A has one of B's
-  EXPECT_NE(r.homes[1] & 0x001F, 0);               // B took one A had switched off
+  // A takes B's channel next to its own (8): the homes stay two blocks
+  EXPECT_EQ(r.homes, (std::vector<uint16_t>{0x01FF, 0xFE00}));
   EXPECT_EQ(r.changes.size(), 1u);                 // with 4 good channels again, A is fine
   const auto settled = r.homes;
-  r.Run(120, {Flat(3), Flat(3)}, {uint16_t(r.homes[0] & 0x001F), 0});   // what it gave back is B's now
+  r.Run(120, {Flat(3), Flat(3)}, {0x001F, 0});
   EXPECT_EQ(r.changes.size(), 1u);
   EXPECT_EQ(r.homes, settled);
 }
@@ -824,9 +825,28 @@ TEST(DoormanHomesPlan, RebalanceNeverIntroducesBlacklistedChannels) {
   EXPECT_EQ(homes[0] & 0x000F, 0);
   EXPECT_EQ(homes[1] & 0x000F, 0);
   EXPECT_EQ(homes[0] & homes[1], 0);
-  EXPECT_EQ(lh::usb::DoormanPopcount(homes[0]), 6);
-  EXPECT_EQ(lh::usb::DoormanPopcount(homes[1]), 6);
-  EXPECT_NE(homes[0] & 0xFC00, 0);  // A received a spare from B
+  EXPECT_EQ(homes[0], 0x07F0);  // A took B's channel at the border
+  EXPECT_EQ(homes[1], 0xF800);
+}
+
+// Two dongles side by side deafen each other on neighbouring channels: swaps move the border between their
+// homes, never interleave them (the report: 00FF/FF00 became 21DD/DE22 and loss rose to 30-40%).
+TEST(DoormanHomesPlan, SwapsKeepHomesApart) {
+  lh::usb::DoormanHomePlanner planner;
+  auto homes = planner.Homes({"A", "B"}, 0);
+  ASSERT_EQ(homes, (std::vector<uint16_t>{0x00FF, 0xFF00}));
+  // A loses channels in the middle of its block, B has all good: A takes some of B's
+  for (double t = 10; t < 400; t += 2) {
+    planner.Observe("A", uint16_t(homes[0] & ~0x007C), Flat(3), t);
+    planner.Observe("B", homes[1], Flat(3), t);
+    homes = planner.Homes({"A", "B"}, t);
+  }
+  EXPECT_EQ(homes[0] & homes[1], 0);
+  int neighbours = 0;
+  for (int k = 0; k + 1 < 16; ++k)
+    neighbours += (((homes[0] >> k) & 1) && ((homes[1] >> (k + 1)) & 1)) + (((homes[1] >> k) & 1) && ((homes[0] >> (k + 1)) & 1));
+  EXPECT_LE(neighbours, 1) << std::hex << homes[0] << " " << homes[1];
+  EXPECT_NE(homes[0] & 0xFF00, 0);  // A did get some of B's channels
 }
 
 TEST(DoormanHomesPlan, InvalidPolicyBelowFiveChannelsFallsBackSafely) {
@@ -1845,4 +1865,176 @@ TEST_F(Doorman, SingleDongleLogs30sChannelSummaryAlongsideLinkStats) {
   Access::Pump(*transport, t);
   EXPECT_EQ(sink.CountContaining("link (30 s): slot 0: loss 2.0%, 5.0 kB/s, drops 0.0/s"), 1u);
   EXPECT_EQ(sink.CountContaining("channels (30 s): home FFFF, mask FFFC (14/16 on), avg loss%: 2404=off 2409=off 2414=4"), 1u);
+}
+
+// ---- device radio updates over the air ----
+namespace {
+// A VIVE Tracker 1.0 style radio image (app at 0x400): small, so a test sends it in a few dozen blocks.
+std::string TestRadioImage(uint32_t version) {
+  std::string img(0x480, '\0');
+  auto put = [&](size_t at, uint32_t v) { for (int b = 0; b < 4; ++b) img[at + size_t(b)] = char(v >> (8 * b)); };
+  put(0x00, 0x20003000);   // stack
+  put(0x04, 0x00000401);   // reset, in the app
+  put(0x10, 0x480);        // length
+  put(0x18, version);
+  for (size_t i = 0x40; i < img.size(); ++i) img[i] = char(i * 7);
+  return img;
+}
+// The radio's updater (radio-fw air_update) and its 'X' version, for one slot of dongle "A".
+struct FakeRadio {
+  int slot = 1;
+  uint32_t version = 0;
+  bool answersRestart = true;   // 'R' (radios without it are turned off instead)
+  std::string staged, committedSig;
+  bool open = false, committed = false, restartAsked = false, poweredOff = false;
+  void Reply(const std::vector<uint8_t>& frame) {
+    fake::Handle* h = fake::Open("A" + std::to_string(slot % 4));
+    if (h) h->input.push_back(Stream(slot, frame));
+  }
+  void operator()(fake::Handle& h, const std::vector<uint8_t>& w) {
+    if (h.path != "A0" || w.size() < 6 || w[1] != 0x21 || w[3] != slot) return;
+    const std::vector<uint8_t> f(w.begin() + 5, w.begin() + 5 + w[4]);
+    if (f.size() >= 3 && f[0] == 'P' && f[1] == 0x9f) { poweredOff = true; return; }
+    if (f.size() < 2 || f[0] != 0xF0) return;
+    std::vector<uint8_t> r = {0xF0, f[1], 0};
+    switch (f[1]) {
+      case 'X': r = {0xF0, 'X', uint8_t(version), uint8_t(version >> 8), uint8_t(version >> 16), uint8_t(version >> 24)}; break;
+      case 'Y': open = true; staged.clear(); break;
+      case 'Z': {
+        uint32_t off = 0;
+        std::memcpy(&off, f.data() + 2, 4);
+        if (!open || off != staged.size()) r[2] = 3;
+        else staged.append(f.begin() + 6, f.end());
+        const uint32_t at = uint32_t(staged.size());
+        for (int b = 0; b < 4; ++b) r.push_back(uint8_t(at >> (8 * b)));
+        break;
+      }
+      case '[': committedSig.assign(f.begin() + 2, f.end()); committed = true; break;
+      case 'R': if (!answersRestart) return; restartAsked = true; break;
+      default: return;
+    }
+    Reply(r);
+  }
+};
+}  // namespace
+
+class DoormanRadioUpdate : public Doorman {
+ protected:
+  fs::path images;
+  FakeRadio radio;
+  void SetUp() override {
+    Doorman::SetUp();
+    images = configs / "radio";
+    fs::create_directories(images);
+    std::ofstream(images / "doorman-radio-neo.bin", std::ios::binary) << TestRadioImage(DML_VERSION_HTC);
+  }
+  void Restart(bool autoUpdate) {
+    transport->Stop();
+    lh::usb::UsbTransportOptions options;
+    options.steamLighthouseConfigDir = configs.string();
+    options.radioImageDir = images.string();
+    options.autoRadioUpdate = autoUpdate;
+    transport = std::make_unique<lh::usb::UsbTransport>(&sink, options);
+    sink.transport = transport.get();
+    fake::onWrite = std::ref(radio);
+  }
+  lh::usb::UsbTransport::Receiver Slot1() {
+    for (const auto& r : transport->Receivers())
+      if (r.serial == "OHDG-TESTA/1") return r;
+    return {};
+  }
+  void StepUntil(const std::function<bool()>& done, int steps = 400) {
+    for (int i = 0; i < steps && !done(); ++i) Step();
+  }
+};
+
+TEST_F(DoormanRadioUpdate, AnIncompatibleRadioIsUpdatedOnItsOwnAndRestarts) {
+  radio.version = DML_RADIO_MIN_HTC - 1;   // older than this driver's dongles can talk to
+  Restart(true);
+  Plug("A", L"TESTA");
+  Step();
+  Connect("A", 1, kA1, 0b10);
+  StepUntil([&] { return Slot1().radio != 0; });
+  EXPECT_TRUE(Slot1().radioIncompatible);
+  EXPECT_EQ(sink.CountContaining("is too old for this openhouse"), 1u);
+  // Its data isn't taken while it's too old: no IMU reaches the device, though it's listed.
+  for (int k = 0; k < 5; ++k) { Queue("A1", Imu(1, uint8_t(k))); Step(); }
+  EXPECT_EQ(sink.imuSamples, 0);
+  EXPECT_EQ(EndpointsOf(Serial(kA1)), 3u);
+  StepUntil([&] { return radio.restartAsked; });
+  ASSERT_TRUE(radio.committed);
+  EXPECT_EQ(radio.staged.substr(0, 0x480), TestRadioImage(DML_VERSION_HTC));
+  EXPECT_EQ(radio.committedSig, lh::radio::Signature(TestRadioImage(DML_VERSION_HTC)));
+  StepUntil([&] { return Slot1().update == "turnOn"; }, 10);   // the slot table refreshes each second
+  EXPECT_EQ(Slot1().update, "turnOn");   // restarting: waits for it to come back
+  // It restarts: gone, back with the new radio.
+  radio.version = DML_VERSION_HTC;
+  Queue("A0", Live(0));
+  Step(); Step();
+  Connect("A", 1, kA1, 0b10);
+  StepUntil([&] { return Slot1().update == "done"; }, 60);
+  EXPECT_EQ(Slot1().update, "done");
+  EXPECT_FALSE(Slot1().radioIncompatible);
+  EXPECT_FALSE(radio.poweredOff);
+}
+
+TEST_F(DoormanRadioUpdate, AnOldButCompatibleRadioWaitsToBeAsked) {
+  radio.version = DML_RADIO_MIN_HTC;   // older than the driver's own only if MIN < current
+  Restart(true);
+  Plug("A", L"TESTA");
+  Step();
+  Connect("A", 1, kA1, 0b10);
+  StepUntil([&] { return Slot1().radio != 0; });
+  for (int i = 0; i < 20; ++i) Step();
+  EXPECT_FALSE(radio.open);   // not on its own
+  for (int k = 0; k < 5; ++k) { Queue("A1", Imu(1, uint8_t(k))); Step(); }
+  EXPECT_GT(sink.imuSamples, 0);   // a compatible radio's data is taken
+  ASSERT_TRUE(transport->StartRadioUpdate("OHDG-TESTA/1"));
+  StepUntil([&] { return radio.committed; });
+  EXPECT_TRUE(radio.committed);
+}
+
+TEST_F(DoormanRadioUpdate, ARadioWithoutRestartIsTurnedOffToInstall) {
+  radio.version = DML_RADIO_MIN_HTC - 1;
+  radio.answersRestart = false;
+  Restart(true);
+  Plug("A", L"TESTA");
+  Step();
+  Connect("A", 1, kA1, 0b10);
+  StepUntil([&] { return radio.poweredOff; });
+  EXPECT_TRUE(radio.poweredOff);
+  StepUntil([&] { return Slot1().update == "turnOn"; }, 10);
+  EXPECT_EQ(Slot1().update, "turnOn");
+}
+
+TEST_F(DoormanRadioUpdate, WithoutAnImageItFailsAndSaysWhy) {
+  fs::remove(images / "doorman-radio-neo.bin");
+  lh::usb::SetRadioImageDirectory("");   // forget the image loaded by an earlier test
+  radio.version = DML_RADIO_MIN_HTC - 1;
+  Restart(true);
+  Plug("A", L"TESTA");
+  Step();
+  Connect("A", 1, kA1, 0b10);
+  StepUntil([&] { return Slot1().update == "failed"; }, 60);
+  EXPECT_EQ(Slot1().update, "failed");
+  EXPECT_NE(Slot1().updateError.find("missing"), std::string::npos) << Slot1().updateError;
+  EXPECT_FALSE(radio.open);
+}
+
+// openhouse-updater writing a dongle's firmware: the transport lets go of it until it's given back.
+TEST_F(Doorman, AHeldDongleIsClosedUntilTakenBack) {
+  Plug("A", L"TESTA");
+  Step();
+  Connect("A", 1, kA1, 0b10);
+  ASSERT_NE(fake::Open("A0"), nullptr);
+  ASSERT_EQ(EndpointsOf(Serial(kA1)), 3u);
+  transport->HoldDoormanDongle("OHDG-TESTA", 120);
+  Step(); Step();
+  EXPECT_EQ(fake::Open("A0"), nullptr);       // every handle closed
+  EXPECT_EQ(EndpointsOf(Serial(kA1)), 0u);    // its device dropped
+  for (int i = 0; i < 5; ++i) Step();
+  EXPECT_EQ(fake::Open("A0"), nullptr);       // and not opened again by the scans
+  transport->HoldDoormanDongle("OHDG-TESTA", 0);
+  for (int i = 0; i < 10 && !fake::Open("A0"); ++i) Step();
+  EXPECT_NE(fake::Open("A0"), nullptr);
 }

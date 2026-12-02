@@ -9,10 +9,13 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
 #include <future>
+#include <iterator>
 #include <system_error>
 #include <utility>
 
+#include "common/radio_image.hpp"
 #include "device_config.hpp"
 #include "platform/platform.hpp"
 #include "usb_transport.hpp"
@@ -65,10 +68,55 @@ int DoormanInterfaceCount(unsigned short firmware) { return firmware >= 0x002B ?
 bool DongleOutdated(int firmware) { return firmware > 0 && firmware < DONGLE_FW_VERSION; }
 // Only radios running openhouse's firmware (0x6A Index family, 0x0A HTC): a stock radio is the
 // installer's to replace by cable, not an update.
-bool RadioOutdated(uint32_t radio) {
-  if (radio >> 24 == DML_VERSION_IDX >> 24) return radio < DML_VERSION_IDX;
-  if (radio >> 24 == DML_VERSION_HTC >> 24) return radio < DML_VERSION_HTC;
-  return false;
+bool RadioOutdated(uint32_t radio) { return radio::Outdated(radio); }
+
+namespace {
+std::mutex g_radioMutex;
+std::string g_radioDir;
+std::map<int, std::shared_ptr<const radio::Image>> g_radioImages;   // by family, loaded once
+}  // namespace
+
+void SetRadioImageDirectory(const std::string& dir) {
+  std::lock_guard lock(g_radioMutex);
+  if (dir == g_radioDir) return;
+  g_radioDir = dir;
+  g_radioImages.clear();
+}
+
+std::shared_ptr<const radio::Image> RadioImageFor(uint32_t version, std::string* error) {
+  const radio::Family family = radio::FamilyOf(version);
+  if (family == radio::Family::Unsupported) { *error = "not an openhouse radio"; return nullptr; }
+  std::lock_guard lock(g_radioMutex);
+  if (auto it = g_radioImages.find(int(family)); it != g_radioImages.end()) return it->second;
+  if (g_radioDir.empty()) { *error = "no radio firmware here (reinstall openhouse)"; return nullptr; }
+  const std::string path = g_radioDir + "/" + radio::FileName(family);
+  std::string bytes;
+  {
+    std::ifstream in(platform::FsPath(path), std::ios::binary);
+    bytes.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+  }
+  auto image = std::make_shared<radio::Image>();
+  if (bytes.empty() || !radio::Parse(bytes, image.get(), error) || image->family != family) {
+    if (bytes.empty()) *error = std::string(radio::FileName(family)) + " is missing (reinstall openhouse)";
+    else if (error->empty()) *error = std::string(radio::FileName(family)) + " is for another radio";
+    return nullptr;
+  }
+  g_radioImages[int(family)] = image;
+  return image;
+}
+
+const char* RadioUpdateStateName(RadioUpdateState s) {
+  switch (s) {
+    case RadioUpdateState::None: return "none";
+    case RadioUpdateState::WaitingForDevice: return "waiting";
+    case RadioUpdateState::Sending: return "sending";
+    case RadioUpdateState::Checking: return "checking";
+    case RadioUpdateState::Restarting: return "restarting";
+    case RadioUpdateState::TurnOn: return "turnOn";
+    case RadioUpdateState::Done: return "done";
+    case RadioUpdateState::Failed: return "failed";
+  }
+  return "none";
 }
 
 std::vector<DoormanDongleFound> FindDoormanDongles(const std::vector<HidEntry>& list, std::map<std::string, int>* shared) {
@@ -414,6 +462,7 @@ void DoormanDongle::SetHopTuning(const DoormanChannelPolicy::HopTuning& tuning) 
 void DoormanDongle::Pump(double now) {
   if (!dev_ && !TakeOpened()) return;   // the transport opens it again when it's listed again
   if (writeFailed_) { Drop(); return; }   // unplugged: the writer saw it first
+  for (int i = 0; i < slotCount_; ++i) RunRadioUpdate(i, now);
   if (watchChannels_ && firmware_ >= 0x002F && now >= nextChannels_) {
     nextChannels_ = now + 2.0;   // the dongle's own round
     Send(kCmdChannels, nullptr, 0);
@@ -989,6 +1038,10 @@ void DoormanDongle::OnFrame(int slot, double t, const uint8_t* f, int n, bool la
     s.streamed = true;
   }
   if (f[0] == 0xF0 && n >= 6 && f[1] == 'X') { OnRadioStatus(slot, f, n); return; }   // older radios: version only
+  if (f[0] == 0xF0 && n >= 3 && (f[1] == 'Y' || f[1] == 'Z' || f[1] == '[' || f[1] == 'R')) { OnAirReply(slot, t, f, n); return; }
+  // A radio too old for this dongle's air codec: its device is listed but not tracked (its data
+  // can't be trusted) until the radio is updated.
+  if (radio::Incompatible(s.radio) && (f[0] == 'p' || f[0] == 'q' || f[0] == 's')) return;
   switch (f[0]) {
     case 0xC4: {
       if (n < 2) return;
@@ -1491,11 +1544,215 @@ void DoormanDongle::RefreshStatsCache() {     // reader thread: slots_ is its ow
     st.dongleFirmware = firmware_; st.dongleOld = DongleOutdated(firmware_);
     st.radio = s.active && s.radio ? s.radio : s.used ? s.storedRadio : 0;
     st.radioOld = RadioOutdated(st.radio);
+    st.radioIncompatible = radio::Incompatible(st.radio);
+    st.update = s.job.state;
+    st.updateProgress = s.job.padded.empty() ? 0.f : float(s.job.offset) / float(s.job.padded.size());
+    st.updateError = s.job.error;
     out.push_back(st);
   }
   std::lock_guard lock(mutex_);
   statsCache_.swap(out);
   repCache_ = rep_;
+}
+
+
+// ---- device radio updates over the air ----
+// The radio's own updater (radio-fw main.c air_update, downlink op 0xF0): 'Y' opens its staging area,
+// 'Z' [offset u32][block] writes the next block, '[' [signature] checks it and marks it to install,
+// 'R' restarts the radio, whose bootloader then installs it. The device stays on through all of it.
+
+bool DoormanDongle::StartRadioUpdate(int slot) {
+  if (slot < 0 || slot >= kSlots) return false;
+  std::lock_guard lock(mutex_);
+  wantRadioUpdate_[size_t(slot)] = true;
+  return true;
+}
+
+void DoormanDongle::AirSend(int slot, double now, const std::string& request) {
+  Slot& s = slots_[slot];
+  s.job.request = request;
+  s.job.sentT = now;
+  Downlink(slot, reinterpret_cast<const uint8_t*>(request.data()), request.size());
+}
+
+void DoormanDongle::EndRadioUpdate(int slot, double now, RadioUpdateState state, const std::string& error) {
+  Slot& s = slots_[slot];
+  s.job.state = state;
+  s.job.error = error;
+  s.job.endT = now;
+  s.job.request.clear();
+  const std::string who = s.serial.empty() ? "Doorman Dongle " + serial_ + " slot " + std::to_string(slot) : std::string(s.serial);
+  if (state == RadioUpdateState::Done) {
+    // the dongle remembers it (shown while it's off; firmware 0x002D+), now that the radio runs it: a staged
+    // image never installed read as updated before
+    uint8_t set[5] = {uint8_t(slot)};
+    const uint32_t v = s.radio;
+    std::memcpy(set + 1, &v, 4);
+    Send(0x39, set, sizeof set);
+    char b[96];
+    std::snprintf(b, sizeof b, ": radio updated to 0x%08X", unsigned(s.radio));
+    log_(LogLevel::Info, who + b);
+  } else if (state == RadioUpdateState::Failed) {
+    log_(LogLevel::Error, who + ": radio update failed: " + error);
+  } else if (state == RadioUpdateState::TurnOn) {
+    log_(LogLevel::Warn, who + ": radio update sent; turn the device on to finish it");
+  }
+}
+
+void DoormanDongle::BeginRadioUpdate(int slot, double now) {
+  Slot& s = slots_[slot];
+  std::string error;
+  auto image = RadioImageFor(s.radio, &error);
+  if (!image) { EndRadioUpdate(slot, now, RadioUpdateState::Failed, error); return; }
+  s.job.image = image;
+  s.job.padded = image->data;
+  s.job.padded.resize((s.job.padded.size() + 3) & ~size_t(3), '\xFF');
+  s.job.offset = 0;
+  s.job.tries = 0;
+  s.job.error.clear();
+  s.job.state = RadioUpdateState::Sending;
+  char b[120];
+  std::snprintf(b, sizeof b, ": updating its radio 0x%08X to 0x%08X", unsigned(s.radio), unsigned(image->version));
+  log_(LogLevel::Info, (s.serial.empty() ? "Doorman Dongle " + serial_ + " slot " + std::to_string(slot) : std::string(s.serial)) + b);
+  AirSend(slot, now, std::string("\xF0Y", 2));
+}
+
+void DoormanDongle::RunRadioUpdate(int slot, double now) {
+  Slot& s = slots_[slot];
+  auto& job = s.job;
+  bool want = false;
+  {
+    std::lock_guard lock(mutex_);
+    want = wantRadioUpdate_[size_t(slot)];
+    wantRadioUpdate_[size_t(slot)] = false;
+  }
+  const bool idle = job.state == RadioUpdateState::None || job.state == RadioUpdateState::Done ||
+                    job.state == RadioUpdateState::Failed;
+  // On its own: a radio too old to track with, once a minute at most after a failed try.
+  if (!want && idle && autoRadioUpdate_ && s.active && radio::Incompatible(s.radio) &&
+      (job.state != RadioUpdateState::Failed || now - job.endT > 60)) {
+    want = true;
+    job.automatic = true;
+  }
+  if (radio::Incompatible(s.radio) && s.active && !s.incompatibleLogged) {
+    s.incompatibleLogged = true;
+    char b[200];
+    std::snprintf(b, sizeof b, ": radio 0x%08X is too old for this openhouse; the device won't track until its radio is updated",
+                  unsigned(s.radio));
+    log_(LogLevel::Error, (s.serial.empty() ? "Doorman Dongle " + serial_ + " slot " + std::to_string(slot) : std::string(s.serial)) + b);
+  }
+  if (want && (idle || job.state == RadioUpdateState::TurnOn || job.state == RadioUpdateState::WaitingForDevice)) {
+    if (s.active && s.radio) BeginRadioUpdate(slot, now);
+    else job.state = RadioUpdateState::WaitingForDevice, job.error.clear();
+    return;
+  }
+  switch (job.state) {
+    case RadioUpdateState::WaitingForDevice:
+      if (s.active && s.radio) BeginRadioUpdate(slot, now);
+      return;
+    case RadioUpdateState::Sending:
+    case RadioUpdateState::Checking:
+    case RadioUpdateState::Restarting:
+      if (!s.active) {
+        // Gone while restarting: it's restarting (it rejoins with the new radio), or it went off.
+        if (job.state == RadioUpdateState::Restarting) {
+          job.state = RadioUpdateState::TurnOn; job.sentT = now; job.request.clear(); job.left = true;
+          return;
+        }
+        EndRadioUpdate(slot, now, RadioUpdateState::Failed, "the device went away during the update; its radio is unchanged");
+        return;
+      }
+      if (!job.request.empty() && now - job.sentT > 1.5) {
+        if (++job.tries > 6) {
+          if (job.state == RadioUpdateState::Restarting && job.image->family != radio::Family::Tracker10) {
+            // Valve's radios restart into it; the 'R' answer can be lost to the restart: wait for its version
+            job.state = RadioUpdateState::TurnOn; job.request.clear(); job.sentT = now; job.left = false;
+            return;
+          }
+          if (job.state == RadioUpdateState::Restarting) {
+            // HTC's (1.0 devices): no restart; it installs at the next power-on. Turned off, as the installer does.
+            const uint8_t off[] = {'P', 0x9f, 4, 'o', 'f', 'f', '!'};
+            Downlink(slot, off, sizeof off);
+            job.state = RadioUpdateState::TurnOn;
+            job.request.clear();
+            job.sentT = now;
+            job.left = true;
+            log_(LogLevel::Warn, std::string(s.serial) + ": radio update sent; turn the device on to finish it");
+            return;
+          }
+          EndRadioUpdate(slot, now, RadioUpdateState::Failed, "the device stopped answering (weak signal?); its radio is unchanged");
+          return;
+        }
+        AirSend(slot, now, job.request);
+      }
+      return;
+    case RadioUpdateState::TurnOn:
+      if (!s.active) { job.left = true; return; }
+      if (!s.radio || !job.image) return;
+      if (s.radio == job.image->version) { EndRadioUpdate(slot, now, RadioUpdateState::Done); return; }
+      if (job.left) {   // back after going away, still on the old radio: the bootloader didn't install it
+        EndRadioUpdate(slot, now, RadioUpdateState::Failed, "the device came back on its old radio; try again");
+      } else if (now - job.sentT > 20 && job.image->family != radio::Family::Tracker10) {
+        EndRadioUpdate(slot, now, RadioUpdateState::Failed, "it didn't restart into the new radio; turn it off and on");
+      } else if (now - job.sentT > 20) {
+        // A 1.0 device's radio never restarts: it installs at the next power-on. Turned off, as the installer does.
+        const uint8_t off[] = {'P', 0x9f, 4, 'o', 'f', 'f', '!'};
+        Downlink(slot, off, sizeof off);
+        job.left = true;
+        log_(LogLevel::Warn, std::string(s.serial) + ": radio update sent; turn the device on to finish it");
+      }
+      return;
+    default:
+      return;
+  }
+}
+
+void DoormanDongle::OnAirReply(int slot, double now, const uint8_t* f, int n) {
+  Slot& s = slots_[slot];
+  auto& job = s.job;
+  if (job.request.size() < 2 || job.request[1] != char(f[1])) return;   // not what's being waited for
+  const uint8_t status = f[2];
+  switch (f[1]) {
+    case 'Y':
+      if (status) { EndRadioUpdate(slot, now, RadioUpdateState::Failed, "the radio refused to open its update area"); return; }
+      break;
+    case 'Z': {
+      if (status || n < 7) {
+        EndRadioUpdate(slot, now, RadioUpdateState::Failed,
+                       "sending the firmware failed at byte " + std::to_string(job.offset) + "; its radio is unchanged");
+        return;
+      }
+      const uint32_t at = radio::Rd32(f + 3);
+      if (at <= job.offset) return;   // an answer to a block sent before
+      job.offset = at;
+      break;
+    }
+    case '[':
+      if (status) { EndRadioUpdate(slot, now, RadioUpdateState::Failed, "the radio's check of the firmware failed; its radio is unchanged"); return; }
+      job.state = RadioUpdateState::Restarting;
+      job.tries = 0;
+      AirSend(slot, now, std::string("\xF0R", 2));
+      return;
+    case 'R':
+      // It restarts in 0.3 s and rejoins on the new radio.
+      job.state = RadioUpdateState::TurnOn;
+      job.request.clear();
+      job.sentT = now;
+      job.left = false;
+      return;
+  }
+  job.tries = 0;
+  if (job.offset < job.padded.size()) {
+    job.state = RadioUpdateState::Sending;
+    const size_t len = std::min<size_t>(48, job.padded.size() - job.offset);
+    std::string req("\xF0Z", 2);
+    for (int b = 0; b < 4; ++b) req += char(job.offset >> (8 * b));
+    req += job.padded.substr(job.offset, len);
+    AirSend(slot, now, req);
+  } else {
+    job.state = RadioUpdateState::Checking;
+    AirSend(slot, now, std::string("\xF0[", 2) + radio::Signature(job.image->data));
+  }
 }
 
 }  // namespace lh::usb

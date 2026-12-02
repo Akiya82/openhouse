@@ -155,7 +155,11 @@ void TelemetryServer::PublishState(double time, const SessionSnapshot& snapshot,
       e["slot"] = r.slot; e["paired"] = r.paired; e["loss"] = r.lossPercent; e["drops"] = r.dropsPerSec;
       e["rssi"] = {r.rssiDongle, r.rssiDevice};
       if (r.firmware) { e["firmware"] = r.firmware; e["firmwareOld"] = r.firmwareOld; }
-      if (r.radio) { e["radio"] = r.radio; e["radioOld"] = r.radioOld; }
+      if (r.radio) { e["radio"] = r.radio; e["radioOld"] = r.radioOld; e["radioIncompatible"] = r.radioIncompatible; }
+      if (r.update != "none") {
+        e["update"] = r.update; e["updateProgress"] = r.updateProgress;
+        if (!r.updateError.empty()) e["updateError"] = r.updateError;
+      }
       if (r.viaRepeaterPerSec >= 0) {   // a main with repeaters in use
         e["viaRepeater"] = r.viaRepeaterPerSec; e["viaRepeaterShare"] = r.viaRepeaterPercent;
         if (r.lossAlonePercent >= 0) e["lossAlone"] = r.lossAlonePercent;

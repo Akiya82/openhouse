@@ -423,6 +423,19 @@ if(LH_BUILD_VIEWER)
         target_link_options(doorman-dongle-manager PRIVATE /ENTRY:mainCRTStartup)  # a GUI app with main()
       endif()
       install(TARGETS doorman-dongle-manager RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+      # openhouse-updater: Doorman firmware updates (dongles, device radios, repeaters); a narrow window the
+      # driver also starts (--auto) when a device's radio is too old to track with.
+      add_executable(openhouse-updater WIN32 apps/openhouse-updater/main.cpp apps/openhouse-updater/ui.cpp
+                     apps/doorman-dongle-manager/dongle.cpp apps/openhouse-overlay/telemetry_client.cpp src/common/nordic_dfu.cpp)
+      target_include_directories(openhouse-updater PRIVATE src src/transport/usb apps/openhouse-overlay apps/doorman-dongle-manager)
+      target_link_libraries(openhouse-updater PRIVATE lh_usb lh_common lh_imgui nlohmann_json::nlohmann_json)
+      if(WIN32)
+        target_link_libraries(openhouse-updater PRIVATE shell32 setupapi cfgmgr32)
+      endif()
+      if(MSVC)
+        target_link_options(openhouse-updater PRIVATE /ENTRY:mainCRTStartup)
+      endif()
+      install(TARGETS openhouse-updater RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
     endif()
     # openhouse-compare: openhouse and SteamVR's own driver tracking side by side
     if(OPENVR_INCLUDE_DIR AND LH_BUILD_USB)
@@ -578,6 +591,7 @@ foreach(entry
     "lhcapture|openhouse device recorder"
     "openhouse-overlay|openhouse overlay|openhouse.ico"
     "doorman-dongle-manager|Doorman Dongle Manager|dongle-manager.ico"
+    "openhouse-updater|openhouse Firmware Updater|dongle-manager.ico"
     "openhouse-compare|openhouse and SteamVR driver comparison"
     "lhviz|openhouse developer viewer"
     "openhouse-viewer|openhouse driver status viewer"

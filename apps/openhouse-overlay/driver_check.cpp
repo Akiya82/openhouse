@@ -175,6 +175,7 @@ std::string ConfirmText(const NoticeState& n, NoticeAction a) {
                                : n.kind == NoticeKind::Replaced ? "Fix openhouse?"
                                : n.kind == NoticeKind::Firmware ? "Update the firmware?"
                                                                 : "Update openhouse to " + n.tag + "?";
+  if (n.kind == NoticeKind::Firmware && a != NoticeAction::Uninstall) return question + "\n\nThe firmware updater opens on your desktop.";
   return question + "\n\nVR will shut down. These will be closed:\n" + ClosingText(g_underSteamVR) +
          (a == NoticeAction::Uninstall ? "\n\nYour room and settings are kept." : "");
 }

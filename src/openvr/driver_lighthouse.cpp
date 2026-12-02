@@ -41,11 +41,21 @@
 #include <string>
 #include <thread>
 #include <vector>
+#ifndef _WIN32
+#include <fcntl.h>
+#include <spawn.h>
+#include <sys/wait.h>
+#include <unistd.h>
+extern char** environ;
+#else
+#include <windows.h>
+#endif
 
 #include "device_abi.hpp"
 #include "pairing_mailbox.hpp"
 #include "stock_hmd.hpp"
 #include "watchdog.hpp"
+#include "platform/platform.hpp"
 
 namespace {
 #ifdef _WIN32
@@ -53,6 +63,48 @@ constexpr const char* kStockFile = "driver_lighthouse.dll.stock";
 #else
 constexpr const char* kStockFile = "driver_lighthouse.so.stock";
 #endif
+
+// openhouse-updater (installed with the overlay), started on its own: the host's session gives it the
+// desktop (vrserver and monado-service run in it). Detached, so it outlives neither waits on the host.
+bool StartUpdaterApp(const std::vector<std::string>& args) {
+#ifdef _WIN32
+  const std::filesystem::path exe = lh::platform::FsPath(lh::platform::DataDirectory()) / "openhouse-updater.exe";
+  std::error_code ec;
+  if (!std::filesystem::exists(exe, ec)) return false;
+  std::wstring cmd = L"\"" + exe.wstring() + L"\"";
+  for (const auto& a : args) cmd += L" " + lh::platform::FsPath(a).wstring();
+  STARTUPINFOW si{sizeof si};
+  PROCESS_INFORMATION pi{};
+  // Out of SteamVR's job when it allows it: closing SteamVR mid-update mustn't close the window.
+  for (DWORD flags : {DWORD(CREATE_BREAKAWAY_FROM_JOB | CREATE_NEW_PROCESS_GROUP), DWORD(CREATE_NEW_PROCESS_GROUP)})
+    if (CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE, flags, nullptr, exe.parent_path().c_str(), &si, &pi)) {
+      CloseHandle(pi.hThread);
+      CloseHandle(pi.hProcess);
+      return true;
+    }
+  return false;
+#else
+  const std::string exe = lh::platform::DataDirectory() + "/openhouse-updater";
+  if (access(exe.c_str(), X_OK) != 0) return false;
+  std::vector<std::string> argv{exe};
+  argv.insert(argv.end(), args.begin(), args.end());
+  std::vector<char*> cargv;
+  for (auto& a : argv) cargv.push_back(a.data());
+  cargv.push_back(nullptr);
+  posix_spawn_file_actions_t files;
+  posix_spawn_file_actions_init(&files);
+  for (int fd : {0, 1, 2}) posix_spawn_file_actions_addopen(&files, fd, "/dev/null", fd ? O_WRONLY : O_RDONLY, 0);
+  posix_spawnattr_t attr;
+  posix_spawnattr_init(&attr);
+  posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETSID);
+  pid_t pid = 0;
+  const bool ok = posix_spawn(&pid, cargv[0], &files, &attr, cargv.data(), environ) == 0;
+  posix_spawnattr_destroy(&attr);
+  posix_spawn_file_actions_destroy(&files);
+  if (ok) std::thread([pid] { int status = 0; waitpid(pid, &status, 0); }).detach();   // reaped, no zombie
+  return ok;
+#endif
+}
 }  // namespace
 #include "common/doorman_channel_settings.hpp"
 #include "lh/session.hpp"
@@ -1270,6 +1322,13 @@ class Provider : public IServerTrackedDeviceProvider {
     // time Record session is turned on. LH_NO_RECENT_CAPTURE=1: off.
     if (options.replayPath.empty() && !std::getenv("LH_NO_RECENT_CAPTURE"))
       options.recentCaptureDir = lh::platform::DataDirectory() + "/recordings/recent";
+    // Device radios: the installed package's images (the installer keeps them in its saved package),
+    // and a radio too old to track with is updated on its own: under a VR runtime the device can't
+    // be used until it is, and nobody is at a desk to start it. LH_NO_AUTO_RADIO_UPDATE=1: off.
+    if (options.replayPath.empty()) {
+      options.radioImageDir = lh::platform::DataDirectory() + "/package/firmwares/radio";
+      options.autoRadioUpdate = !std::getenv("LH_NO_AUTO_RADIO_UPDATE");
+    }
     // Keep the host's chaperone frame separate from our optimizable room frame.
     std::string reference;
     if (const char* p = std::getenv("LH_REFERENCE_DB")) reference = p;
@@ -1675,11 +1734,20 @@ class Provider : public IServerTrackedDeviceProvider {
         }
         std::map<std::string, std::string> dongles;  // device -> its receiver
         std::set<std::string> old;                   // devices whose radio or Doorman Dongle has an update
-        for (const auto& r : session_->Receivers())
+        bool autoUpdating = false;   // a radio too old to track with being updated on its own
+        for (const auto& r : session_->Receivers()) {
           if (!r.connected.empty()) {
             dongles[r.connected] = r.serial;
             if (r.firmwareOld || r.radioOld) old.insert(r.connected);
           }
+          autoUpdating |= r.radioIncompatible && r.update != "none";
+        }
+        // Its window, once a session: the update's progress, and the devices to turn on.
+        if (autoUpdating && !updaterStarted_ && !std::getenv("LH_NO_UPDATER_WINDOW")) {
+          updaterStarted_ = true;
+          Log(StartUpdaterApp({"--auto"}) ? "started openhouse-updater for a device radio update"
+                                          : "openhouse-updater isn't installed: the radio update runs without its window");
+        }
         for (auto& [serial, d] : devices_) {
           const auto r = dongles.find(serial);
           if (r != dongles.end()) d->SetDongle(r->second);
@@ -2258,6 +2326,13 @@ class Provider : public IServerTrackedDeviceProvider {
       const double seconds = std::clamp(j.value("seconds", 30.0), 0.0, 300.0);
       return session_->SetPairing(text("receiver"), seconds) || (*error = "no receiver " + text("receiver"), false);
     }
+    if (cmd == "holdDongle") {
+      session_->HoldDoormanDongle(text("receiver"), std::clamp(j.value("seconds", 120.0), 0.0, 600.0));
+      return true;
+    }
+    if (cmd == "updateRadio") {
+      return session_->StartRadioUpdate(text("receiver")) || (*error = "no receiver " + text("receiver"), false);
+    }
     *error = "unknown command " + cmd;
     return false;
   }
@@ -2330,6 +2405,7 @@ class Provider : public IServerTrackedDeviceProvider {
     return out;
   }
   double lastTuning_ = -1e300;
+  bool updaterStarted_ = false;   // openhouse-updater started for an automatic radio update (once a session)
 
   // openhouse's settings: settings.json in its config folder, the same file the session
   // reads (mixedLight, hideLostDevices, disabledDevices...). openhouse-overlay changes them

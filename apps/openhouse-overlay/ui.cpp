@@ -535,8 +535,12 @@ void Ui::NoticePopups() {
     ImGui::TextUnformatted(remove ? "Uninstall openhouse?" : replaced ? "Fix openhouse?" : firmware ? "Update the firmware?"
                                                                                        : ("Update openhouse to " + n.tag + "?").c_str());
     ImGui::PopFont();
-    ImGui::TextColored(kWarn, "VR will shut down. These will be closed:");
-    ImGui::TextUnformatted(ClosingText(inVR_).c_str());
+    if (firmware) {   // openhouse-updater: VR keeps running
+      ImGui::TextDisabled("The firmware updater opens on your desktop");
+    } else {
+      ImGui::TextColored(kWarn, "VR will shut down. These will be closed:");
+      ImGui::TextUnformatted(ClosingText(inVR_).c_str());
+    }
     if (remove) ImGui::TextDisabled("Your room and settings are kept");
     else if (!replaced && !firmware) ImGui::TextDisabled("The changelog opens on your desktop");
     ImGui::Spacing();

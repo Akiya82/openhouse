@@ -48,6 +48,10 @@ struct UsbTransportOptions {
   // Called on the reader thread after dispatch. Never called with a transport lock held.
   std::function<void(const DeviceCommandResult&)> onCommandResult;
   bool fetchConfigIfMissing = true;      // feature 0x10/0x11 + zlib; cache remains preferred
+  // Doorman device radios: the images for over-the-air updates (a package's firmwares/radio), and
+  // whether a radio too old to track with is updated on its own (the driver under a VR runtime).
+  std::string radioImageDir;
+  bool autoRadioUpdate = false;
 };
 
 // Decodes a stream of raw reports (live or from a capture) into an IInputSink.
@@ -122,12 +126,23 @@ class UsbTransport {
     int firmware = 0; uint32_t radio = 0;        // openhouse: dongle and device radio firmware (0 unknown)
     bool firmwareOld = false, radioOld = false;  // older than this driver's
     double viaRepeaterPerSec = -1, viaRepeaterPercent = -1, lossAlonePercent = -1;   // openhouse: DoormanDongle::SlotStat
+    bool radioIncompatible = false;              // openhouse: too old to track with until updated
+    std::string update = "none";                 // openhouse: its radio update (RadioUpdateStateName)
+    float updateProgress = 0;
+    std::string updateError;
   };
   std::vector<Receiver> Receivers() const;
   // Every Doorman Dongle whose firmware has repeaters (mainSerial set when its main is plugged in here too).
   std::vector<DoormanRepeaterStatus> DoormanRepeaters() const;
   // The name a Doorman Dongle keeps for one of its slots ("OHDG-.../3"); false if there's no such slot.
   bool SetReceiverName(const std::string& receiver, const std::string& name);
+  // Updates the radio of the device in a Doorman slot ("OHDG-.../3") over the air; a device that's off
+  // is updated once it's on. False if there's no such slot.
+  bool StartRadioUpdate(const std::string& receiver);
+  // Lets go of a Doorman Dongle ("OHDG-...") for `seconds` (0: takes it back now), so another program
+  // has it to itself: openhouse-updater writing its firmware. Its devices drop until it's taken back
+  // (re-plugged dongles too). Any thread.
+  void HoldDoormanDongle(const std::string& serial, double seconds);
   // User channel policy for Doorman Dongles (blacklist / whitelist); applied on the next reader pass.
   void SetDoormanChannelPolicy(const DoormanChannelPolicy& policy);
   // The device a receiver was carrying has gone (wireless dropout, powered off). Until this
@@ -251,7 +266,9 @@ class UsbTransport {
   bool channelPolicyDirty_ = false;
   std::set<std::string> homesOld_;   // dongles warned about firmware too old for their share
   void ScanDoorman();            // probe thread
-  void PumpDoorman(double now);  // reader thread
+  void PumpDoorman(double now);
+  std::map<std::string, double> doormanHoldReq_;   // under doormanMutex_: serial -> seconds asked (HoldDoormanDongle)
+  std::map<std::string, double> doormanHeld_;      // reader thread: serial -> until (pump time)  // reader thread
   std::vector<Open> open_;
   // Receivers whose wireless device is not connected yet (owned by the probe thread)
   // and endpoints the probe thread finished setting up (handed to the reader thread).

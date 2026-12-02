@@ -32,6 +32,7 @@
 #include <thread>
 #include <vector>
 
+#include "../../common/radio_image.hpp"
 #include "lh/input_sink.hpp"
 #include "lh/log_level.hpp"
 #include "doorman_homes.hpp"
@@ -60,6 +61,23 @@ int DoormanInterfaceCount(unsigned short firmware);   // from the USB bcdDevice
 // Older than the firmware this driver was built with (doorman/common/doorman_versions.h).
 bool DongleOutdated(int firmware);
 bool RadioOutdated(uint32_t radio);
+// Where the radio images for over-the-air updates are (a package's firmwares/radio); "" none. Any thread.
+void SetRadioImageDirectory(const std::string& dir);
+// The image for a radio's family from there (nullptr: none, *error why).
+std::shared_ptr<const radio::Image> RadioImageFor(uint32_t radio, std::string* error);
+
+// A device radio's over-the-air update, as a dongle runs it (DoormanDongle::StartRadioUpdate).
+enum class RadioUpdateState {
+  None,
+  WaitingForDevice,   // asked for while the device is off: starts once it's on
+  Sending,            // the image going over the air (progress)
+  Checking,           // the radio checking what it got
+  Restarting,         // the radio restarting into it (the device stays on)
+  TurnOn,             // the device is off (or didn't come back on its own): it installs when turned on
+  Done,
+  Failed,             // error says why
+};
+const char* RadioUpdateStateName(RadioUpdateState s);   // "sending", "turnOn", ... (telemetry)
 // One Doorman Dongle as hidapi lists it: its interfaces, all with the same USB serial.
 struct DoormanDongleFound {
   std::string serial;  // "OHDG-" + USB serial: the dongle's receiver name
@@ -163,10 +181,19 @@ class DoormanDongle {
     // On a main with repeaters in use (else -1): answers per second taken from a repeater, their share of the
     // slot's answers, and the loss there would be without them (lossPercent is the loss with them).
     double viaRepeaterPerSec = -1, viaRepeaterPercent = -1, lossAlonePercent = -1;
+    bool radioIncompatible = false;            // too old for this driver's dongles: its device isn't tracked
+    RadioUpdateState update = RadioUpdateState::None;
+    float updateProgress = 0;                  // 0..1 while sending
+    std::string updateError;                   // Failed: why
   };
   std::vector<SlotStat> SlotStats() const;
   // The dongle's repeater role and status (role -1: firmware without repeaters). Safe from any thread.
   DoormanRepeaterStatus Repeater() const;
+  // Updates a slot's device radio over the air to the image for its family (SetRadioImageDirectory).
+  // A device that's off is updated once it's turned on. Any thread; false: no such slot.
+  bool StartRadioUpdate(int slot);
+  // Devices on radios too old to be tracked (radio::Incompatible) get their update started on their own.
+  void SetAutoRadioUpdate(bool on) { autoRadioUpdate_ = on; }
 
  private:
   struct Slot {
@@ -206,6 +233,20 @@ class DoormanDongle {
     std::string name; bool haveName = false; int nameSeq = -1;   // its name on the dongle (0x35)
     uint32_t radio = 0; double radioAskT = -1e9; int radioTries = 0;   // its radio's firmware ('X' status)
     uint32_t storedRadio = 0;   // what the dongle remembers for the slot (cmd 0x38, fw 0x002C+), the device off too
+    bool incompatibleLogged = false;
+    // Its radio's update over the air (RunRadioUpdate)
+    struct RadioJob {
+      RadioUpdateState state = RadioUpdateState::None;
+      std::shared_ptr<const radio::Image> image;
+      std::string padded;          // the image padded to 4 bytes
+      size_t offset = 0;           // sent and taken so far
+      std::string request;         // the last air request, resent until it's answered
+      int tries = 0;
+      double sentT = 0, endT = -1e9;
+      bool automatic = false;
+      bool left = false;           // the device went away since the restart (so its next radio version is new)
+      std::string error;
+    } job;
     // IMU sample timestamps out of step (the air codec garbling them): count in a row, and the last.
     uint32_t lastImuTicks = 0; bool haveImuTicks = false; int garbledImu = 0; double garbledRejoinT = -1e9;
     int silentStage = 0; std::array<uint32_t, 15> silentRaw{};
@@ -224,6 +265,11 @@ class DoormanDongle {
   void OnFrame(int slot, double t, const uint8_t* f, int n, bool last);
   void WatchSilent(int slot, double now);
   void OnRadioStatus(int slot, const uint8_t* f, int n);
+  void OnAirReply(int slot, double now, const uint8_t* f, int n);
+  void RunRadioUpdate(int slot, double now);
+  void BeginRadioUpdate(int slot, double now);
+  void AirSend(int slot, double now, const std::string& request);
+  void EndRadioUpdate(int slot, double now, RadioUpdateState state, const std::string& error = {});
   void CheckImuStream(int slot, double now, const uint8_t* f);
   void OnIdent(int slot, const uint8_t* f, int n);
   void Attach(int slot, const std::string& config);
@@ -313,6 +359,8 @@ class DoormanDongle {
   int pairSlot_ = -1;
   std::vector<EndpointInfo> eps_;
   std::vector<SlotStat> statsCache_;   // under mutex_
+  std::array<bool, kSlots> wantRadioUpdate_{};   // under mutex_: StartRadioUpdate, taken by Pump
+  std::atomic<bool> autoRadioUpdate_{false};
   // Repeaters (dongle firmware 0x0031+): 0x3F is probed once after the dongle opens; if it answers status 1
   // (upstream firmware), nothing more is sent. The role is read again after a restart or role change, and the
   // status every second.

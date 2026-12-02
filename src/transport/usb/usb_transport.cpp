@@ -163,6 +163,7 @@ UsbTransport::UsbTransport(IInputSink* sink, UsbTransportOptions opts)
   if (opts_.steamLighthouseConfigDir.empty()) {
     opts_.steamLighthouseConfigDir = platform::SteamConfigDirectory();
   }
+  if (!opts_.radioImageDir.empty()) SetRadioImageDirectory(opts_.radioImageDir);
 }
 
 UsbTransport::~UsbTransport() { Stop(); }
@@ -665,6 +666,10 @@ std::vector<UsbTransport::Receiver> UsbTransport::Receivers() const {
       r.firmware = st.dongleFirmware; r.radio = st.radio; r.firmwareOld = st.dongleOld; r.radioOld = st.radioOld;
       r.viaRepeaterPerSec = st.viaRepeaterPerSec; r.viaRepeaterPercent = st.viaRepeaterPercent;
       r.lossAlonePercent = st.lossAlonePercent;
+      r.radioIncompatible = st.radioIncompatible;
+      r.update = RadioUpdateStateName(st.update);
+      r.updateProgress = st.updateProgress;
+      r.updateError = st.updateError;
       slots.push_back(r);
     }
   }
@@ -717,11 +722,24 @@ void UsbTransport::ScanDoorman() {
 void UsbTransport::PumpDoorman(double now) {
   std::optional<std::vector<DoormanDongleFound>> found;
   std::vector<std::shared_ptr<DoormanDongle>> dongles;
+  std::map<std::string, double> holds;
   {
     std::lock_guard lock(doormanMutex_);
     found.swap(doormanFound_);
     dongles = doorman_;
+    holds.swap(doormanHoldReq_);
   }
+  for (const auto& [serial, seconds] : holds) {
+    if (seconds <= 0) { doormanHeld_.erase(serial); Log(LogLevel::Info, "Doorman Dongle %s: taken back\n", serial.c_str()); continue; }
+    doormanHeld_[serial] = now + std::min(seconds, 600.0);
+    for (const auto& dongle : dongles)   // also one still being opened: its open handles go too
+      if (dongle->Serial() == serial) dongle->Close();
+    Log(LogLevel::Info, "Doorman Dongle %s: let go of for another program (up to %.0f s)\n", serial.c_str(), std::min(seconds, 600.0));
+  }
+  std::erase_if(doormanHeld_, [&](const auto& h) { return now >= h.second; });
+  const auto held = [&](const std::string& serial) { return doormanHeld_.count(serial) != 0; };
+  for (const auto& dongle : dongles)
+    if (held(dongle->Serial()) && dongle->IsOpen()) dongle->Close();
   if (found) {
     for (const auto& f : *found) {
       auto it = std::find_if(dongles.begin(), dongles.end(), [&](const auto& d) { return d->Serial() == f.serial; });
@@ -729,6 +747,7 @@ void UsbTransport::PumpDoorman(double now) {
         auto dongle = std::make_shared<DoormanDongle>(
             f.serial, sink_, &decoder_, &capture_, &nextEp_, opts_.steamLighthouseConfigDir,
             [this](LogLevel level, const std::string& text) { Log(level, "%s\n", text.c_str()); }, &doormanCarriers_);
+        dongle->SetAutoRadioUpdate(opts_.autoRadioUpdate);
         const auto bySerial = [](const auto& a, const auto& b) { return a->Serial() < b->Serial(); };
         dongles.insert(std::upper_bound(dongles.begin(), dongles.end(), dongle, bySerial), dongle);
         std::lock_guard lock(doormanMutex_);
@@ -736,12 +755,18 @@ void UsbTransport::PumpDoorman(double now) {
         it = std::find(dongles.begin(), dongles.end(), dongle);
       }
       DoormanDongle& dongle = **it;
-      if (!dongle.IsOpen()) dongle.Open(f, now);
+      if (!dongle.IsOpen() && !held(f.serial)) dongle.Open(f, now);
     }
   }
   PlanDoormanHomes(dongles, now);
   // No lock held: a device detaching here calls back into OnDeviceGone through the sink.
-  for (const auto& dongle : dongles) dongle->Pump(now);
+  for (const auto& dongle : dongles)
+    if (!held(dongle->Serial())) dongle->Pump(now);
+}
+
+void UsbTransport::HoldDoormanDongle(const std::string& serial, double seconds) {
+  std::lock_guard lock(doormanMutex_);
+  doormanHoldReq_[serial] = seconds;
 }
 
 void UsbTransport::SetDoormanChannelPolicy(const DoormanChannelPolicy& policy) {
@@ -823,6 +848,17 @@ bool UsbTransport::SetReceiverName(const std::string& receiver, const std::strin
     const char c = receiver.back();
     if (c < '0' || c >= '0' + DoormanDongle::kSlots) continue;
     return dongle->SetName(c - '0', name);
+  }
+  return false;
+}
+
+bool UsbTransport::StartRadioUpdate(const std::string& receiver) {
+  for (const auto& dongle : DoormanDongles()) {
+    const std::string& serial = dongle->Serial();
+    if (receiver.size() < serial.size() + 2 || receiver.compare(0, serial.size(), serial) != 0 || receiver[serial.size()] != '/') continue;
+    const std::string n = receiver.substr(serial.size() + 1);
+    if (n.empty() || n.size() > 2 || !std::all_of(n.begin(), n.end(), [](char c) { return c >= '0' && c <= '9'; })) continue;
+    return dongle->StartRadioUpdate(std::stoi(n));
   }
   return false;
 }

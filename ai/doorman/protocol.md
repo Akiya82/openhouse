@@ -300,6 +300,7 @@ LED state), -dBm at the main, 0.1 s since its last SREQ u16. 1 `[first 0-4]`: 6 
 | `H` `[1][device_id u32][gyro range][accel range][hw_version u32][fw build u32]` | identity, on every link-up; serial = `LHR-%08X` of device_id |
 | `B` `[percent \| charging << 7]` | battery, every 5 s and on link-up |
 | `P` + bytes | reply to a downlink `P` |
+| `t` `[kind][report]` | input from a main firmware the radio answered `u` with 3 (EOZ gloves): kind 0 / 1 are its `Q` / `n` reports, 2 its mapped-input record (the host reads it as wired type 0x0900). `t [kind]` alone sets the mode |
 | `0xF0` ... | the radio's own updater (`radio-fw.md`) |
 | `0x52` / `0x53` | link up / down (also reported to the main MCU over SPI) |
 

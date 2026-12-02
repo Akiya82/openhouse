@@ -960,6 +960,25 @@ void DoormanDongle::OnFrame(int slot, double t, const uint8_t* f, int n, bool la
       decoder_->OnReport(t, s.epOpt, last, rep, sizeof rep);
       return;
     }
+    case 't': {   // a main firmware the radio answered 'u' 3 sends its input as 't' [kind][report]
+      if (n < 3) return;                     // 't' [kind] alone sets the mode
+      if (f[1] == 0 || f[1] == 1) {          // the radio files these as its 'Q' / 'n' (radio 1632527453, 0x8b64)
+        uint8_t g[80];                       // DMB_MAXF: a radio frame's longest
+        const int m = std::min(n - 1, int(sizeof g));
+        g[0] = f[1] == 0 ? 'Q' : 'n';
+        std::memcpy(g + 1, f + 2, size_t(m - 1));
+        OnFrame(slot, t, g, m, last);
+        return;
+      }
+      if (f[1] != 2 || !s.attached) return;
+      // 2: the mapped-input record, which a wired device sends in type 0x0900 ([3] length, record from [4]).
+      // An EOZ glove's is 25 bytes.
+      uint8_t rep[64] = {0x01, 0x00, 0x09, uint8_t(std::min(n - 2, 60))};
+      std::memcpy(rep + 4, f + 2, rep[3]);
+      capture_->WriteReport(t, s.epBtn, last, rep, sizeof rep);
+      decoder_->OnReport(t, s.epBtn, last, rep, sizeof rep);
+      return;
+    }
     case 'Q':     // input: the wired buttons report's bytes 8..23 (u32 buttons at 8, trackpad at 0x14)
     case 'n':     // Index input: wired type 0x0700 bytes 8.. (buttons, trigger, axes, 0xa1 record at 20)
     case 'V': {   // other controller reports: the wired report from byte 2

@@ -270,6 +270,11 @@ struct Sink : lh::InputSinkBase {
     if (transport) transport->OnDeviceGone(id);
   }
   mutable std::mutex logMutex;   // the transport's threads log too
+  std::vector<std::pair<lh::DeviceId, lh::InputReport>> inputs;
+  void OnInput(const lh::DeviceId& id, const lh::InputReport& r) override {
+    std::lock_guard lock(logMutex);
+    inputs.emplace_back(id, r);
+  }
   void OnTransportLog(lh::LogLevel, const std::string& text) override {
     std::lock_guard lock(logMutex);
     logs.push_back(text);
@@ -563,6 +568,34 @@ TEST_F(Doorman, ADongleOpensOnceEveryInterfaceIsListedAndEachSlotStreamsOnItsOwn
   Connect("A", 6, kA2, 0b1001000);   // slot 6 on interface 2
   EXPECT_EQ(sink.Count(Serial(kA1) + ": connected on Doorman Dongle OHDG-TESTA slot 3"), 1u);
   EXPECT_EQ(sink.Count(Serial(kA2) + ": connected on Doorman Dongle OHDG-TESTA slot 6"), 1u);
+}
+
+// A main firmware whose radio answered 'u' 3 (an EOZ glove) sends its mapped input as
+// 't' 2 [record], read like a wired 0x0900; 't' 0 / 1 are its 'Q' / 'n', and 't' [kind] alone sets the mode.
+TEST_F(Doorman, MappedInputFromTFramesIsInput) {
+  Plug("A", L"TESTA");
+  Step();
+  Connect("A", 1, kA1, 0b10);
+  std::vector<uint8_t> record(25);
+  for (int i = 0; i < 25; ++i) record[size_t(i)] = uint8_t(0x30 + i);
+  std::vector<uint8_t> mapped = {'t', 2};
+  mapped.insert(mapped.end(), record.begin(), record.end());
+  std::vector<uint8_t> asQ(18, 0);
+  asQ[0] = 't';
+  asQ[1] = 0;
+  asQ[2] = 0x01;                               // wired buttons bit 0: trigger
+  Queue("A1", Stream(1, {'t', 2}));
+  Queue("A1", Stream(1, mapped));
+  Queue("A1", Stream(1, asQ));
+  Step();
+  std::lock_guard lock(sink.logMutex);
+  ASSERT_EQ(sink.inputs.size(), 2u);
+  EXPECT_EQ(sink.inputs[0].first, Serial(kA1));
+  EXPECT_EQ(sink.inputs[0].second.format, lh::InputFormat::Raw);
+  EXPECT_EQ(sink.inputs[0].second.raw, record);
+  EXPECT_NE(sink.inputs[1].second.format, lh::InputFormat::Raw);
+  EXPECT_TRUE(sink.inputs[1].second.hasButtons);
+  EXPECT_EQ(sink.inputs[1].second.buttons & 0x01, 0x01);
 }
 
 TEST_F(Doorman, EmptySerialDongleWorksAlone) {

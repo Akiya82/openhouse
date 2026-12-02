@@ -62,6 +62,7 @@ Eigen::Matrix3d Leveling(double pitch, double roll, int method);
 
 class RoomMap {
  public:
+  static inline double (*clockForTest)() = nullptr;  // tests: a clock they move
   static constexpr int kMinLocateKeyframes = 12;  // keyframes before the solver first places a base
   // Persistence (own format). Missing file = empty map, not an error.
   bool Load(const std::string& path, std::string* error = nullptr);
@@ -170,6 +171,7 @@ class RoomMap {
   std::map<uint32_t, std::pair<BaseConfig, BaseDynamicState>> configs_;
   std::map<uint32_t, std::vector<uint8_t>> frames_;
   std::map<uint32_t, int> seenResetCount_;  // this session
+  std::map<uint32_t, double> lastSeen_;     // when each base's calibration last came (Now())
   std::set<uint32_t> conflictedBases_;
   std::map<std::string, double> lastObservation_;
   uint64_t revision_ = 0;

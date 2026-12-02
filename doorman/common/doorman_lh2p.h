@@ -120,7 +120,7 @@ static inline dmp_base_t *dmp_take(dmp_state_t *p, int ch)
 static inline uint32_t dmp_period2(const dmp_base_t *b)   /* rotation, half ticks */
 {
   const uint32_t per = (b->s1 - b->s2) & 0xFFFFFF;
-  return 2u * (b->nsync >= 2 && per > 900000u && per < 1000000u ? per : 959000u);
+  return 2u * (b->nsync >= 2 && per > 850000u && per < 1000000u ? per : 959000u);
 }
 static inline int32_t dmp_pred(const dmp_base_t *b, int e, int32_t t2)   /* entry e this rotation, from its last two */
 {
@@ -166,7 +166,7 @@ static inline void dmp_beam(dmp_state_t *p, int ch, uint8_t *wd, dmc_w_t *w, dmc
   uint32_t pred = prev;
   if (b && b->nsync >= 1) {
     uint32_t per = b->nsync >= 2 ? ((b->s1 - b->s2) & 0xFFFFFF) : 0;
-    if (b->nsync < 2 || per < 900000u || per > 1000000u) per = 0;   /* LH2 periods: 0.94-0.96 M ticks */
+    if (b->nsync < 2 || per < 850000u || per > 1000000u) per = 0;   /* LH2 periods: 0.887-0.959 M ticks (channels 1-16) */
     pred = b->s1 + (per ? per : 959000u);
   }
   if (r) ts = (pred + (uint32_t)dmc_unzz(dmp_ug(r, p, DMP_SYNC))) & 0xFFFFFF;

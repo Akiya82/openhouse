@@ -1002,8 +1002,18 @@ void DoormanDongle::OnFrame(int slot, double t, const uint8_t* f, int n, bool la
     case 'B':
       if (s.attached && n >= 2) sink_->OnBattery(s.serial, {0.0, f[1]});
       return;
-    default:
+    default: {
+      // A frame no parser takes: logged once per kind, so a new device's input can be found
+      // from a bug report.
+      if (s.unknownSeen.size() < 16 && s.unknownSeen.insert(f[0]).second) {
+        std::string hex;
+        char b[4];
+        for (int i = 0; i < std::min(n, 32); ++i) { std::snprintf(b, sizeof b, "%02x", f[i]); hex += b; }
+        log_(LogLevel::Info, "Doorman Dongle " + serial_ + " slot " + std::to_string(slot) + ": unhandled frame " + hex +
+                                 " (" + std::to_string(n) + " bytes)");
+      }
       return;
+    }
   }
 }
 

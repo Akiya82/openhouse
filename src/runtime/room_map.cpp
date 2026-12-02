@@ -74,7 +74,13 @@ Eigen::Matrix3d Leveling(double pitch, double roll, int method) {
   return rows;
 }
 
+namespace {
+// A base's calibration comes with its OOTX, every few seconds while it is in view.
+constexpr double kVisibleFor = 20.0;
+}  // namespace
+
 double RoomMap::Now() {
+  if (clockForTest) return clockForTest();
   return std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count();
 }
 
@@ -358,11 +364,17 @@ void RoomMap::OnBaseSeen(const BaseConfig& config, const BaseDynamicState& dynam
   seenResetCount_[serial] = resetCount;
   CheckAccel(serial, dynamic, saved ? &*saved : nullptr);
 
-  if (!firstSighting) return;
-  // Choose the room: keep the active one if it has this base or other visible bases.
+  const double now = Now();
+  lastSeen_[serial] = now;
+  // Choose the room when a base first shows up, and whenever one the active room doesn't have
+  // is seen: walking from one room into another, the second room's bases are already known
+  // this session, and with first sightings alone the first room was kept for good.
+  if (!firstSighting && (active_ < 0 || rooms_[size_t(active_)].bases.count(serial))) return;
+  // Visible: seen in the last kVisibleFor seconds, not at any time this session (then a room
+  // once seen was "visible" forever and never left).
   auto visibleIn = [&](const Room& room) {
     int n = 0;
-    for (const auto& [s, c] : seenResetCount_) n += room.bases.count(s) != 0;
+    for (const auto& [s, t] : lastSeen_) n += room.bases.count(s) != 0 && now - t < kVisibleFor;
     return n;
   };
   if (active_ >= 0 && (rooms_[size_t(active_)].bases.count(serial) || visibleIn(rooms_[size_t(active_)]) > 0)) {
@@ -1066,6 +1078,7 @@ void RoomMap::ForgetAll() {
   rooms_.clear();
   active_ = -1;
   seenResetCount_.clear();
+  lastSeen_.clear();
   lastObservation_.clear();
   relearned_.clear();
   levelTarget_.reset();

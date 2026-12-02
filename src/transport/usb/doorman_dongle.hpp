@@ -27,6 +27,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <string>
 #include <thread>
 #include <vector>
@@ -166,6 +167,7 @@ class DoormanDongle {
  private:
   struct Slot {
     bool used = false, active = false;
+    std::set<uint8_t> unknownSeen;   // frame kinds already logged as unhandled
     std::array<uint8_t, 8> pairId{}; bool havePairId = false;   // the paired device (0x25): a new one resets the slot
     int identSeq = -1;     // seq of the pending ident request
     double identAskT = 0;

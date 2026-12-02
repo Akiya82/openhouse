@@ -48,7 +48,7 @@ typedef struct {
 } dlg_t;
 
 static const uint32_t dlg_periods[16] = { 959000, 957000, 953000, 949000, 947000, 943000, 941000, 939000,
-                                          937000, 929000, 927000, 923000, 921000, 919000, 911000, 909000 };
+                                          937000, 929000, 919000, 911000, 907000, 901000, 893000, 887000 };   /* the driver's kPeriodTicks */
 
 static inline uint32_t dlg_rand(dlg_t *g) { g->rng = g->rng * 1664525u + 1013904223u; return g->rng >> 8; }
 /* sine, 1024 steps a turn, amplitude 32767: a quarter in flash (computing it on the radio took ~200 us unyielded) */

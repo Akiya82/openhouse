@@ -1064,6 +1064,53 @@ TEST(RoomMap, PersistsRoomsConfigsAndOotxFrames) {
   std::filesystem::remove(path);
 }
 
+namespace {
+double testNow = 1e9;
+double TestClock() { return testNow; }
+}  // namespace
+
+// Two rooms, a base in each: walking from one into the other moves to it once the first room's
+// base is out of sight, and back again (it stayed in the first room for good).
+TEST(RoomMap, MovesToTheRoomWhoseBasesAreInView) {
+  const auto dir = std::filesystem::temp_directory_path();
+  const auto pid = std::to_string(lh::platform::ProcessId());
+  const auto a = (dir / ("lh-test-rooma-" + pid + ".json")).string(), b = (dir / ("lh-test-roomb-" + pid + ".json")).string();
+  RoomMap::clockForTest = &TestClock;
+  {
+    RoomMap room;
+    room.OnBaseSeen(Config(0x11), {});
+    room.EstablishOrigin(0x11, {0.0, 0.0}, 1e-6);
+    ASSERT_TRUE(room.Save(a));
+    testNow += 10;
+    RoomMap other;
+    other.OnBaseSeen(Config(0x22), {});
+    other.EstablishOrigin(0x22, {0.0, 0.0}, 1e-6);
+    ASSERT_TRUE(other.Save(b));
+  }
+  auto ja = nlohmann::json::parse(ReadFile(a)), jb = nlohmann::json::parse(ReadFile(b));
+  for (auto& r : jb["rooms"]) ja["rooms"].push_back(r);
+  for (auto& c : jb["baseStations"]) ja["baseStations"].push_back(c);
+  std::ofstream(a) << ja.dump();
+  RoomMap room;
+  ASSERT_TRUE(room.Load(a));
+  room.OnBaseSeen(Config(0x11), {});
+  ASSERT_NE(room.Active(), nullptr);
+  const std::string first = room.Active()->id;
+  testNow += 5;
+  room.OnBaseSeen(Config(0x22), {});  // both in view: stay
+  EXPECT_EQ(room.Active()->id, first);
+  testNow += 60;
+  room.OnBaseSeen(Config(0x22), {});  // only the second room's base for a minute
+  ASSERT_NE(room.Base(0x22), nullptr);
+  EXPECT_NE(room.Active()->id, first);
+  testNow += 60;
+  room.OnBaseSeen(Config(0x11), {});  // and back
+  EXPECT_EQ(room.Active()->id, first);
+  RoomMap::clockForTest = nullptr;
+  std::filesystem::remove(a);
+  std::filesystem::remove(b);
+}
+
 struct ReplayResult {
   std::vector<SessionEvent> events;
   std::map<std::string, int> valid, total;

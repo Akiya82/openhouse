@@ -1075,7 +1075,7 @@ TEST(RoomMap, MovesToTheRoomWhoseBasesAreInView) {
   const auto dir = std::filesystem::temp_directory_path();
   const auto pid = std::to_string(lh::platform::ProcessId());
   const auto a = (dir / ("lh-test-rooma-" + pid + ".json")).string(), b = (dir / ("lh-test-roomb-" + pid + ".json")).string();
-  RoomMap::clockForTest = &TestClock;
+  RoomMap::SetClockForTest(&TestClock);
   {
     RoomMap room;
     room.OnBaseSeen(Config(0x11), {});
@@ -1106,7 +1106,7 @@ TEST(RoomMap, MovesToTheRoomWhoseBasesAreInView) {
   testNow += 60;
   room.OnBaseSeen(Config(0x11), {});  // and back
   EXPECT_EQ(room.Active()->id, first);
-  RoomMap::clockForTest = nullptr;
+  RoomMap::SetClockForTest(nullptr);
   std::filesystem::remove(a);
   std::filesystem::remove(b);
 }

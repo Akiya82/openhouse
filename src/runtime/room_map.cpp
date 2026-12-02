@@ -77,7 +77,10 @@ Eigen::Matrix3d Leveling(double pitch, double roll, int method) {
 namespace {
 // A base's calibration comes with its OOTX, every few seconds while it is in view.
 constexpr double kVisibleFor = 20.0;
+double (*clockForTest)() = nullptr;
 }  // namespace
+
+void RoomMap::SetClockForTest(double (*clock)()) { clockForTest = clock; }
 
 double RoomMap::Now() {
   if (clockForTest) return clockForTest();

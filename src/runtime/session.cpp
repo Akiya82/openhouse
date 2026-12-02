@@ -21,6 +21,7 @@
 #include <sstream>
 #include <thread>
 
+#include "common/doorman_channel_settings.hpp"
 #include "device_role.hpp"
 #include "device_tracker.hpp"
 #include "index_input.hpp"
@@ -372,6 +373,18 @@ class SessionImpl final : public Session, public InputSinkBase {
     std::lock_guard lock(mutex_);
     return mixed_;
   }
+  void SetDoormanChannelPolicy(const DoormanChannelPolicy& policy) override {
+    std::lock_guard lock(mutex_);
+    if (policy == channelPolicy_) return;
+    channelPolicy_ = policy;
+#ifdef LH_RUNTIME_USB
+    if (usb_) usb_->SetDoormanChannelPolicy(channelPolicy_);
+#endif
+  }
+  DoormanChannelPolicy DoormanChannelPolicyCurrent() const override {
+    std::lock_guard lock(mutex_);
+    return channelPolicy_;
+  }
   bool HideLostDevices() const override {
     std::lock_guard lock(mutex_);
     return hideLost_;
@@ -410,6 +423,7 @@ class SessionImpl final : public Session, public InputSinkBase {
   std::map<std::string, std::string> roles_;  // settings.json "roles": serial -> tracked_controller_role
   bool persist_ = false;
   MixedLightOptions mixed_;  // SetMixedLight
+  DoormanChannelPolicy channelPolicy_;  // settings.json "doormanChannels"
   runtime::RotorReference rotorReference_;  // MixedLightOptions::rotorReference
   bool hideLost_ = false;    // settings.json "hideLostDevices"
   bool mixedActive_ = false;  // mixed_.enabled, and a 2.0 station to sort (UpdateMixedRoom)
@@ -532,6 +546,7 @@ bool SessionImpl::Start(std::string* error) {
       Emit(SessionEventType::Log, result.serial, text.str(), routine ? LogLevel::Debug : LogLevel::Info);
     };
     usb_ = std::make_unique<usb::UsbTransport>(this, o);
+    usb_->SetDoormanChannelPolicy(channelPolicy_);
     if (!usb_->Start()) {
       usb_.reset();
       if (error) *error = "no Lighthouse USB devices could be opened (is SteamVR running?)";
@@ -1902,6 +1917,7 @@ void SessionImpl::LoadSettings() {
       if (!j.at("hideLostDevices").is_boolean()) throw std::runtime_error("hideLostDevices must be true or false");
       hideLost_ = j.at("hideLostDevices").get<bool>();
     }
+    channelPolicy_ = doorman_channels::ParsePolicy(j);
     if (j.contains("roles")) {
       // {"LHR-...": "left_hand" | "right_hand" | "generic_tracker"}, per device; the rest
       // follow their config's tracked_controller_role.

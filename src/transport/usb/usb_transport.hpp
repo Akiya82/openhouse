@@ -128,6 +128,8 @@ class UsbTransport {
   std::vector<DoormanRepeaterStatus> DoormanRepeaters() const;
   // The name a Doorman Dongle keeps for one of its slots ("OHDG-.../3"); false if there's no such slot.
   bool SetReceiverName(const std::string& receiver, const std::string& name);
+  // User channel policy for Doorman Dongles (blacklist / whitelist); applied on the next reader pass.
+  void SetDoormanChannelPolicy(const DoormanChannelPolicy& policy);
   // The device a receiver was carrying has gone (wireless dropout, powered off). Until this
   // existed, `receivers_[dongle].connected` kept the old serial: SteamVR kept showing the
   // dongle as occupied, its pairing page insisted a controller was still connected, and the
@@ -244,6 +246,9 @@ class UsbTransport {
   void PlanDoormanHomes(const std::vector<std::shared_ptr<DoormanDongle>>& dongles, double now);
   int homesPlannedFor_ = -1;
   DoormanHomePlanner homePlanner_;
+  mutable std::mutex channelPolicyMutex_;
+  DoormanChannelPolicy channelPolicy_;
+  bool channelPolicyDirty_ = false;
   std::set<std::string> homesOld_;   // dongles warned about firmware too old for their share
   void ScanDoorman();            // probe thread
   void PumpDoorman(double now);  // reader thread

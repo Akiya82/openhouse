@@ -1213,7 +1213,12 @@ void Ui::ToolsPage() {
 #endif
   switch (Tiles({{Icon::Dongle, "Dongle Manager", "Pair devices and see your Doorman dongles"},
                  {Icon::Tracker, "Device Type", "Convert your devices into trackers and vice versa"}})) {
-    case 0: StartApp(manager); break;
+    case 0:
+      homeDongles_.Stop();
+      homeWatching_ = false;
+      ReleaseAllDeviceHandles();
+      StartApp(manager);
+      break;
     case 1: Go(Page::DeviceType); break;
     default: break;
   }

@@ -28,7 +28,7 @@ constexpr uint16_t kVid = 0x6767, kPid = 0x0727;
 constexpr double kExtraLatency = 0.0015;
 constexpr double kFeatureTimeout = 0.15;
 
-constexpr uint8_t kCmdChannels = 0x27, kCmdHome = 0x36, kCmdRadios = 0x38, kCmdRejoin = 0x33, kCmdSetName = 0x34, kCmdGetName = 0x35, kCmdPacked = 0x37, kCmdInfo = 0x01;
+constexpr uint8_t kCmdChannels = 0x27, kCmdHopTuning = 0x30, kCmdHome = 0x36, kCmdRadios = 0x38, kCmdRejoin = 0x33, kCmdSetName = 0x34, kCmdGetName = 0x35, kCmdPacked = 0x37, kCmdInfo = 0x01;
 constexpr size_t kNameMax = 59;   // what the dongle keeps (link.c DML_NAME_MAX)
 constexpr uint8_t kCmdRole = 0x3F, kCmdRepStatus = 0x3D, kCmdRelay = 0x3E;   // repeaters (ai/doorman/protocol.md)
 constexpr uint8_t kCmdDown = 0x21, kCmdStats = 0x23, kCmdPair = 0x24, kCmdSlots = 0x25, kCmdLive = 0x29, kCmdIdent = 0x2A;
@@ -278,6 +278,8 @@ bool DoormanDongle::TakeOpened() {
   Send(kCmdPacked, &on, 1);   // full stream reports; a dongle without it ignores the command and sends whole frames
   slotCount_ = 8;
   sentHome_ = -1;               // it may still have a home from before (until it's unplugged): told again
+  haveSentTuning_ = false;
+  chLogLastMask_ = 0; chLogSamples_ = 0; chLogLossSum_ = {}; chLogOnCount_ = {};
   Send(kCmdInfo, nullptr, 0);   // how many slots it has
   nextLive_ = 0;
   repFw_ = -1; roleTries_ = 0; roleSeq_ = -1; repSeq_ = {-1, -1, -1, -1}; readRole_ = true; nextRep_ = 0;
@@ -404,6 +406,11 @@ bool DoormanDongle::TakesHome(int channels) const {
   return fw >= 0x0030 || (fw >= 0x002F && channels >= 8);
 }
 
+void DoormanDongle::SetHopTuning(const DoormanChannelPolicy::HopTuning& tuning) {
+  std::lock_guard lock(mutex_);
+  wantTuning_ = tuning;
+}
+
 void DoormanDongle::Pump(double now) {
   if (!dev_ && !TakeOpened()) return;   // the transport opens it again when it's listed again
   if (writeFailed_) { Drop(); return; }   // unplugged: the writer saw it first
@@ -422,6 +429,43 @@ void DoormanDongle::Pump(double now) {
     char b[96];
     std::snprintf(b, sizeof b, ": home channels %04X", unsigned(home));
     log_(LogLevel::Info, "Doorman Dongle " + serial_ + b);
+  }
+  if (firmware_ > 0) {
+    DoormanChannelPolicy::HopTuning want;
+    { std::lock_guard lock(mutex_); want = wantTuning_; }
+    const DoormanChannelPolicy::HopTuning def{};
+    if (!haveSentTuning_ || want != sentTuning_) {
+      if (firmware_ >= 0x0034) {
+        const uint8_t flags = uint8_t(0x80u | (want.lowerQuartile ? 1u : 0u) | (want.lockManual ? 2u : 0u));
+        const uint8_t args[4] = {
+            uint8_t(std::clamp<int>(want.badPct, 2, 25)),
+            want.minOn == 0 ? uint8_t(0xFF) : uint8_t(std::clamp<int>(want.minOn, 3, kDoormanChannels)),
+            uint8_t(std::clamp<int>(want.everywherePct, 10, 50)),
+            flags,
+        };
+        Send(kCmdHopTuning, args, 4);
+        if (haveSentTuning_ || want != def) {
+          char minBuf[16];
+          if (want.minOn == 0) std::snprintf(minBuf, sizeof minBuf, "auto");
+          else std::snprintf(minBuf, sizeof minBuf, "%u", unsigned(args[1]));
+          char b[160];
+          std::snprintf(b, sizeof b, ": hop tuning bad=+%u%%, min=%s, everywhere=%u%%%s%s", unsigned(args[0]),
+                        minBuf, unsigned(args[2]), want.lowerQuartile ? ", clean-baseline" : "",
+                        want.lockManual ? ", locked" : "");
+          log_(LogLevel::Info, "Doorman Dongle " + serial_ + b);
+        }
+        sentTuning_ = want;
+        haveSentTuning_ = true;
+      } else {
+        if (want != def && !warnedOldTuning_) {
+          warnedOldTuning_ = true;
+          log_(LogLevel::Warn, "Doorman Dongle " + serial_ +
+                                   ": custom hop thresholds need firmware 0x0034+; update it in the openhouse installer");
+        }
+        sentTuning_ = want;
+        haveSentTuning_ = true;
+      }
+    }
   }
   if (now >= nextLive_) {
     nextLive_ = now + 0.25;
@@ -472,7 +516,30 @@ void DoormanDongle::Pump(double now) {
       s.logHave = true; s.logT = s.statsT;
       s.logPolls = s.polls; s.logOk = s.respOk; s.logBytes = s.bytesUp; s.logDrops = s.drops;
     }
-    if (!line.empty()) log_(LogLevel::Info, "Doorman Dongle " + serial_ + " link (30 s):" + line);
+    if (!line.empty()) {
+      log_(LogLevel::Info, "Doorman Dongle " + serial_ + " link (30 s):" + line);
+      if (chLogSamples_ > 0) {
+        uint16_t home = sentHome_ >= 0 ? uint16_t(sentHome_) : uint16_t(0xFFFF);
+        if (!TakesHome(DoormanPopcount(home))) home = 0xFFFF;
+        char hdr[96];
+        std::snprintf(hdr, sizeof hdr, " home %04X, mask %04X (%d/%d on), avg loss%%:", unsigned(home),
+                      unsigned(chLogLastMask_), DoormanPopcount(chLogLastMask_), DoormanPopcount(home));
+        std::string chLine = hdr;
+        for (int k = 0; k < kDoormanChannels; ++k) {
+          if (!((home >> k) & 1)) continue;
+          char e[24];
+          if (chLogOnCount_[size_t(k)] > 0) {
+            const double avg = double(chLogLossSum_[size_t(k)]) / chLogOnCount_[size_t(k)];
+            std::snprintf(e, sizeof e, " %d=%.0f", DoormanHopFreqMHz(k), avg);
+          } else {
+            std::snprintf(e, sizeof e, " %d=off", DoormanHopFreqMHz(k));
+          }
+          chLine += e;
+        }
+        log_(LogLevel::Info, "Doorman Dongle " + serial_ + " channels (30 s):" + chLine);
+      }
+    }
+    chLogSamples_ = 0; chLogLossSum_ = {}; chLogOnCount_ = {};
   }
   {   // names kept on the dongle: writes first, then every paired slot's every 2 s
     std::vector<std::pair<int, std::string>> writes;
@@ -739,20 +806,31 @@ void DoormanDongle::OnReport(double t, const uint8_t* r, int n, bool last) {
     const int firmware = r[7] | r[8] << 8;
     if (firmware != firmware_) {
       firmware_ = firmware;
+      haveSentTuning_ = false;
       char b[160];
       std::snprintf(b, sizeof b, ": firmware 0x%04X%s", firmware,
                     DongleOutdated(firmware) ? " (older than this driver's; update it in the openhouse installer)" : "");
       log_(DongleOutdated(firmware) ? LogLevel::Warn : LogLevel::Info, "Doorman Dongle " + serial_ + b);
       if (firmware >= 0x002C) Send(kCmdRadios, nullptr, 0);   // the radios it remembers, devices off too
     }
-  } else if (r[0] == kCmdChannels && r[2] == 0) {
+  } else if (r[0] == kCmdChannels && r[2] == 0 && n >= 37) {
     ChannelReport c;
     c.mask = uint16_t(d[0] | d[1] << 8);
     for (int k = 0; k < kDoormanChannels; ++k) c.loss[size_t(k)] = d[18 + k];
+    chLogLastMask_ = c.mask;
+    ++chLogSamples_;
+    for (int k = 0; k < kDoormanChannels; ++k) {
+      if ((c.mask >> k) & 1) {
+        chLogLossSum_[size_t(k)] += c.loss[size_t(k)];
+        ++chLogOnCount_[size_t(k)];
+      }
+    }
     std::lock_guard lock(channelsMutex_);
     channels_ = c;
   } else if (r[0] == kCmdHome && r[2] != 0) {
     log_(LogLevel::Warn, "Doorman Dongle " + serial_ + ": home channels refused (status " + std::to_string(r[2]) + ")");
+  } else if (r[0] == kCmdHopTuning && r[2] != 0) {
+    log_(LogLevel::Warn, "Doorman Dongle " + serial_ + ": hop tuning refused (status " + std::to_string(r[2]) + ")");
   } else if (r[0] == kCmdRadios && r[2] == 0) {
     const int count = std::min<int>(d[0], kSlots);
     for (int i = 0; i < count; ++i) {

@@ -756,6 +756,185 @@ TEST_F(Doorman, ADongleTooOldForItsShareKeepsAllChannelsAndIsReported) {
   EXPECT_EQ(sink.CountContaining("Doorman Dongle OHDG-TESTB: its firmware can't take its share"), 1u);
 }
 
+TEST(DoormanHomesPlan, GlobalBlacklistAppliesToSingleAndMultiDongles) {
+  lh::usb::DoormanHomePlanner planner;
+  lh::DoormanChannelPolicy policy;
+  policy.globalBlacklist = 0x000F;  // block lowest 4 hop channels (2404..2419 MHz, Wi-Fi ch 1)
+  planner.SetPolicy(policy);
+
+  // Single dongle gets all 12 clean channels (no blacklisted bits).
+  const auto one = planner.Homes({"A"}, 0);
+  ASSERT_EQ(one.size(), 1u);
+  EXPECT_EQ(one[0], 0xFFF0);
+
+  // Two dongles split the 12 clean channels 6 + 6, disjoint, no blacklisted bits.
+  const auto two = planner.Homes({"A", "B"}, 1);
+  ASSERT_EQ(two.size(), 2u);
+  EXPECT_EQ(two[0] & 0x000F, 0);
+  EXPECT_EQ(two[1] & 0x000F, 0);
+  EXPECT_EQ(two[0] & two[1], 0);
+  EXPECT_EQ(lh::usb::DoormanPopcount(two[0]), 6);
+  EXPECT_EQ(lh::usb::DoormanPopcount(two[1]), 6);
+  EXPECT_EQ(two[0] | two[1], 0xFFF0);
+
+  // Three dongles with only 12 clean channels (< 15) still stay strictly outside the blacklist.
+  const auto three = planner.Homes({"A", "B", "C"}, 2);
+  ASSERT_EQ(three.size(), 3u);
+  for (uint16_t h : three) {
+    EXPECT_EQ(h & 0x000F, 0);
+    EXPECT_GE(lh::usb::DoormanPopcount(h), 5);
+  }
+}
+
+TEST(DoormanHomesPlan, PerDongleWhitelistPinsAndLeavesRemainingForAuto) {
+  lh::usb::DoormanHomePlanner planner;
+  lh::DoormanChannelPolicy policy;
+  policy.dongles["A"] = {lh::DoormanChannelPolicy::Mode::Whitelist, 0xFC00};  // 6 upper channels
+  planner.SetPolicy(policy);
+
+  const auto homes = planner.Homes({"A", "B"}, 0);
+  ASSERT_EQ(homes.size(), 2u);
+  EXPECT_EQ(homes[0], 0xFC00);
+  EXPECT_EQ(homes[1], 0x03FF);  // remaining 10 channels, disjoint from A
+
+  // Even if A reports bad channels, a whitelisted dongle is pinned and never rebalanced.
+  for (double t = 10; t < 80; t += 2) {
+    planner.Observe("A", uint16_t(0xFC00 & ~0x7000), Flat(3), t);
+    planner.Observe("B", 0x03FF, Flat(3), t);
+    const auto h = planner.Homes({"A", "B"}, t);
+    EXPECT_EQ(h[0], 0xFC00);
+    EXPECT_EQ(h[1], 0x03FF);
+  }
+}
+
+TEST(DoormanHomesPlan, RebalanceNeverIntroducesBlacklistedChannels) {
+  lh::usb::DoormanHomePlanner planner;
+  lh::DoormanChannelPolicy policy;
+  policy.globalBlacklist = 0x000F;  // 2404..2419 MHz blocked
+  planner.SetPolicy(policy);
+
+  auto homes = planner.Homes({"A", "B"}, 0);  // 6 + 6 across 0xFFF0
+  ASSERT_EQ(homes, (std::vector<uint16_t>{0x03F0, 0xFC00}));
+  // A loses 3 of its 6 channels -> 3 good (< 4); B has 6 good (> 4).
+  for (double t = 10; t < 70; t += 2) {
+    planner.Observe("A", uint16_t(homes[0] & ~0x0070), Flat(3), t);
+    planner.Observe("B", homes[1], Flat(3), t);
+    homes = planner.Homes({"A", "B"}, t);
+  }
+  EXPECT_EQ(homes[0] & 0x000F, 0);
+  EXPECT_EQ(homes[1] & 0x000F, 0);
+  EXPECT_EQ(homes[0] & homes[1], 0);
+  EXPECT_EQ(lh::usb::DoormanPopcount(homes[0]), 6);
+  EXPECT_EQ(lh::usb::DoormanPopcount(homes[1]), 6);
+  EXPECT_NE(homes[0] & 0xFC00, 0);  // A received a spare from B
+}
+
+TEST(DoormanHomesPlan, InvalidPolicyBelowFiveChannelsFallsBackSafely) {
+  lh::usb::DoormanHomePlanner planner;
+  lh::DoormanChannelPolicy policy;
+  policy.globalBlacklist = 0xFFF0;  // leaves only 4 channels (< 5)
+  planner.SetPolicy(policy);
+  const auto h1 = planner.Homes({"A"}, 0);
+  EXPECT_EQ(h1, (std::vector<uint16_t>{0xFFFF}));
+  EXPECT_FALSE(planner.Change().empty());
+
+  lh::DoormanChannelPolicy wl;
+  wl.dongles["A"] = {lh::DoormanChannelPolicy::Mode::Whitelist, 0x0007};  // only 3 channels
+  planner.SetPolicy(wl);
+  const auto h2 = planner.Homes({"A"}, 1);
+  EXPECT_EQ(h2, (std::vector<uint16_t>{0xFFFF}));
+}
+
+TEST(DoormanHomesPlan, HopTuningLockManualFreezesRebalanceAndTuningOnlyKeepsHome) {
+  lh::usb::DoormanHomePlanner planner;
+  auto homes = planner.Homes({"A", "B"}, 0);
+  ASSERT_EQ(homes, (std::vector<uint16_t>{0x00FF, 0xFF00}));
+
+  // Enabling lockManual does not reset homes and prevents multi-dongle rebalancing.
+  lh::DoormanChannelPolicy locked;
+  locked.tuning.lockManual = true;
+  planner.SetPolicy(locked);
+  EXPECT_EQ(planner.Homes({"A", "B"}, 1), homes);
+  EXPECT_TRUE(planner.Change().empty());
+  for (double t = 10; t < 70; t += 2) {
+    planner.Observe("A", uint16_t(0x00FF & ~0x001F), Flat(3), t);  // only 3 good channels left
+    planner.Observe("B", 0xFF00, Flat(3), t);
+    EXPECT_EQ(planner.Homes({"A", "B"}, t), homes);
+    EXPECT_TRUE(planner.Change().empty());
+  }
+}
+
+std::vector<uint8_t> LastTuning(const std::string& path) {
+  std::lock_guard lock(fake::m);
+  std::vector<uint8_t> out;
+  for (const auto& h : fake::handles)
+    if (h->path == path)
+      for (const auto& w : h->written)
+        if (w.size() > 6 && w[1] == 0x30) out.assign(w.begin() + 3, w.begin() + 7);
+  return out;
+}
+
+TEST_F(Doorman, HopTuningSentOnFw0034AndWarnsOnceOnOlderFw) {
+  Plug("A", L"TESTA");
+  Plug("B", L"TESTB");
+  Step();
+  Queue("A0", Info(0x0034));
+  Queue("B0", Info(0x0032));
+  Step();
+  Step();
+  EXPECT_EQ(Sent("A0", 0x30), 1u);
+  EXPECT_EQ(LastTuning("A0"), (std::vector<uint8_t>{8, 0xFF, 20, 0x80}));
+  EXPECT_EQ(Sent("B0", 0x30), 0u);
+  EXPECT_EQ(sink.CountContaining("firmware 0x0034+"), 0u);
+
+  const size_t homeBefore = Sent("A0", 0x36);
+  lh::DoormanChannelPolicy policy;
+  policy.tuning.badPct = 5;
+  policy.tuning.minOn = 6;
+  policy.tuning.everywherePct = 25;
+  policy.tuning.lowerQuartile = true;
+  policy.tuning.lockManual = true;
+  transport->SetDoormanChannelPolicy(policy);
+  Step();
+  EXPECT_EQ(Sent("A0", 0x30), 2u);
+  EXPECT_EQ(LastTuning("A0"), (std::vector<uint8_t>{5, 6, 25, 0x83}));
+  EXPECT_EQ(Sent("A0", 0x36), homeBefore) << "tuning-only update must not reset home channels";
+  EXPECT_EQ(Sent("B0", 0x30), 0u);
+  EXPECT_EQ(sink.CountContaining("firmware 0x0034+"), 1u);
+
+  // Another tuning change updates A again without repeating the old-firmware warning for B.
+  policy.tuning.badPct = 4;
+  transport->SetDoormanChannelPolicy(policy);
+  Step();
+  EXPECT_EQ(Sent("A0", 0x30), 3u);
+  EXPECT_EQ(LastTuning("A0"), (std::vector<uint8_t>{4, 6, 25, 0x83}));
+  EXPECT_EQ(sink.CountContaining("firmware 0x0034+"), 1u);
+}
+
+TEST_F(Doorman, ChannelPolicyAppliesLiveAndSingleDonglePollsChannels) {
+  Plug("A", L"TESTA");
+  Step();
+  Queue("A0", Info(0x0032));
+  Step();
+  Connect("A", 0, kA1, 0b1);
+  Step();
+  EXPECT_EQ(LastHome("A0"), 0xFFFF);
+  EXPECT_GE(Sent("A0", 0x27), 1u);  // single dongle now polls cmd 0x27 for channel diagnostics
+
+  // Apply a blacklist live: cmd 0x36 is sent immediately on the next reader pass.
+  lh::DoormanChannelPolicy policy;
+  policy.globalBlacklist = 0x000F;
+  transport->SetDoormanChannelPolicy(policy);
+  Step();
+  EXPECT_EQ(LastHome("A0"), 0xFFF0);
+
+  // Switch to a per-dongle whitelist live.
+  policy.dongles["OHDG-TESTA"] = {lh::DoormanChannelPolicy::Mode::Whitelist, 0xFC00};
+  transport->SetDoormanChannelPolicy(policy);
+  Step();
+  EXPECT_EQ(LastHome("A0"), 0xFC00);
+}
+
 TEST_F(Doorman, UnplugOneOfTwoKeepsTheOtherAndReplugReopensIt) {
   Plug("A", L"TESTA");
   Plug("B", L"TESTB");
@@ -1623,4 +1802,47 @@ TEST_F(Doorman, ADongleOpenedAgainStartsItsLinkStatsOver) {
   Access::Pump(*transport, t);
   EXPECT_EQ(sink.CountContaining("link (30 s)"), 1u);
   EXPECT_EQ(sink.CountContaining("link (30 s): slot 0: loss 2.0%, 5.0 kB/s, drops 0.0/s"), 1u);
+}
+
+namespace {
+std::vector<uint8_t> ChannelReply(uint8_t seq, uint16_t mask, const std::array<uint8_t, 16>& loss) {
+  std::vector<uint8_t> r(64, 0);
+  r[0] = 0x27;
+  r[1] = seq;
+  r[2] = 0;
+  r[3] = uint8_t(mask);
+  r[4] = uint8_t(mask >> 8);
+  for (int k = 0; k < 16; ++k) r[21 + k] = loss[size_t(k)];
+  return r;
+}
+}  // namespace
+
+TEST_F(Doorman, SingleDongleLogs30sChannelSummaryAlongsideLinkStats) {
+  Plug("A", L"TESTA");
+  Step();
+  Queue("A0", Info(0x0034));
+  Step();
+  Connect("A", 0, kA1, 0b1);
+  Queue("A0", Live(0b1, 0b1));
+  Step();
+  const double t0 = t;
+  const auto stats = [&](double at, uint32_t polls, uint32_t ok, uint32_t bytes, uint32_t drops) {
+    t = at;
+    Access::Pump(*transport, t);
+    Queue("A0", LinkStats(LastSeq("A0", 0x23), polls, ok, bytes, drops));
+    t += 0.01;
+    Access::Pump(*transport, t);
+  };
+  stats(t0 + 40, 1000, 990, 100000, 0);
+  stats(t0 + 70, 4000, 3930, 250000, 0);
+  // Feed a cmd 0x27 channel report inside the active [t0+70, t0+100] window: channels 0 and 1 off, rest at 4% loss.
+  std::array<uint8_t, 16> loss;
+  loss.fill(4);
+  Queue("A0", ChannelReply(LastSeq("A0", 0x27), 0xFFFC, loss));
+  t = t0 + 80;
+  Access::Pump(*transport, t);
+  t = t0 + 100;
+  Access::Pump(*transport, t);
+  EXPECT_EQ(sink.CountContaining("link (30 s): slot 0: loss 2.0%, 5.0 kB/s, drops 0.0/s"), 1u);
+  EXPECT_EQ(sink.CountContaining("channels (30 s): home FFFF, mask FFFC (14/16 on), avg loss%: 2404=off 2409=off 2414=4"), 1u);
 }

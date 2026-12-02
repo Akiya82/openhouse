@@ -12,26 +12,21 @@
 
 #include "common/dongle_bank.hpp"
 #include "device_config.hpp"
+#include "doorman_dongle.hpp"
 
 namespace openhouse::dongle {
 namespace {
-constexpr uint16_t kVid = 0x6767, kPid = 0x0727;
+static_assert(lh::usb::kDoormanInterfaces == kInterfaces);
 // Commands (doorman/dongle-fw/src/dongle.h, link.c)
 constexpr uint8_t kInfo = 0x01, kBootloader = 0x10, kReset = 0x12, kClearCrash = 0x14, kLink = 0x20, kDown = 0x21,
                   kScan = 0x22, kStats = 0x23, kPair = 0x24, kSlotsCmd = 0x25, kForget = 0x26, kChannels = 0x27,
-                  kCodec = 0x28, kLive = 0x29, kIdent = 0x2A, kTiming = 0x2D, kSetName = 0x34, kGetName = 0x35,
-                  kRepeaters = 0x3C, kSatStatus = 0x3D, kRelayStats = 0x3E, kRole = 0x3F;
+                  kCodec = 0x28, kLive = 0x29, kIdent = 0x2A, kTiming = 0x2D, kHopTuning = 0x30, kSetName = 0x34,
+                  kGetName = 0x35, kHome = 0x36, kRepeaters = 0x3C, kSatStatus = 0x3D, kRelayStats = 0x3E, kRole = 0x3F;
 constexpr size_t kNameMax = 59;  // what the dongle keeps (link.c DML_NAME_MAX)
 constexpr uint8_t kKeep = 0xFF;   // 0x2D, 0x3F: read, change nothing
 
 hid_device* H(void* p) { return static_cast<hid_device*>(p); }
 uint32_t Rd32(const uint8_t* p) { uint32_t v; std::memcpy(&v, p, 4); return v; }
-
-std::string Narrow(const wchar_t* w) {
-  std::string s;
-  for (; w && *w; ++w) s += *w < 128 ? char(*w) : '?';
-  return s;
-}
 
 std::string Hex(const uint8_t* p, int n) {
   static const char* d = "0123456789abcdef";
@@ -60,9 +55,10 @@ std::string ModelName(const nlohmann::json& j) {
 double Now() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
 // ---------------------------------------------------------------------------------------------
-Dongle::Dongle(std::string path, std::string serial) : path_(std::move(path)), serial_(std::move(serial)) {
+Dongle::Dongle(std::array<std::string, kInterfaces> paths, std::string serial)
+    : paths_(std::move(paths)), serial_(std::move(serial)) {
   state_.serial = serial_;
-  state_.path = path_;
+  state_.path = paths_[0];
   packSeq_.fill(-1);
   thread_ = std::thread([this] { Run(); });
 }
@@ -111,22 +107,21 @@ void Dongle::SetKnown(const std::string& pairId, const Identity& id) {
   known_.emplace_back(pairId, id);
 }
 
-bool Dongle::Open() {
-  devs_[0] = hid_open_path(path_.c_str());
+bool Dongle::OpenControl() {
+  if (paths_[0].empty()) return false;
+  devs_[0] = hid_open_path(paths_[0].c_str());
   if (!devs_[0]) return false;
   hid_set_nonblocking(H(devs_[0]), 1);
-  // the other interfaces (slot s streams on interface s % 5, s % 4 before fw 0x002B): the siblings with the same serial
-  if (hid_device_info* list = hid_enumerate(kVid, kPid)) {
-    for (hid_device_info* d = list; d; d = d->next)
-      if (d->interface_number > 0 && d->interface_number < kInterfaces && !devs_[d->interface_number] &&
-          Narrow(d->serial_number) == serial_.substr(5)) {
-        devs_[d->interface_number] = hid_open_path(d->path);
-        if (devs_[d->interface_number]) hid_set_nonblocking(H(devs_[d->interface_number]), 1);
-      }
-    hid_free_enumeration(list);
-  }
   dev0_ = devs_[0];
   return true;
+}
+
+void Dongle::OpenNextStream() {
+  while (nextStreamToOpen_ < kInterfaces && paths_[size_t(nextStreamToOpen_)].empty()) ++nextStreamToOpen_;
+  if (nextStreamToOpen_ >= kInterfaces || stop_) return;
+  const int i = nextStreamToOpen_++;
+  devs_[i] = hid_open_path(paths_[size_t(i)].c_str());
+  if (devs_[i]) hid_set_nonblocking(H(devs_[i]), 1);
 }
 
 void Dongle::Close() {
@@ -347,12 +342,102 @@ void Dongle::Poll(double now) {
       state_.pairTarget = state_.pairing && (p >> 1) ? (p >> 1) - 1 : -1;
       if (!state_.pairing) state_.pairUntil = 0;
     }
+    int fwNow = 0;
+    { std::lock_guard lock(mutex_); fwNow = state_.firmware; }
+    if (fwNow >= 0x002F) {
+      const uint8_t rd[2] = {0, 0};
+      if (Command(kHome, rd, 2, &r) && r.status == 0) {
+        std::lock_guard lock(mutex_);
+        state_.homeMask = uint16_t(r.data[0] | r.data[1] << 8);
+        state_.haveHome = true;
+      }
+    }
     if (Command(kChannels, nullptr, 0, &r)) {
       std::lock_guard lock(mutex_);
       state_.channelMask = uint16_t(r.data[0] | r.data[1] << 8);
       for (int k = 0; k < kHops; ++k) { state_.hopChannel[k] = r.data[2 + k]; state_.hopLoss[k] = r.data[18 + k]; }
       state_.joinsHeard = Rd32(r.data.data() + 34);
       state_.netBase = Rd32(r.data.data() + 38);
+      const uint16_t homeNow = state_.haveHome ? state_.homeMask : 0xFFFFu;
+      int autoDropNow = 0;
+      for (int k = 0; k < kHops; ++k)
+        if (((homeNow >> k) & 1) && !((state_.channelMask >> k) & 1)) ++autoDropNow;
+      state_.hopAutoDropNow = autoDropNow;
+      bool anyActive = false;
+      for (const auto& s : state_.slots) anyActive |= s.active;
+      if (anyActive) {
+        chHistory_.push_back({state_.channelMask, state_.hopLoss});
+        while (chHistory_.size() > 60) chHistory_.pop_front();
+        state_.hopLossSamples = int(chHistory_.size());
+        for (int k = 0; k < kHops; ++k) {
+          uint32_t sum = 0;
+          uint16_t cnt = 0;
+          uint8_t peak = 0;
+          for (const auto& sample : chHistory_) {
+            if (!((sample.mask >> k) & 1)) continue;
+            sum += sample.loss[size_t(k)];
+            if (sample.loss[size_t(k)] > peak) peak = sample.loss[size_t(k)];
+            ++cnt;
+          }
+          state_.hopLossCount[size_t(k)] = cnt;
+          state_.hopLossAvg[size_t(k)] = cnt ? float(sum) / float(cnt) : 0.f;
+          state_.hopLossPeak[size_t(k)] = peak;
+
+          const bool inHomeNow = ((homeNow >> k) & 1) != 0;
+          const bool wasInHome = havePrevChannelMask_ && (((prevHomeMask_ >> k) & 1) != 0);
+          const bool onNow = ((state_.channelMask >> k) & 1) != 0;
+          const bool wasOn = havePrevChannelMask_ && (((prevChannelMask_ >> k) & 1) != 0);
+          if (inHomeNow && !onNow) {
+            if (state_.hopAutoDropSec[size_t(k)] < 0xFFFFu) ++state_.hopAutoDropSec[size_t(k)];
+            if (wasInHome && wasOn) {
+              if (state_.hopAutoDropCount[size_t(k)] < 0xFFFFu) ++state_.hopAutoDropCount[size_t(k)];
+              ++state_.hopAutoDropTotalEvents;
+            }
+          }
+        }
+        if (diagActive_) {
+          ++diagLossTicks_;
+          state_.diag.lossTicks = diagLossTicks_;
+          for (int k = 0; k < kHops; ++k) {
+            const bool inHomeNow = ((homeNow >> k) & 1) != 0;
+            const bool wasInHome = havePrevChannelMask_ && (((prevHomeMask_ >> k) & 1) != 0);
+            const bool onNow = ((state_.channelMask >> k) & 1) != 0;
+            const bool wasOn = havePrevChannelMask_ && (((prevChannelMask_ >> k) & 1) != 0);
+            if (onNow) {
+              diagLossSum_[size_t(k)] += state_.hopLoss[size_t(k)];
+              if (diagLossCount_[size_t(k)] < 0xFFFFu) ++diagLossCount_[size_t(k)];
+              if (state_.hopLoss[size_t(k)] > diagLossPeak_[size_t(k)]) diagLossPeak_[size_t(k)] = state_.hopLoss[size_t(k)];
+            }
+            if (inHomeNow && !onNow) {
+              if (diagAutoDropSec_[size_t(k)] < 0xFFFFu) ++diagAutoDropSec_[size_t(k)];
+              if (wasInHome && wasOn && diagAutoDropCount_[size_t(k)] < 0xFFFFu) ++diagAutoDropCount_[size_t(k)];
+            }
+            state_.diag.lossCount[size_t(k)] = diagLossCount_[size_t(k)];
+            state_.diag.lossAvg[size_t(k)] =
+                diagLossCount_[size_t(k)] ? float(diagLossSum_[size_t(k)]) / float(diagLossCount_[size_t(k)]) : 0.f;
+            state_.diag.lossPeak[size_t(k)] = diagLossPeak_[size_t(k)];
+            state_.diag.autoDropCount[size_t(k)] = diagAutoDropCount_[size_t(k)];
+            state_.diag.autoDropSec[size_t(k)] = diagAutoDropSec_[size_t(k)];
+          }
+        }
+        prevChannelMask_ = state_.channelMask;
+        prevHomeMask_ = homeNow;
+        havePrevChannelMask_ = true;
+      } else {
+        havePrevChannelMask_ = false;
+      }
+    }
+    if (fwNow >= 0x0034) {
+      const uint8_t rd[4] = {0, 0, 0, 0};
+      if (Command(kHopTuning, rd, 4, &r) && r.status == 0) {
+        std::lock_guard lock(mutex_);
+        state_.hopTuning.badPct = r.data[0];
+        state_.hopTuning.minOn = r.data[1];
+        state_.hopTuning.everywherePct = r.data[2];
+        state_.hopTuning.lowerQuartile = (r.data[3] & 1u) != 0;
+        state_.hopTuning.lockManual = (r.data[3] & 2u) != 0;
+        state_.haveHopTuning = true;
+      }
     }
     if (!probed_) ProbeFeatures();
     const uint8_t keep = 0xFF;
@@ -690,7 +775,7 @@ void Dongle::SetRepeaters(uint8_t mask, bool save, Done done) {
 }
 
 void Dongle::Run() {
-  if (!Open()) {
+  if (!OpenControl()) {
     std::lock_guard lock(mutex_);
     state_.error = "can't open it (in use, or no permission: see the udev rule in the README)";
     alive_ = false;
@@ -704,9 +789,13 @@ void Dongle::Run() {
       if (!actions_.empty()) { action = std::move(actions_.front()); actions_.pop_front(); }
     }
     if (action) action();
-    Poll(Now());
+    const double now = Now();
+    Poll(now);
+    PollDiag(now);
+    if (nextStreamToOpen_ < kInterfaces && !stop_) OpenNextStream();
     ReadPending(5);
   }
+  if (diagActive_) FinishDiag(Now());
   Close();
   std::lock_guard lock(mutex_);
   state_.open = false;
@@ -780,23 +869,250 @@ void Dongle::Identify(int slot, Done done) {
   });
 }
 
-void Dongle::Scan(Done done) {
+bool Dongle::RunOneScanSweep(std::vector<uint8_t>* sweep) {
+  sweep->clear();
+  for (uint8_t first : {uint8_t(0), uint8_t(60)}) {  // 60 channels a request: 2400..2480 MHz in two
+    Reply r;
+    if (!Command(kScan, &first, 1, &r, 1500)) return false;
+    sweep->insert(sweep->end(), r.data.begin(), r.data.begin() + 60);
+  }
+  sweep->resize(kScanBins);
+  return true;
+}
+
+void Dongle::FinishDiag(double now) {
+  diagActive_ = false;
+  std::lock_guard lock(mutex_);
+  state_.diag.active = false;
+  state_.diag.elapsedSec = std::max(0.0, now - diagStart_);
+  state_.diag.hasReport = (diagLossTicks_ > 0 || diagRfPasses_ > 0);
+}
+
+void Dongle::PollDiag(double now) {
+  if (!diagActive_) return;
+  if (diagStopReq_) {
+    FinishDiag(now);
+    return;
+  }
+  if (now >= nextDiagClock_) {
+    nextDiagClock_ = now + 0.2;
+    std::lock_guard lock(mutex_);
+    state_.diag.elapsedSec = std::max(0.0, now - diagStart_);
+  }
+  if (diagMode_ == DiagMode::Passive) return;
+  if (now < nextDiagRf_) return;
+  std::vector<uint8_t> sweep;
+  if (!RunOneScanSweep(&sweep)) {
+    nextDiagRf_ = Now() + 1.0;
+    return;
+  }
+  for (size_t i = 0; i < kScanBins; ++i) {
+    if (sweep[i] == 0xFF) continue;
+    if (diagRfPeak_[i] == 0xFF || sweep[i] < diagRfPeak_[i]) diagRfPeak_[i] = sweep[i];
+    diagRfSum_[i] += sweep[i];
+    ++diagRfCnt_[i];
+    if (sweep[i] < 75) ++diagRfBusy_[i];
+  }
+  ++diagRfPasses_;
+  std::vector<uint8_t> avg(kScanBins, 0xFF), busyPct(kScanBins, 0);
+  for (size_t i = 0; i < kScanBins; ++i) {
+    if (diagRfCnt_[i] == 0) continue;
+    avg[i] = uint8_t((diagRfSum_[i] + diagRfCnt_[i] / 2) / diagRfCnt_[i]);
+    busyPct[i] = uint8_t((100u * diagRfBusy_[i] + diagRfCnt_[i] / 2) / diagRfCnt_[i]);
+  }
+  bool anyActive = false;
+  const double after = Now();
+  {
+    std::lock_guard lock(mutex_);
+    state_.diag.rfPeak = diagRfPeak_;
+    state_.diag.rfAvg = avg;
+    state_.diag.rfBusyPct = busyPct;
+    state_.diag.rfPasses = diagRfPasses_;
+    state_.diag.elapsedSec = std::max(0.0, after - diagStart_);
+    // Also mirror live into the 2.4 GHz spectrum graph on the Channels page.
+    state_.scan = diagRfPeak_;
+    state_.scanAvg = std::move(avg);
+    state_.scanBusyPct = std::move(busyPct);
+    state_.scanFirst = 0;
+    state_.scanTime = after;
+    state_.scanPeakHold = diagRfPasses_ > 1;
+    state_.scanPasses = diagRfPasses_;
+    for (const auto& s : state_.slots) anyActive |= s.active;
+  }
+  if (diagMode_ == DiagMode::Hybrid) nextDiagRf_ = after + (anyActive ? 4.0 : 0.35);
+  else nextDiagRf_ = after + (anyActive ? 0.85 : 0.05);
+}
+
+void Dongle::StartChannelDiag(DiagMode mode) {
+  diagStopReq_ = false;
   Queue([=, this] {
-    std::vector<uint8_t> all;
-    bool ok = true;
-    for (uint8_t first : {uint8_t(0), uint8_t(60)}) {  // 60 channels a request: 2400..2480 MHz in two
-      Reply r;
-      if (!Command(kScan, &first, 1, &r, 1500)) { ok = false; break; }
-      all.insert(all.end(), r.data.begin(), r.data.begin() + 60);
-    }
-    if (ok) {
-      all.resize(81);
+    diagMode_ = mode;
+    diagStart_ = Now();
+    nextDiagRf_ = diagStart_;
+    nextDiagClock_ = diagStart_;
+    diagLossTicks_ = 0;
+    diagRfPasses_ = 0;
+    diagLossSum_ = {};
+    diagLossCount_ = {};
+    diagLossPeak_ = {};
+    diagAutoDropCount_ = {};
+    diagAutoDropSec_ = {};
+    diagRfPeak_.assign(kScanBins, 0xFF);
+    diagRfSum_ = {};
+    diagRfCnt_ = {};
+    diagRfBusy_ = {};
+    diagActive_ = true;
+    std::lock_guard lock(mutex_);
+    state_.diag = {};
+    state_.diag.active = true;
+    state_.diag.mode = mode;
+    state_.diag.startedAt = diagStart_;
+  });
+}
+
+void Dongle::StopChannelDiag() {
+  diagStopReq_ = true;
+  Queue([this] {
+    if (diagActive_) FinishDiag(Now());
+  });
+}
+
+void Dongle::ClearChannelDiag() {
+  diagStopReq_ = true;
+  Queue([this] {
+    diagActive_ = false;
+    std::lock_guard lock(mutex_);
+    state_.diag = {};
+  });
+}
+
+void Dongle::Scan(Done done, int passes) {
+  passes = std::clamp(passes, 1, 20);
+  Queue([=, this] {
+    if (diagActive_) FinishDiag(Now());
+    std::vector<uint8_t> peak(kScanBins, 0xFF);
+    std::array<uint32_t, kScanBins> sum{};
+    std::array<uint16_t, kScanBins> cnt{}, busy{};
+    {
       std::lock_guard lock(mutex_);
-      state_.scan = all;
-      state_.scanFirst = 0;
-      state_.scanTime = Now();
+      state_.scanProgress = 0;
+      state_.scanTotal = passes;
     }
-    if (done) done(ok, ok ? "Band scanned" : "the dongle didn't answer the scan");
+    bool ok = true;
+    int completed = 0;
+    for (int p = 0; p < passes && !stop_; ++p) {
+      std::vector<uint8_t> sweep;
+      if (!RunOneScanSweep(&sweep)) { ok = false; break; }
+      for (size_t i = 0; i < kScanBins; ++i) {
+        if (sweep[i] == 0xFF) continue;
+        if (peak[i] == 0xFF || sweep[i] < peak[i]) peak[i] = sweep[i];
+        sum[i] += sweep[i];
+        ++cnt[i];
+        if (sweep[i] < 75) ++busy[i];  // stronger than -75 dBm
+      }
+      ++completed;
+      std::vector<uint8_t> avg(kScanBins, 0xFF), busyPct(kScanBins, 0);
+      for (size_t i = 0; i < kScanBins; ++i) {
+        if (cnt[i] == 0) continue;
+        avg[i] = uint8_t((sum[i] + cnt[i] / 2) / cnt[i]);
+        busyPct[i] = uint8_t((100u * busy[i] + cnt[i] / 2) / cnt[i]);
+      }
+      bool anyActive = false;
+      {
+        std::lock_guard lock(mutex_);
+        state_.scan = peak;
+        state_.scanAvg = std::move(avg);
+        state_.scanBusyPct = std::move(busyPct);
+        state_.scanFirst = 0;
+        state_.scanTime = Now();
+        state_.scanPeakHold = completed > 1;
+        state_.scanPasses = completed;
+        state_.scanProgress = completed;
+        for (const auto& s : state_.slots) anyActive |= s.active;
+      }
+      // Trackers drop back to joining after 1 s without a poll: leave a ~0.7 s tracking window
+      // between sweeps while devices are connected so deep RF scans never force rejoins.
+      if (p + 1 < passes && !stop_) {
+        const double resumeUntil = Now() + (anyActive ? 0.70 : 0.025);
+        while (!stop_ && Now() < resumeUntil) ReadPending(20);
+      }
+    }
+    {
+      std::lock_guard lock(mutex_);
+      state_.scanProgress = 0;
+      state_.scanTotal = 0;
+    }
+    if (done) {
+      std::string msg = "Band scanned";
+      if (completed > 1) {
+        char buf[64];
+        std::snprintf(buf, sizeof buf, "Deep RF scan done (%d passes)", completed);
+        msg = buf;
+      }
+      done(ok && completed > 0, (ok && completed > 0) ? msg : "the dongle didn't answer the scan");
+    }
+  });
+}
+
+void Dongle::SetHome(uint16_t mask, Done done) {
+  Queue([=, this] {
+    const uint8_t a[2] = {uint8_t(mask), uint8_t(mask >> 8)};
+    Reply r;
+    const bool ok = Command(kHome, a, 2, &r);
+    if (ok && r.status == 0) {
+      std::lock_guard lock(mutex_);
+      state_.homeMask = uint16_t(r.data[0] | r.data[1] << 8);
+      state_.channelMask = uint16_t(r.data[2] | r.data[3] << 8);
+      state_.haveHome = true;
+      if (done) done(true, "Channel mask applied");
+    } else if (done) {
+      done(false, !ok ? "the dongle didn't answer"
+                      : r.status == 2 ? "home needs at least 5 channels (8 before fw 0x0030)"
+                                      : "this dongle firmware doesn't support home channels");
+    }
+  });
+}
+
+void Dongle::SetHopTuning(const lh::DoormanChannelPolicy::HopTuning& tuning, Done done) {
+  Queue([=, this] {
+    const uint8_t flags = uint8_t(0x80u | (tuning.lowerQuartile ? 1u : 0u) | (tuning.lockManual ? 2u : 0u));
+    const uint8_t a[4] = {
+        uint8_t(std::clamp<int>(tuning.badPct, 2, 25)),
+        tuning.minOn == 0 ? uint8_t(0xFF) : uint8_t(std::clamp<int>(tuning.minOn, 3, kHops)),
+        uint8_t(std::clamp<int>(tuning.everywherePct, 10, 50)),
+        flags,
+    };
+    Reply r;
+    const bool ok = Command(kHopTuning, a, 4, &r);
+    if (ok && r.status == 0) {
+      std::lock_guard lock(mutex_);
+      state_.hopTuning.badPct = r.data[0];
+      state_.hopTuning.minOn = r.data[1];
+      state_.hopTuning.everywherePct = r.data[2];
+      state_.hopTuning.lowerQuartile = (r.data[3] & 1u) != 0;
+      state_.hopTuning.lockManual = (r.data[3] & 2u) != 0;
+      state_.haveHopTuning = true;
+      if (done) done(true, "Hop thresholds applied");
+    } else if (done) {
+      done(false, !ok ? "the dongle didn't answer"
+                      : r.status == 2 ? "invalid hop threshold value"
+                                      : "custom hop thresholds need firmware 0x0034+");
+    }
+  });
+}
+
+void Dongle::ResetChannelStats() {
+  Queue([this] {
+    chHistory_.clear();
+    havePrevChannelMask_ = false;
+    std::lock_guard lock(mutex_);
+    state_.hopLossAvg = {};
+    state_.hopLossPeak = {};
+    state_.hopLossCount = {};
+    state_.hopLossSamples = 0;
+    state_.hopAutoDropCount = {};
+    state_.hopAutoDropSec = {};
+    state_.hopAutoDropTotalEvents = 0;
   });
 }
 
@@ -888,11 +1204,10 @@ DongleManager::~DongleManager() {
 void DongleManager::Scan() {
   while (!stop_) {
     std::vector<Found> found;
-    hid_device_info* list = hid_enumerate(kVid, kPid);
-    for (hid_device_info* d = list; d; d = d->next)
-      if (Narrow(d->product_string).rfind("Doorman ", 0) == 0 && d->interface_number <= 0)
-        found.push_back({d->path, "OHDG-" + Narrow(d->serial_number)});
-    hid_free_enumeration(list);
+    // Zero USB I/O on Windows (SetupAPI + CfgMgr32 via ListHid); sysfs on Linux.
+    for (const auto& d : lh::usb::ScanDoormanDongles()) {
+      if (!d.paths[0].empty()) found.push_back({d.paths, d.serial});
+    }
     {
       std::lock_guard lock(foundMutex_);
       found_ = std::move(found);
@@ -921,10 +1236,10 @@ void DongleManager::Poll(double) {
         have = true;
         if (!x->Alive()) {  // retry one that failed to open
           DropLater(std::move(x));
-          x = std::make_shared<Dongle>(f.path, f.serial);
+          x = std::make_shared<Dongle>(f.paths, f.serial);
         }
       }
-    if (!have) dongles_.push_back(std::make_shared<Dongle>(f.path, f.serial));
+    if (!have) dongles_.push_back(std::make_shared<Dongle>(f.paths, f.serial));
   }
 }
 

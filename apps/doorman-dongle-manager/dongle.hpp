@@ -9,6 +9,7 @@
 #pragma once
 #include <cstring>
 #include "common/doorman_boards.hpp"
+#include "lh/session.hpp"
 #include <array>
 #include <atomic>
 #include <cstdint>
@@ -24,7 +25,28 @@ namespace openhouse::dongle {
 
 constexpr int kSlots = 10;   // the most a dongle has; DongleState::slotCount is what this one has
 constexpr int kHops = 16;
+constexpr int kInterfaces = 5;  // interface 0: commands; slot s streams on interface s % 5 (s % 4 before fw 0x002B)
 constexpr int kHistory = 120;  // samples kept for the graphs (one a second: two minutes)
+
+enum class DiagMode { Passive = 0, Hybrid = 1, RfOnly = 2 };
+
+struct ChannelDiagState {
+  bool active = false;
+  bool hasReport = false;
+  DiagMode mode = DiagMode::Hybrid;
+  double startedAt = 0;
+  double elapsedSec = 0;
+  int lossTicks = 0;
+  int rfPasses = 0;
+  std::array<float, kHops> lossAvg{};
+  std::array<uint8_t, kHops> lossPeak{};
+  std::array<uint16_t, kHops> lossCount{};
+  std::array<uint16_t, kHops> autoDropCount{};
+  std::array<uint16_t, kHops> autoDropSec{};
+  std::vector<uint8_t> rfPeak;
+  std::vector<uint8_t> rfAvg;
+  std::vector<uint8_t> rfBusyPct;
+};
 
 // Timing modes (cmd 0x2D) and repeater dongles (cmds 0x3C-0x3F) are in firmware that answers cmd 0x3F; the
 // worker asks each dongle (DongleState::extras). The dongle starts in timing mode 3 after every reset.
@@ -93,7 +115,24 @@ struct DongleState {
   double pairUntil = 0;  // host time the pairing window closes (estimate)
   // channels
   uint16_t channelMask = 0;
+  uint16_t homeMask = 0xFFFF;
+  bool haveHome = false;
+  // firmware adaptive-hopping tuning (cmd 0x30, fw 0x0034+)
+  bool haveHopTuning = false;
+  lh::DoormanChannelPolicy::HopTuning hopTuning;
   std::array<uint8_t, kHops> hopChannel{}, hopLoss{};
+  // Rolling ~60 s per-channel loss statistics (only counted while active & channel on).
+  std::array<float, kHops> hopLossAvg{};
+  std::array<uint8_t, kHops> hopLossPeak{};
+  std::array<uint16_t, kHops> hopLossCount{};
+  int hopLossSamples = 0;
+  // Firmware adaptive-hopping auto-drop tracking (in-home channels paused by dongle).
+  std::array<uint16_t, kHops> hopAutoDropCount{};
+  std::array<uint16_t, kHops> hopAutoDropSec{};
+  int hopAutoDropTotalEvents = 0;
+  int hopAutoDropNow = 0;
+  // Continuous channel diagnostic (debug mode) session & summary.
+  ChannelDiagState diag;
   uint8_t currentChannel = 0;
   uint32_t joinsHeard = 0;
   // link timing (cmd 0x2D)
@@ -108,9 +147,15 @@ struct DongleState {
   double kBytesPerSec = 0;
   std::array<SlotState, kSlots> slots;
   // last band scan: -dBm per 1 MHz channel from 2400 + scanFirst (255: none)
-  std::vector<uint8_t> scan;
+  std::vector<uint8_t> scan;         // peak -dBm across passes (smallest magnitude = strongest RF)
+  std::vector<uint8_t> scanAvg;      // average -dBm across passes
+  std::vector<uint8_t> scanBusyPct;  // % of passes stronger than -75 dBm (0..100)
   int scanFirst = 0;
   double scanTime = 0;
+  bool scanPeakHold = false;
+  int scanPasses = 0;
+  int scanProgress = 0;              // non-zero while a multi-pass RF scan is running
+  int scanTotal = 0;
   // firmware with timing modes and repeaters (it answers 0x3F), asked again after a reset
   bool extras = false;
   // timing mode (0x2D, read with the link timing above)
@@ -156,10 +201,10 @@ struct DongleState {
 
 class Dongle {
  public:
-  Dongle(std::string path, std::string serial);
+  Dongle(std::array<std::string, kInterfaces> paths, std::string serial);
   ~Dongle();
   const std::string& Serial() const { return serial_; }
-  const std::string& Path() const { return path_; }
+  const std::string& Path() const { return paths_[0]; }
   bool Alive() const { return alive_; }  // false once unplugged (the manager drops it)
   DongleState Snapshot() const;
 
@@ -172,7 +217,17 @@ class Dongle {
   void Identify(int slot, Done done);           // read its config over the radio for its name
   // Read unnamed devices' configs by itself (off while the driver runs: it names them).
   void SetAutoIdentify(bool on) { autoIdentify_ = on; }
-  void Scan(Done done);                         // RSSI over 2400..2480 MHz (pauses the link ~0.2 s)
+  // RSSI over 2400..2480 MHz (pauses the link ~0.2 s per pass; multi-pass inserts safe gaps when devices are active).
+  void Scan(Done done, int passes = 1);
+  // Continuous channel diagnostics (debug mode): collects unbounded loss/auto-drop and optional RF sweeps.
+  void StartChannelDiag(DiagMode mode);
+  void StopChannelDiag();
+  void ClearChannelDiag();
+  // Allowed hop channel mask (cmd 0x36, fw 0x002F+; at least 5 channels on fw 0x0030+).
+  void SetHome(uint16_t mask, Done done);
+  // Firmware adaptive-hopping thresholds (cmd 0x30, fw 0x0034+, RAM only).
+  void SetHopTuning(const lh::DoormanChannelPolicy::HopTuning& tuning, Done done);
+  void ResetChannelStats();
   void Reset(Done done);
   void EnterBootloader(Done done);              // UF2 drive (firmware update)
   // Writes `image` (built for the bank not running) and restarts into it (lh/dongle_bank.hpp).
@@ -200,13 +255,17 @@ class Dongle {
  private:
   struct Reply { int status = -1; std::array<uint8_t, 61> data{}; };
   void Run();
-  bool Open();
+  bool OpenControl();
+  void OpenNextStream();
   void Close();
   bool Command(uint8_t cmd, const uint8_t* args, size_t n, Reply* reply, int timeoutMs = 300);
+  bool RunOneScanSweep(std::vector<uint8_t>* sweep);
   void ReadPending(int timeoutMs);
   void OnReport(const uint8_t* r, int n);
   void OnFrame(int slot, const uint8_t* f, int n);
   void Poll(double now);
+  void PollDiag(double now);
+  void FinishDiag(double now);
   void PollStats(int slot, double now);
   bool FeatureRead(int slot, uint8_t* data, size_t size);
   void Queue(std::function<void()> action);
@@ -217,8 +276,9 @@ class Dongle {
   void TakeTiming(const uint8_t* d, double now);
   void Note(const std::string& text, bool error);
 
-  const std::string path_, serial_;
-  static constexpr int kInterfaces = 5;   // interface 0: commands; slot s streams on interface s % 5 (s % 4 before fw 0x002B)
+  const std::array<std::string, kInterfaces> paths_;
+  const std::string serial_;
+  int nextStreamToOpen_ = 1;               // sibling interfaces 1..4 opened incrementally after dev0_ is live
   void* dev0_ = nullptr;                   // hid_device*: devs_[0]
   void* devs_[kInterfaces] = {};
   uint8_t seq_ = 0;
@@ -271,6 +331,27 @@ class Dongle {
   struct RepCounters { bool have = false; int running = 0; double t = 0; uint32_t sat[kMaxRepeaters][3]{}; uint32_t slot[kSlots][2]{}; uint32_t me[3]{}; uint32_t heard[kSlots]{}; };
   RepCounters rep_;
   double nextRepeater_ = 0;
+  struct ChannelSample { uint16_t mask = 0; std::array<uint8_t, kHops> loss{}; };
+  std::deque<ChannelSample> chHistory_;
+  uint16_t prevChannelMask_ = 0xFFFF;
+  uint16_t prevHomeMask_ = 0xFFFF;
+  bool havePrevChannelMask_ = false;
+  // Continuous channel diagnostic accumulators (worker-thread only, O(1) memory).
+  static constexpr size_t kScanBins = 81;  // 2400..2480 MHz
+  bool diagActive_ = false;
+  std::atomic<bool> diagStopReq_{false};
+  DiagMode diagMode_ = DiagMode::Hybrid;
+  double diagStart_ = 0, nextDiagRf_ = 0, nextDiagClock_ = 0;
+  int diagLossTicks_ = 0, diagRfPasses_ = 0;
+  std::array<uint64_t, kHops> diagLossSum_{};
+  std::array<uint16_t, kHops> diagLossCount_{};
+  std::array<uint8_t, kHops> diagLossPeak_{};
+  std::array<uint16_t, kHops> diagAutoDropCount_{};
+  std::array<uint16_t, kHops> diagAutoDropSec_{};
+  std::vector<uint8_t> diagRfPeak_;
+  std::array<uint32_t, kScanBins> diagRfSum_{};
+  std::array<uint32_t, kScanBins> diagRfCnt_{};
+  std::array<uint32_t, kScanBins> diagRfBusy_{};
 };
 
 // Every Doorman Dongle plugged in, found again every two seconds.
@@ -282,8 +363,8 @@ class DongleManager {
   const std::vector<std::shared_ptr<Dongle>>& Dongles() const { return dongles_; }
 
  private:
-  struct Found { std::string path, serial; };
-  void Scan();  // background thread: hid_enumerate is slow on Windows (it opens every HID device)
+  struct Found { std::array<std::string, kInterfaces> paths; std::string serial; };
+  void Scan();  // background thread: uses zero-I/O ListHid on Windows via ScanDoormanDongles()
 
   std::vector<std::shared_ptr<Dongle>> dongles_;
   std::mutex foundMutex_;

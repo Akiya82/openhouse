@@ -1805,6 +1805,10 @@ void DoormanDongle::RunRadioUpdate(int slot, double now) {
         if (now - job.backT > 20) EndRadioUpdate(slot, now, RadioUpdateState::Failed, "the update didn't install; try again");
       } else if (now - job.sentT > 20 && job.image->family != radio::Family::Tracker10) {
         EndRadioUpdate(slot, now, RadioUpdateState::Failed, "it didn't restart into the new radio; turn it off and on");
+      } else if (job.image->family != radio::Family::Tracker10 && now - job.rebootT > 5) {
+        static const uint8_t reboot[] = {'P', 0x95, 0};   // not gone yet: the reboot again (a lost downlink)
+        Downlink(slot, reboot, sizeof reboot);
+        job.rebootT = now;
       } else if (now - job.sentT > 20) {
         // A 1.0 device's radio never restarts: it installs at the next power-on. Turned off, as the installer does.
         const uint8_t off[] = {'P', 0x9f, 4, 'o', 'f', 'f', '!'};
@@ -1840,6 +1844,17 @@ void DoormanDongle::OnAirReply(int slot, double now, const uint8_t* f, int n) {
     }
     case '[':
       if (status) { EndRadioUpdate(slot, now, RadioUpdateState::Failed, "the radio's check of the firmware failed; its radio is unchanged"); return; }
+      if (job.image->family != radio::Family::Tracker10) {
+        // Valve's radios: the whole device restarts (host reboot 0x95), which installs the staged radio. A
+        // restart of the radio alone ('R') left the main MCU deaf to the new radio until a power cycle.
+        static const uint8_t reboot[] = {'P', 0x95, 0};
+        Downlink(slot, reboot, sizeof reboot);
+        job.state = RadioUpdateState::TurnOn;
+        job.request.clear();
+        job.sentT = job.rebootT = now;
+        job.left = false;
+        return;
+      }
       job.state = RadioUpdateState::Restarting;
       job.tries = 0;
       AirSend(slot, now, std::string("\xF0R", 2));

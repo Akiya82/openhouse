@@ -1301,9 +1301,14 @@ void Dongle::UpdateRadio(int slot, std::string image, uint32_t version, std::fun
     // Valve's radios (wm3) restart into it: done once it says it runs the new version. HTC's (1.0 devices)
     // install at the next power-on: turned off, the user turns it on.
     if (lh::radio::FamilyOf(version) == lh::radio::Family::Newer) {
-      AirRequest(slot, 'R', "", nullptr, 3);   // (its reply can be lost to the restart itself)
+      // The whole device restarts (host reboot 0x95), which installs the staged radio. A restart of the radio
+      // alone ('R') left the main MCU deaf to the new radio until a power cycle.
+      const uint8_t reboot[] = {uint8_t(slot), 3, 'P', 0x95, 0};
+      Command(kDown, reboot, sizeof reboot, nullptr);
+      double again = Now() + 5;
       const double until = Now() + 20;
       while (Now() < until && alive_ && !stop_) {
+        if (Now() > again) { Command(kDown, reboot, sizeof reboot, nullptr); again = Now() + 5; }
         r = AirRequest(slot, 'X', "", nullptr, 1);
         if (r.size() >= 6 && Rd32(r.data() + 2) == version) {
           remember();

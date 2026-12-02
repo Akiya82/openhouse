@@ -248,7 +248,7 @@ class DoormanDongle {
       size_t offset = 0;           // sent and taken so far
       std::string request;         // the last air request, resent until it's answered
       int tries = 0;
-      double sentT = 0, endT = -1e9;
+      double sentT = 0, endT = -1e9, rebootT = 0;   // (rebootT: the device reboot last sent, after a radio update)
       bool automatic = false;
       bool left = false;           // the device went away since the restart (so its next radio version is new)
       double backT = -1;           // when it came back after going away (-1: not back yet)

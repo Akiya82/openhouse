@@ -10,6 +10,7 @@
  *      on, time-outs carried over, and one read the wrong way round after 2^31 ms treated as over).
  *   4. Repeater mode (cmd 0x31, AUTO_IDLE_MS): on by default, off and on again, off clears a repeater role set by
  *      hand; a dongle that had a device of its own lately never becomes a repeater on its own.
+ *   5. Dongle sync: the leader takes the slot, count and reserve its last beacon gave the followers.
  *   hop_test            exit status 0 when every check passed */
 #include <stdio.h>
 #include <stdlib.h>
@@ -391,6 +392,40 @@ static void test_repeater_mode(void)
   CHECK(d[12] == 1, "0x3F d[12] says enabled: %u", d[12]);
 }
 
+static void test_sync_cycle(void)
+{
+  uint8_t beacon[DML_JOIN_LEN_S] = { DML_JOIN };
+  ms_ticks = 1000; link_on = 1; net_base = 1;
+  sy_peer[0].base = 2; sy_peer[0].ms = ms_ticks;
+  sy_need_slot = 799; sy_need_r8 = 0;
+  sy_decide(5, 0);
+  CHECK(sy_mode == SY_LEAD && sy_rank == 0 && sy_period() == 4700, "first leader cycle uses current needs");
+
+  sy_cnt = SYNC_EVERY - 1;
+  sy_decide(5, 0);
+  sy_cnt = 0;                                               /* the count-0 JOIN, without running the radio */
+  memcpy(beacon + 1, &net_base, 4);
+  beacon[30] = DML_SYNC_F_LEAD;
+  beacon[31] = sy_next_slot8; beacon[32] = sy_next_n; beacon[35] = sy_next_r8;
+  sy_need_slot = 847; sy_need_r8 = 16;
+  for (unsigned i = 0; i < SYNC_EVERY; i++) {
+    sy_decide(6, 1);
+    CHECK(sy_slot8 == beacon[31] && sy_n == beacon[32] && sy_r8 == beacon[35],
+          "cycle %u after JOIN: got %u/%u/%u, announced %u/%u/%u", i + 1,
+          sy_slot8, sy_n, sy_r8, beacon[31], beacon[32], beacon[35]);
+    sy_cnt = (uint8_t)((sy_cnt + 1u) % SYNC_EVERY);
+  }
+  CHECK(sy_next_slot8 == 106 && sy_next_n == 6 && sy_next_r8 == 16, "the next JOIN advertises the new needs");
+  sy_decide(6, 1);
+  CHECK(sy_slot8 == 106 && sy_n == 6 && sy_r8 == 16 && sy_period() == 5916, "take the next JOIN's tuple");
+
+  net_base = 3;
+  sy_heard(beacon, sizeof beacon, 10000);
+  sy_decide(8, 1);
+  CHECK(sy_mode == SY_FOLLOW && sy_rank == 2 && sy_slot8 == 100 && sy_n == 5 && !sy_r8 && sy_period() == 4700,
+        "rank-2 follower takes the beacon's tuple regardless of its own needs");
+}
+
 int main(void)
 {
   test_master_equal(0, 20000);
@@ -406,6 +441,7 @@ int main(void)
   test_fixed();
   test_tuning();
   test_repeater_mode();
+  test_sync_cycle();
   printf("hop_test: %d checks, %d failed\n", checks, fails);
   return fails != 0;
 }

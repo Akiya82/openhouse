@@ -127,7 +127,7 @@ class Watchdog final : public IVRWatchdogProvider {
           if (WiredPlugInWakes(config)) {
             Wake(d->pid == 0x2000 ? TrackedDeviceClass_HMD : TrackedDeviceClass_Controller);
           } else if (VRDriverLog()) {
-            VRDriverLog()->Log(("lh: [INFO] watchdog: " + serial + " plugged in, a controller or tracker charging: not starting SteamVR\n").c_str());
+            VRDriverLog()->Log(("[INFO] watchdog: " + serial + " plugged in, a controller or tracker charging: not starting SteamVR\n").c_str());
           }
         }
       }

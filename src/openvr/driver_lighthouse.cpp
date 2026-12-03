@@ -313,7 +313,7 @@ void Log(lh::LogLevel level, const std::string& text, const std::string& serial 
   g_telemetry.Log(time, level, serial, text);
   if (level >= std::min(g_logLevel, lh::LogLevel::Info)) g_logFile.Line(level, text, serial);
   if (level >= g_logLevel && VRDriverLog())
-    VRDriverLog()->Log(("lh: [" + std::string(lh::LogLevelName(level)) + "] " + text + "\n").c_str());
+    VRDriverLog()->Log(("[" + std::string(lh::LogLevelName(level)) + "] " + text + "\n").c_str());
 }
 
 SlowCall::~SlowCall() {

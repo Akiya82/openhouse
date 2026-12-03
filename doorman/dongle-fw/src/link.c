@@ -942,6 +942,7 @@ static void sy_window(int beacon, int listen)
 /* Once a cycle, before it's planned: who leads, who follows. */
 static void sy_decide(int n, int sat)
 {
+  const int announced = sy_mode == SY_LEAD && sy_cnt == 0 && sy_slot8;
   uint32_t lowest = net_base;
   int live = 0;
   for (int i = 0; i < SYNC_PEERS; i++) {
@@ -954,6 +955,9 @@ static void sy_decide(int n, int sat)
   if (sy_mode == SY_FOLLOW && (ms_ticks - sy_root_ms > SYNC_LOST_MS || sy_root != lowest)) { sy_mode = SY_ALONE; sy_lost++; sy_lost_ms = ms_ticks; }
   if (sy_mode != SY_FOLLOW) sy_mode = live && lowest == net_base ? SY_LEAD : SY_ALONE;
   if (sy_mode == SY_LEAD) {                                 /* the shared cycle: the most any of them needs */
+    /* The count-0 cycle just ended with its beacon. Take the tuple its followers heard before
+       working out what the next beacon will announce. */
+    if (announced) { sy_slot8 = sy_next_slot8; sy_n = sy_next_n; sy_r8 = sy_next_r8; }
     uint32_t sl8 = sy_need_slot / 8u + 1u, cnt = (uint32_t)n, r8 = sy_need_r8;
     for (int i = 0; i < SYNC_PEERS; i++) if (sy_peer[i].base) {
       if (sy_peer[i].slot8 > sl8) sl8 = sy_peer[i].slot8;
@@ -964,10 +968,8 @@ static void sy_decide(int n, int sat)
     if (r8 * 8u + 700u + cnt * 8u * 32u > PERIOD_MAX_US) r8 = 0;   /* (no room: the repeaters wait) */
     if (cnt * sl8 * 8u + r8 * 8u + 700u > PERIOD_MAX_US) sl8 = (PERIOD_MAX_US - 700u - r8 * 8u) / (cnt * 8u);
     sy_next_r8 = (uint8_t)r8;
-    /* A change is announced in its beacon and taken in the cycle after it, the one its followers take it
-       from: taken at once, the cycles differed until the next beacon and the followers drifted off it. */
     sy_next_slot8 = (uint8_t)(sl8 > 255 ? 255 : sl8); sy_next_n = (uint8_t)cnt;
-    if (!sy_slot8 || sy_cnt == 0) { sy_slot8 = sy_next_slot8; sy_n = sy_next_n; sy_r8 = sy_next_r8; }   /* (sy_cnt: the cycle just ended) */
+    if (!announced && (!sy_slot8 || sy_cnt == 0)) { sy_slot8 = sy_next_slot8; sy_n = sy_next_n; sy_r8 = sy_next_r8; }   /* starting to lead */
     sy_rank = 0;
   } else if (sy_mode == SY_FOLLOW) {                        /* its place for a beacon: after the ones below it */
     int r = 1;

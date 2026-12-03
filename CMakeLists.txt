@@ -246,7 +246,7 @@ if(LH_BUILD_OPENVR_DRIVER AND LH_BUILD_USB AND OPENVR_INCLUDE_DIR)
     COMMAND ${CMAKE_COMMAND} "-DROOT=${CMAKE_SOURCE_DIR}/resources/icons/repeater" "-DFILES=${LH_REPEATER_ICONS_ARG}"
             -DNAME=RepeaterIcons "-DOUT=${LH_REPEATER_ICONS_HPP}" -P "${CMAKE_SOURCE_DIR}/cmake/embed_files.cmake"
     DEPENDS ${LH_REPEATER_ICON_PATHS} "${CMAKE_SOURCE_DIR}/cmake/embed_files.cmake" VERBATIM)
-  add_library(lh_driver_objs OBJECT "${LH_REPEATER_ICONS_HPP}" src/openvr/driver_lighthouse.cpp src/openvr/hand_skeleton.cpp src/openvr/raw_alignment.cpp src/openvr/steam_rooms.cpp src/openvr/room_publisher.cpp src/openvr/host_frame.cpp src/openvr/stock_hmd.cpp src/openvr/pairing_mailbox.cpp src/openvr/telemetry_server.cpp src/openvr/watchdog.cpp)
+  add_library(lh_driver_objs OBJECT "${LH_REPEATER_ICONS_HPP}" src/openvr/driver_lighthouse.cpp src/openvr/hand_skeleton.cpp src/openvr/raw_alignment.cpp src/openvr/steam_rooms.cpp src/openvr/room_publisher.cpp src/openvr/host_frame.cpp src/openvr/stock_hmd.cpp src/openvr/pairing_mailbox.cpp src/openvr/telemetry_server.cpp src/openvr/base_station_service.cpp src/openvr/watchdog.cpp)
   set_target_properties(lh_driver_objs PROPERTIES CXX_VISIBILITY_PRESET hidden POSITION_INDEPENDENT_CODE ON)
   target_include_directories(lh_driver_objs PRIVATE include src ${OPENVR_INCLUDE_DIR} "${CMAKE_BINARY_DIR}/generated")
   target_link_libraries(lh_driver_objs PRIVATE lh_report lh_tracking lh_usb Ceres::ceres Eigen3::Eigen nlohmann_json::nlohmann_json)
@@ -447,6 +447,15 @@ if(LH_BUILD_VIEWER)
         target_link_options(openhouse-updater PRIVATE /ENTRY:mainCRTStartup)
       endif()
       install(TARGETS openhouse-updater RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+      # openhouse-basestations: base station power and channels over Bluetooth (ShayBox's Lighthouse library),
+      # run by the driver as a helper process so the library never loads into vrserver / monado-service.
+      add_executable(openhouse-basestations apps/openhouse-basestations/main.cpp)
+      target_include_directories(openhouse-basestations PRIVATE src)
+      target_link_libraries(openhouse-basestations PRIVATE lh_common nlohmann_json::nlohmann_json)
+      if(NOT WIN32)
+        target_link_libraries(openhouse-basestations PRIVATE ${CMAKE_DL_LIBS} Threads::Threads)
+      endif()
+      install(TARGETS openhouse-basestations RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
     endif()
     # openhouse-compare: openhouse and SteamVR's own driver tracking side by side
     if(OPENVR_INCLUDE_DIR AND LH_BUILD_USB)

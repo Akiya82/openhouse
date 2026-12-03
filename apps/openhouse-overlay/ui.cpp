@@ -276,6 +276,7 @@ void Ui::Poll(double now) {
   client_.Poll(now);
   PollBaseChannels();
   CheckInterference(client_.Current());
+  CheckBaseWaking(client_.Current());
   for (const auto& r : client_.TakeReplies()) {
     const auto it = pending_.find(r.id);
     const std::string what = it == pending_.end() ? "command" : it->second;
@@ -606,6 +607,7 @@ void Ui::Overview() {
   ImGui::TextUnformatted(next("Runtime: " + (st.value("steamvr", false) ? std::string("SteamVR") : st.value("host", std::string("?")))).c_str());
   ImGui::TextUnformatted(next("Driver: v" + (client_.Version().empty() ? std::string("?") : client_.Version())).c_str());
   if (st.value("recording", false)) ImGui::TextColored(kBad, "%s", next("Recording").c_str());
+  BasePowerSummary(next);
 
   // Devices: what each one is doing.
   ImGui::SeparatorText("Devices");
@@ -925,8 +927,149 @@ void Ui::BaseChannelControls(const Base& base) {
   ImGui::EndDisabled();
 }
 
+// The driver's base station management (settings "baseStations"; null when the driver has none).
+static json BaseManagement(const State& s) {
+  const json j = Settings(s);
+  const auto it = j.find("baseStations");
+  return it != j.end() && it->is_object() ? *it : json();
+}
+// What the Bluetooth helper found for a room station (an empty object when nothing).
+static json BleStation(const json& bm, const std::string& serial) {
+  if (bm.is_object())
+    if (const auto st = bm.find("stations"); st != bm.end() && st->is_array())
+      for (const auto& x : *st)
+        if (x.value("serial", std::string()) == serial) return x;
+  return json::object();
+}
+// Its light reaches a device now.
+static bool BaseLit(const State& s, const std::string& serial) {
+  for (const auto& d : s.devices)
+    for (const auto& c : d.coverage)
+      if (c.base == serial && c.frames > 0) return true;
+  return false;
+}
+
+void Ui::BaseManagementBar() {
+  const State& s = client_.Current();
+  const json bm = BaseManagement(s);
+  if (!bm.is_object()) return;
+  const bool manage = bm.value("manage", false), adapter = bm.value("adapter", false);
+  bool m = manage;
+  ImGui::BeginDisabled(!adapter && !manage);
+  if (ImGui::Checkbox("Manage base stations", &m)) Send(json{{"cmd", "baseStations"}, {"manage", m}}.dump(), "Manage base stations");
+  ImGui::EndDisabled();
+  ImGui::SameLine();
+  const std::string error = bm.value("error", std::string());
+  if (!adapter) {
+    ImGui::TextColored(manage ? kWarn : kOff, "%s", error.empty() ? "No Bluetooth adapter found" : error.c_str());
+    return;
+  }
+  if (!manage) { ImGui::TextDisabled("Power and channels over Bluetooth"); return; }
+  if (bm.value("scanning", false)) ImGui::TextDisabled("Scanning...");
+  else if (!error.empty()) ImGui::TextColored(kWarn, "%s", error.c_str());
+  else {
+    int found = 0, linked = 0;
+    if (const auto st = bm.find("stations"); st != bm.end() && st->is_array())
+      for (const auto& x : *st) { ++found; linked += !x.value("serial", std::string()).empty(); }
+    ImGui::TextDisabled("%d found, %d in this room", found, linked);
+  }
+  bool power = bm.value("autoPower", false);
+  if (ImGui::Checkbox("Turn on and off with openhouse", &power))
+    Send(json{{"cmd", "baseStations"}, {"autoPower", power}}.dump(), "Base station power with openhouse");
+  if (power) {
+    ImGui::SameLine();
+    ImGui::TextDisabled("2.0 stations:");
+    ImGui::SameLine();
+    const bool off = bm.value("sleep", std::string("standby")) == "off";
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7);
+    if (ImGui::BeginCombo("##sleep", off ? "Off" : "Standby")) {
+      if (ImGui::Selectable("Standby", !off)) Send(json{{"cmd", "baseStations"}, {"sleep", "standby"}}.dump(), "2.0 stations to standby");
+      if (ImGui::Selectable("Off", off)) Send(json{{"cmd", "baseStations"}, {"sleep", "off"}}.dump(), "2.0 stations off");
+      ImGui::EndCombo();
+    }
+  }
+  const auto all = [&](const char* state, const char* what) {
+    for (const auto& b : s.bases)
+      if (!BleStation(bm, b.serial).empty()) Send(json{{"cmd", "basePower"}, {"serial", b.serial}, {"state", state}}.dump(), what);
+  };
+  if (ImGui::Button("All on")) all("on", "Base stations on");
+  ImGui::SameLine();
+  if (ImGui::Button("All off")) all("off", "Base stations off");
+  ImGui::SameLine();
+  if (ImGui::Button("Scan again")) Send(R"({"cmd":"baseScan"})", "Base station scan");
+  ImGui::Spacing();
+}
+
+// Overview: each room station's power at a glance while management is on, with what's being sent.
+void Ui::BasePowerSummary(const std::function<std::string(const std::string&)>& next) {
+  const State& s = client_.Current();
+  const json bm = BaseManagement(s);
+  if (!bm.is_object() || !bm.value("manage", false)) return;
+  if (!bm.value("adapter", false)) { ImGui::TextColored(kWarn, "%s", next("Base stations: no Bluetooth adapter").c_str()); return; }
+  bool first = true;
+  for (const auto& b : s.bases) {
+    const json x = BleStation(bm, b.serial);
+    const bool lit = BaseLit(s, b.serial);
+    std::string state;
+    ImVec4 c = kOff;
+    if (x.empty()) state = lit ? "on" : "not found";
+    else if (x.value("busy", false)) {
+      const std::string a = x.value("action", std::string());
+      state = a == "turned on" ? "turning on..." : a == "turned off" ? "turning off..." : a == "put in standby" ? "going to standby..." : a + "...";
+      c = kInfo;
+    } else if (!x.value("ok", true)) state = "failed", c = kBad;
+    else state = lit ? "on" : "dark";
+    if (state == "on") c = kGood;
+    const std::string text = std::string(first ? "Base stations: " : "") + Short(b.serial) + " " + state;
+    ImGui::TextColored(c, "%s", next(text).c_str());
+    first = false;
+  }
+}
+
+void Ui::BasePowerControls(const Base& base) {
+  const State& s = client_.Current();
+  const json bm = BaseManagement(s);
+  if (!bm.is_object() || !bm.value("manage", false)) return;
+  ImGui::SeparatorText("Power");
+  const json st = BleStation(bm, base.serial);
+  const bool lit = BaseLit(s, base.serial);
+  if (st.empty()) {
+    ImGui::TextColored(lit ? kGood : kOff, "%s", lit ? "On" : "Off or out of reach");
+    ImGui::TextDisabled("%s", bm.value("scanned", false) ? "Not found over Bluetooth" : "Looking for it over Bluetooth...");
+    return;
+  }
+  const bool busy = st.value("busy", false), ok = st.value("ok", true);
+  const std::string action = st.value("action", std::string()), err = st.value("error", std::string());
+  ImGui::TextColored(lit ? kGood : kOff, "%s", lit ? "On" : "Dark");
+  ImGui::SameLine();
+  ImGui::TextDisabled("Bluetooth: %s", st.value("name", std::string()).c_str());
+  if (busy) ImGui::TextColored(kInfo, "Sending: %s...", action.c_str());
+  else if (!ok) ImGui::TextColored(kBad, "%s failed: %s", action.c_str(), err.c_str());
+  else if (!action.empty()) ImGui::TextDisabled("Last: %s", action.c_str());
+  const auto power = [&](const char* label, const char* state) {
+    if (ImGui::Button(label)) Send(json{{"cmd", "basePower"}, {"serial", base.serial}, {"state", state}}.dump(), std::string(label) + " " + base.serial);
+  };
+  ImGui::BeginDisabled(busy);
+  power("On", "on");
+  ImGui::SameLine();
+  if (base.lh2) { power("Standby", "standby"); ImGui::SameLine(); }
+  power("Off", "off");
+  if (base.lh2) {
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
+    if (ImGui::BeginCombo("Channel", base.channel.empty() ? "?" : base.channel.c_str())) {
+      for (int ch = 1; ch <= 16; ++ch)
+        if (ImGui::Selectable(std::to_string(ch).c_str(), base.channel == std::to_string(ch)))
+          Send(json{{"cmd", "baseChannel"}, {"serial", base.serial}, {"channel", ch}}.dump(), "Channel " + std::to_string(ch) + " " + base.serial);
+      ImGui::EndCombo();
+    }
+  }
+  ImGui::EndDisabled();
+}
+
 void Ui::Bases() {
   Title("Base stations", lh::ui::Icon::BaseStation);
+  BaseManagementBar();
   const State& s = client_.Current();
   if (s.bases.empty()) { ImGui::TextDisabled("No base stations"); return; }
   const float listWidth = ImGui::GetFontSize() * 20;
@@ -968,7 +1111,9 @@ void Ui::Bases() {
     else Row("Faults", "None");
     ImGui::EndTable();
   }
-  BaseChannelControls(*b);
+  BasePowerControls(*b);
+  // Managed: the channel goes through the driver's helper (above), not the overlay's own Bluetooth.
+  if (!BaseManagement(s).value("manage", false)) BaseChannelControls(*b);
   ImGui::SeparatorText("Seen by");
   bool any = false;
   for (const auto& d : s.devices)
@@ -1140,6 +1285,17 @@ void Ui::CheckRepeaters(const State& s) {
 // Strong signal both ways and still high loss, on most of a dongle's devices: not distance but something next to
 // the dongle (a Wi-Fi router, a speaker on Wi-Fi, a USB 3 port). Only loss high enough to feel, held for ~30 s,
 // and one notification every 15 minutes at most.
+// Base stations being turned on by the driver (base station management): one notification each time.
+void Ui::CheckBaseWaking(const State& s) {
+  const json bm = BaseManagement(s);
+  bool waking = bm.is_object() && bm.value("waking", false);
+  if (bm.is_object())
+    if (const auto st = bm.find("stations"); st != bm.end() && st->is_array())
+      for (const auto& x : *st) waking |= x.value("busy", false) && x.value("action", std::string()) == "turned on";
+  if (waking && !baseWaking_) alerts_.push_back("Base stations waking up...");
+  baseWaking_ = waking;
+}
+
 void Ui::CheckInterference(const State& s) {
   constexpr double kLoss = 20, kStrong = -60, kEvery = 15 * 60, kTau = 30;
   if (interferenceT_ < 0) interferenceT_ = now_;

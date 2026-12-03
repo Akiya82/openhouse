@@ -66,6 +66,19 @@ constexpr const char* kStockFile = "driver_lighthouse.so.stock";
 
 // openhouse-updater (installed with the overlay), started on its own: the host's session gives it the
 // desktop (vrserver and monado-service run in it). Detached, so it outlives neither waits on the host.
+// A desktop notification (Linux, notify-send; nothing elsewhere): under Monado, where no SteamVR app can show
+// one. Detached, never waited for.
+void DesktopNotify(const std::string& text) {
+#ifndef _WIN32
+  std::string q = "'";
+  for (char c : text) q += c == '\'' ? std::string("'\\''") : std::string(1, c);
+  q += "'";
+  std::thread([cmd = "notify-send -a openhouse openhouse " + q + " >/dev/null 2>&1"] { [[maybe_unused]] int r = std::system(cmd.c_str()); }).detach();
+#else
+  (void)text;
+#endif
+}
+
 bool StartUpdaterApp(const std::vector<std::string>& args) {
 #ifdef _WIN32
   const std::filesystem::path exe = lh::platform::FsPath(lh::platform::DataDirectory()) / "openhouse-updater.exe";
@@ -115,6 +128,7 @@ bool StartUpdaterApp(const std::vector<std::string>& args) {
 #include "steam_rooms.hpp"
 #include "room_publisher.hpp"
 #include "telemetry_server.hpp"
+#include "base_station_service.hpp"
 #include "tracker_names.hpp"
 #include "lh/log_level.hpp"
 #include "lh/build_time.h"
@@ -1521,6 +1535,10 @@ class Provider : public IServerTrackedDeviceProvider {
       if (g_telemetry.Start(port, HostName(), &telemetryError)) Log(lh::LogLevel::Debug, "viewer telemetry on 127.0.0.1:" + std::to_string(port));
       else Log(lh::LogLevel::Warn, "viewer telemetry unavailable: " + telemetryError);
     }
+    // Base station power and channels over Bluetooth (settings.json "baseStations"), through its helper.
+    baseStations_ = std::make_unique<lh::openvr::BaseStationService>([](int level, const std::string& text) {
+      Log(level == 2 ? lh::LogLevel::Error : level == 1 ? lh::LogLevel::Warn : lh::LogLevel::Info, text);
+    });
     stop_ = false;
     thread_ = std::thread([this] { Main(); });
     return VRInitError_None;
@@ -1541,6 +1559,17 @@ class Provider : public IServerTrackedDeviceProvider {
     stop_ = true;
     if (thread_.joinable()) thread_.join();
     step("main thread");
+    if (baseStations_) {
+      // The room's stations off (2.0: standby, or off as set) by the helper, after we've gone: not waited for.
+      const BaseSettings b = ReadBaseSettings();
+      if (b.manage && b.autoPower) {
+        Log("base stations: turning them " + std::string(b.sleep == "off" ? "off" : "to standby / off"));
+        if (!steamvrHostNow()) DesktopNotify("Base stations standing by...");
+      }
+      baseStations_->Stop(b.manage && b.autoPower ? b.sleep : "");
+      baseStations_.reset();
+      step("base stations");
+    }
     if (reportThread_.joinable()) reportThread_.join();  // a report being saved finishes first
     g_telemetry.Stop();
     step("report, telemetry");
@@ -1884,6 +1913,7 @@ class Provider : public IServerTrackedDeviceProvider {
       HandleCommands();
       if (now - lastSettings_ >= 0.25) {
         lastSettings_ = now;
+        TickBaseStations(now);
         PublishSettings();
       }
       lh::platform::SleepFor(std::chrono::microseconds(500));
@@ -2285,7 +2315,92 @@ class Provider : public IServerTrackedDeviceProvider {
                           {"yaw", std::atan2(r(0, 2), r(0, 0)) * 57.29577951308232},
                           {"floor", -c.translation().y()}, {"x", c.translation().x()}, {"z", c.translation().z()}};
     }
+    if (baseStations_) {
+      const BaseSettings b = baseSettings_;
+      nlohmann::json bs = baseStations_->Status();
+      bs["manage"] = b.manage;
+      bs["autoPower"] = b.autoPower;
+      bs["sleep"] = b.sleep;
+      j["baseStations"] = bs;
+    }
     g_telemetry.SetSettings(j.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace));
+  }
+
+  // ---- base station management (settings.json "baseStations", base_station_service.hpp) ----
+  struct BaseSettings {
+    bool manage = false, autoPower = false;
+    std::string sleep = "standby";   // what 2.0 stations do when openhouse stops: "standby" or "off"
+  };
+  BaseSettings ReadBaseSettings() {
+    BaseSettings b;
+    const nlohmann::json s = ReadSettings();
+    if (const auto it = s.find("baseStations"); it != s.end() && it->is_object()) {
+      b.manage = it->value("manage", false);
+      b.autoPower = it->value("autoPower", false);
+      b.sleep = it->value("sleep", std::string("standby")) == "off" ? "off" : "standby";
+    }
+    return b;
+  }
+  // The helper kept running, told what to manage: the settings (read once a second) and the room's stations.
+  void TickBaseStations(double now) {
+    if (!baseStations_ || replay_) return;
+    baseStations_->Tick(now);
+    if (now - lastBaseSettingsRead_ >= 1.0) {
+      lastBaseSettingsRead_ = now;
+      baseSettings_ = ReadBaseSettings();
+    }
+    // The room's stations: the latest room's from the room map (known while dark: what's turned on at start),
+    // with the Bluetooth names they were linked to, and any lit now that it doesn't have yet.
+    if (now - lastKnownBases_ >= 1.0 || knownBases_.empty()) {
+      lastKnownBases_ = now;
+      knownBases_ = session_ ? session_->KnownRoomBases() : std::vector<lh::Session::KnownBase>{};
+    }
+    nlohmann::json bases = nlohmann::json::array();
+    std::set<std::string> listed;
+    for (const auto& b : knownBases_) {
+      bool lh2 = b.lh2;
+      for (const auto& s : snapshot_.bases) if (s.serial == b.serial) lh2 = lh2 || s.lh2;
+      bases.push_back({{"serial", b.serial}, {"lh2", lh2}, {"bluetooth", b.bluetoothName}});
+      listed.insert(b.serial);
+    }
+    for (const auto& b : snapshot_.bases)
+      if (b.serial.rfind("LHB-", 0) == 0 && !listed.count(b.serial)) bases.push_back({{"serial", b.serial}, {"lh2", b.lh2}, {"bluetooth", ""}});
+    const nlohmann::json st = baseStations_->Status();
+    // Under Monado, a desktop notification while stations are turned on (under SteamVR the overlay shows a
+    // SteamVR one: drivers can't).
+    bool waking = st.value("waking", false);
+    if (const auto it = st.find("stations"); it != st.end() && it->is_array())
+      for (const auto& x : *it) waking |= x.value("busy", false) && x.value("action", std::string()) == "turned on";
+    if (waking != wakingShown_) {
+      wakingShown_ = waking;
+      if (waking && !steamvrHostNow()) DesktopNotify("Base stations waking up...");
+    }
+    // New links into the room map: next time they're found by name, lit or not.
+    if (const auto it = st.find("stations"); it != st.end() && it->is_array() && session_)
+      for (const auto& x : *it) {
+        const std::string serial = x.value("serial", std::string()), name = x.value("name", std::string());
+        if (serial.empty() || name.empty()) continue;
+        bool saved = false;
+        for (const auto& b : knownBases_) saved |= b.serial == serial && b.bluetoothName == name;
+        if (saved || savedLinks_[serial] == name) continue;
+        savedLinks_[serial] = name;
+        session_->SetBaseBluetooth(serial, name, x.value("id", std::string()));
+        Log("base stations: " + serial + " is " + name + " over Bluetooth; kept in the room map");
+        lastKnownBases_ = -1e9;   // read again: saved now
+        for (auto& b : knownBases_) if (b.serial == serial) b.bluetoothName = name;
+      }
+    nlohmann::json config = {{"manage", baseSettings_.manage}, {"bases", bases}};
+    // On at start: the first time management is on in this session, with power-up set.
+    const bool autoOn = baseSettings_.manage && baseSettings_.autoPower && !baseAutoOnSent_;
+    if (autoOn) config["autoOn"] = true;
+    const std::string text = config.dump();
+    if (text == baseConfigSent_) return;
+    baseConfigSent_ = text;
+    if (autoOn) {
+      baseAutoOnSent_ = true;
+      Log("base stations: turning the room's base stations on");
+    }
+    baseStations_->SetConfig(config);
   }
 
   // Main thread: what clients asked for since the last pass. Each gets a reply.
@@ -2441,6 +2556,36 @@ class Provider : public IServerTrackedDeviceProvider {
       session_->HoldDoormanDongle(text("receiver"), std::clamp(j.value("seconds", 120.0), 0.0, 600.0));
       return true;
     }
+    if (cmd == "baseStations") {
+      // {"cmd":"baseStations","manage":B,"autoPower":B,"sleep":"standby"|"off"}: any of them
+      const bool ok = UpdateSettings([&](nlohmann::json& settings) {
+        nlohmann::json& b = settings["baseStations"];
+        if (!b.is_object()) b = nlohmann::json::object();
+        for (const char* key : {"manage", "autoPower"})
+          if (j.contains(key) && j[key].is_boolean()) b[key] = j[key];
+        if (j.contains("sleep") && j["sleep"].is_string()) b["sleep"] = j["sleep"] == "off" ? "off" : "standby";
+        return true;
+      });
+      if (!ok) { *error = "couldn't save " + SettingsPath(); return false; }
+      baseSettings_ = ReadBaseSettings();
+      lastBaseSettingsRead_ = 0;
+      return true;
+    }
+    if (cmd == "basePower" || cmd == "baseChannel" || cmd == "baseScan") {
+      if (!baseStations_ || !baseStations_->Status().value("running", false)) { *error = "base station management isn't running"; return false; }
+      if (cmd == "basePower") {
+        const std::string state = text("state");
+        if (state != "on" && state != "off" && state != "standby") { *error = "unknown power state " + state; return false; }
+        baseStations_->Send({{"cmd", "power"}, {"serial", serial}, {"state", state}});
+      } else if (cmd == "baseChannel") {
+        const int channel = j.value("channel", 0);
+        if (channel < 1 || channel > 16) { *error = "channel must be 1-16"; return false; }
+        baseStations_->Send({{"cmd", "channel"}, {"serial", serial}, {"channel", channel}});
+      } else {
+        baseStations_->Send({{"cmd", "scan"}});
+      }
+      return true;
+    }
     if (cmd == "updateRadio") {
       return session_->StartRadioUpdate(text("receiver")) || (*error = "no receiver " + text("receiver"), false);
     }
@@ -2516,7 +2661,15 @@ class Provider : public IServerTrackedDeviceProvider {
     return out;
   }
   double lastTuning_ = -1e300;
-  bool updaterStarted_ = false;   // openhouse-updater started for an automatic radio update
+  bool updaterStarted_ = false;
+  std::unique_ptr<lh::openvr::BaseStationService> baseStations_;
+  BaseSettings baseSettings_;
+  std::string baseConfigSent_;
+  bool baseAutoOnSent_ = false;
+  double lastBaseSettingsRead_ = -1, lastKnownBases_ = -1e9;
+  std::vector<lh::Session::KnownBase> knownBases_;
+  std::map<std::string, std::string> savedLinks_;
+  bool wakingShown_ = false;   // links saved to the room map this session   // openhouse-updater started for an automatic radio update
   std::set<std::string> updaterFor_;   // the receivers it was started for (once each)
   bool steamvrHost_ = false;
   bool repeaterIcons_ = false;    // the repeaters' icons are next to SteamVR's: repeaters are listed

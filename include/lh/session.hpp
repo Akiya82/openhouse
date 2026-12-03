@@ -400,6 +400,18 @@ class Session {
   // Bumps on every ResetRoom (readers that hold anything room-relative drop it).
   virtual uint64_t RoomResets() const = 0;
   virtual bool SaveRoom(std::string* error = nullptr) = 0;
+
+  // Base station management over Bluetooth: the latest room's stations (known even while dark), with the
+  // Bluetooth name each was linked to before ("" none), and a new link, kept in the room map.
+  struct KnownBase {
+    std::string serial;          // "LHB-XXXXXXXX"
+    bool lh2 = false;            // false: 1.0, or not known yet
+    std::string bluetoothName;
+  };
+  virtual std::vector<KnownBase> KnownRoomBases() const { return {}; }
+  virtual void SetBaseBluetooth(const std::string& serial, const std::string& name, const std::string& id) {
+    (void)serial; (void)name; (void)id;
+  }
 };
 
 }  // namespace lh

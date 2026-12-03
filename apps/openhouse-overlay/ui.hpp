@@ -39,6 +39,8 @@ class Ui {
   // each per 10 min:
   // the caller shows them (SteamVR notification, desktop notification).
   std::vector<std::string> TakeAlerts() { return std::exchange(alerts_, {}); }
+  void CheckBaseWaking(const viewer::State& s);
+  bool baseWaking_ = false;
   void SaveSettings() const;
 
  private:
@@ -82,6 +84,9 @@ class Ui {
 
   // A command to the driver; `what` is what the status bar says about it.
   void Send(const std::string& json, const std::string& what);
+  void BaseManagementBar();
+  void BasePowerSummary(const std::function<std::string(const std::string&)>& next);
+  void BasePowerControls(const viewer::Base& base);
   void Toast(const std::string& text, bool error = false);
 
   viewer::TelemetryClient client_;

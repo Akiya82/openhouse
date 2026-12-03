@@ -268,6 +268,28 @@ class SessionImpl final : public Session, public InputSinkBase {
   bool Haptic(const std::string& serial, double frequency, double amplitude, double duration) override;
   bool PowerOff(const std::string& serial) override;
   bool SaveRoom(std::string* error) override;
+  std::vector<KnownBase> KnownRoomBases() const override {
+    std::lock_guard lock(mutex_);
+    std::vector<KnownBase> out;
+    const auto& links = room_.BluetoothLinks();
+    for (const auto& [serial, lh2] : room_.LatestRoomBases()) {
+      KnownBase b;
+      b.serial = BaseName(serial);
+      b.lh2 = lh2;
+      if (const auto l = links.find(serial); l != links.end()) b.bluetoothName = l->second.name;
+      out.push_back(std::move(b));
+    }
+    return out;
+  }
+  void SetBaseBluetooth(const std::string& serial, const std::string& name, const std::string& id) override {
+    if (serial.size() != 12 || serial.rfind("LHB-", 0) != 0) return;
+    const uint32_t s = uint32_t(std::strtoul(serial.c_str() + 4, nullptr, 16));
+    std::lock_guard lock(mutex_);
+    if (room_.SetBluetooth(s, name, id) && persist_) {
+      std::string err;
+      if (room_.Save(roomPath_, &err)) room_.ClearDirty();
+    }
+  }
 
   // IInputSink (transport thread)
   void OnDeviceAttached(const DeviceId&, const std::string& configJson) override;

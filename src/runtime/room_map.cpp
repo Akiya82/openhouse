@@ -163,7 +163,12 @@ bool RoomMap::Load(const std::string& path, std::string* error) {
         }
       }
     }
+    std::map<uint32_t, Bluetooth> bluetooth;
+    if (j.contains("bluetooth") && j.at("bluetooth").is_array())
+      for (const auto& b : j.at("bluetooth"))
+        if (b.is_object() && b.contains("serial")) bluetooth[b.at("serial").get<uint32_t>()] = {b.value("name", std::string()), b.value("id", std::string())};
     rooms_ = std::move(rooms);
+    bluetooth_ = std::move(bluetooth);
     for (auto& [serial, c] : configs) configs_[serial] = c;
     for (auto& [serial, f] : frames) frames_[serial] = std::move(f);
     active_ = -1;
@@ -209,7 +214,9 @@ bool RoomMap::Save(const std::string& path, std::string* error) const {
       }
       configs.push_back(jc);
     }
-    const json j = {{"version", 1}, {"rooms", rooms}, {"baseStations", configs}};
+    json bluetooth = json::array();
+    for (const auto& [serial, b] : bluetooth_) bluetooth.push_back({{"serial", serial}, {"name", b.name}, {"id", b.id}});
+    const json j = {{"version", 1}, {"rooms", rooms}, {"baseStations", configs}, {"bluetooth", bluetooth}};
     const std::filesystem::path target(path);
     if (target.has_parent_path()) std::filesystem::create_directories(target.parent_path());
     const std::string temp = path + ".tmp";

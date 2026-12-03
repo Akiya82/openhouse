@@ -97,6 +97,31 @@ class RoomMap {
   // (Session::LightMovedLockedBase). A single device's filter never moves it.
   static bool Locked(const RoomBase& base);
   const Room* Active() const { return active_ < 0 ? nullptr : &rooms_[size_t(active_)]; }
+  // Each base station's Bluetooth device (openhouse-basestations linked it): its name ("HTC BS 92DC40",
+  // "LHB-1D2C3B4A") and the adapter's id for it. Kept across rooms: a station's identity, not its place.
+  struct Bluetooth { std::string name, id; };
+  const std::map<uint32_t, Bluetooth>& BluetoothLinks() const { return bluetooth_; }
+  // false: unchanged. Saved with the map (dirty), without counting as a change of the room.
+  bool SetBluetooth(uint32_t serial, const std::string& name, const std::string& id) {
+    auto& b = bluetooth_[serial];
+    if (b.name == name && b.id == id) return false;
+    b = {name, id};
+    dirty_ = true;
+    return true;
+  }
+  // The latest room's stations (the active one, else the one updated last): what's turned on at start,
+  // before any of them is lit. Each with whether it's a 2.0 station (false: 1.0 or not known).
+  std::vector<std::pair<uint32_t, bool>> LatestRoomBases() const {
+    const Room* room = active_ >= 0 ? &rooms_[size_t(active_)] : nullptr;
+    for (const auto& r : rooms_) if (!room || r.updated > room->updated) room = active_ >= 0 ? room : &r;
+    std::vector<std::pair<uint32_t, bool>> out;
+    if (!room) return out;
+    for (const auto& [serial, b] : room->bases) {
+      const auto c = configs_.find(serial);
+      out.push_back({serial, c != configs_.end() && c->second.first.model >= 2});
+    }
+    return out;
+  }
   uint64_t Revision() const { return revision_; }
   bool Dirty() const { return dirty_; }
   void ClearDirty() { dirty_ = false; }
@@ -177,6 +202,7 @@ class RoomMap {
   std::map<uint32_t, double> lastSeen_;     // when each base's calibration last came (Now())
   std::set<uint32_t> conflictedBases_;
   std::map<std::string, double> lastObservation_;
+  std::map<uint32_t, Bluetooth> bluetooth_;
   uint64_t revision_ = 0;
   bool dirty_ = false;
   std::vector<std::string> logs_;

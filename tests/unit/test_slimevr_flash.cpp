@@ -85,6 +85,9 @@ TEST(SlimeVrFlashTest, ValidateUf2LayoutRefusesUnknownOrMissingSoftDeviceVariant
   EXPECT_TRUE(ValidateUf2Layout(6, "S140 7.2.0", &chosen, &err));
   EXPECT_TRUE(ValidateUf2Layout(6, "S140 7.3.0", &chosen, &err));
   EXPECT_FALSE(ValidateUf2Layout(6, "S140 6.1.1", &chosen, &err));
+  // Seeed's XIAO bootloader says "S140 version 6.1.1"
+  EXPECT_TRUE(ValidateUf2Layout(0, "S140 version 6.1.1", &chosen, &err));
+  EXPECT_TRUE(ValidateUf2Layout(0, "S140 VERSION 6.1.1", &chosen, &err));
 
   // Pro Micro has both variants: exact match selects the requested variant.
   EXPECT_TRUE(ValidateUf2Layout(0, "not found", &chosen, &err));

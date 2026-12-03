@@ -73,7 +73,9 @@ inline void ParseSlimeVrInfo(const std::string& text, std::string* board, std::s
 // requires an exact (boardId, softDevice) firmware variant to exist (no silent fallback).
 inline bool ValidateUf2Layout(int boardId, const std::string& description,
                               const lh::doorman_boards::Board** outBoard, std::string* error) {
-  const std::string sd = Upper(Trim(description));
+  // "S140 6.1.1", or "S140 version 6.1.1" (Seeed's XIAO bootloader): the same SoftDevice
+  std::string sd = Upper(Trim(description));
+  for (size_t k; (k = sd.find("VERSION ")) != std::string::npos;) sd.erase(k, 8);
   const bool softDevice = sd != "NOT FOUND" && sd != "NONE";
   if (sd.empty()) {
     if (error) *error = "couldn't determine SoftDevice layout from INFO_UF2.TXT; refusing to flash";

@@ -2182,6 +2182,7 @@ void Ui::DonglePage() {
                                    "physically opened to fix it. Are you sure you want to continue?");
           else {
             ImGui::TextColored(kBad, "Not fully tested: it will probably brick any headset other than the Valve Index.");
+            ImGui::TextUnformatted("SteamVR can't turn base stations on and off through the headset afterwards.");
             ImGui::TextUnformatted("Buying a dongle is recommended over this. If something goes wrong, the headset has to be physically "
                                    "opened to fix it. Are you sure you want to continue?");
           }

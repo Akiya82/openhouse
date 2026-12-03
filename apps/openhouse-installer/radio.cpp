@@ -883,13 +883,13 @@ std::vector<std::string> FindIndexRadios() {
   return out;
 }
 
-// A headset's radios come in a pair: "-RYB" carries the Bluetooth (base station power) and is never flashed;
-// the other one is. No "-RYB" beside it: not a headset's pair (another Valve receiver), nothing offered.
+// A headset's radios come in a pair: "-RYB" carries the Bluetooth (base station power), the other ("-LYM" on
+// an Index) the headset's microphone (its stock firmware is also the mic's USB audio). The Bluetooth one is
+// flashed: base station power through SteamVR is given up, the microphone kept. No "-RYB": not a headset's
+// radio (another Valve receiver), nothing offered.
 std::string PickIndexRadio(const std::vector<std::string>& serials) {
-  const auto ryb = [](const std::string& s) { return s.size() >= 4 && s.compare(s.size() - 4, 4, "-RYB") == 0; };
-  if (std::none_of(serials.begin(), serials.end(), ryb)) return "";
   for (const auto& s : serials)
-    if (!ryb(s)) return s;
+    if (s.size() >= 4 && s.compare(s.size() - 4, 4, "-RYB") == 0) return s;
   return "";
 }
 

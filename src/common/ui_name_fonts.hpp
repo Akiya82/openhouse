@@ -17,6 +17,8 @@ inline void MergeTrackerNameFonts(ImFontAtlas& atlas) {
   const std::filesystem::path candidates[] = {
       "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
       "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans.ttf",
+      "/usr/share/fonts/TTF/DejaVuSans.ttf",          // Arch
+      "/usr/share/fonts/noto/NotoSans-Regular.ttf",   // Arch
       "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
       "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
       "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",

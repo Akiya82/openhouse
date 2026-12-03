@@ -1,4 +1,7 @@
 #include "platform/platform.hpp"
+#include "common/i18n.hpp"
+#include "common/ui_language.hpp"
+#include "common/ui_name_fonts.hpp"
 #include "ui.hpp"
 
 #include <imgui.h>
@@ -44,13 +47,13 @@ const ImVec4 kGood{0.36f, 0.80f, 0.45f, 1}, kWarn{1.00f, 0.78f, 0.30f, 1}, kBad{
 fs::path SettingsPath() { return lh::platform::FsPath(lh::platform::ConfigDirectory()) / "dongle.json"; }
 
 // Timing modes (0x2D): one word each; any mode the app doesn't offer is "Custom".
-const char* ModeWord(int m) { return m == 1 ? "Classic" : m == 3 ? "Adaptive" : m >= 0 ? "Custom" : "?"; }
-const char* ModeUse(int m) { return m == 3 ? "Everyday use" : "Troubleshooting"; }   // the line on a mode card
-const char* ModeLabel(int m) { return m == 1 ? "1 Classic" : m == 3 ? "3 Adaptive" : ModeWord(m); }
+const char* ModeWord(int m) { return m == 1 ? TR("Classic") : m == 3 ? TR("Adaptive") : m >= 0 ? TR("Custom") : "?"; }
+const char* ModeUse(int m) { return m == 3 ? TR("Everyday use") : TR("Troubleshooting"); }   // the line on a mode card
+const char* ModeLabel(int m) { return m == 1 ? TR("1 Classic") : m == 3 ? TR("3 Adaptive") : ModeWord(m); }
 
 ImU32 U32(const ImVec4& c, float alpha = 1) { return ImGui::ColorConvertFloat4ToU32(ImVec4(c.x, c.y, c.z, c.w * alpha)); }
 
-const char* ModeTag(int m) { return m == kDefaultTimingMode ? "DEFAULT" : nullptr; }   // a mode's badge
+const char* ModeTag(int m) { return m == kDefaultTimingMode ? TR("DEFAULT") : nullptr; }   // a mode's badge
 
 // A small pill at p (top left): the text in a colour on a dim fill of that colour. Returns its size.
 ImVec2 BadgeSize(const char* text) {
@@ -90,9 +93,6 @@ void Title(const char* text, lh::ui::Icon icon) {
 
 void Title(const char* text) { Title(text, lh::ui::Icon::Dongle); }
 
-void Tip(const char* text) {
-  if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayShort)) ImGui::SetTooltip("%s", text);
-}
 
 bool BigButton(const char* label, float width = 0) { return ImGui::Button(label, ImVec2(width, ImGui::GetFrameHeight() * 1.25f)); }
 
@@ -110,7 +110,7 @@ bool TintButton(const char* label, const ImVec4& c, float width = 0) {
 }
 
 // A confirmation. body (optional) draws above the buttons instead of text; yes names the action.
-bool Confirm(const char* id, const char* text, const char* yes_label = "Yes", const std::function<void()>& body = {},
+bool Confirm(const char* id, const char* text, const char* yes_label = TR("Yes"), const std::function<void()>& body = {},
              bool can = true) {
   bool yes = false;
   if (ImGui::BeginPopupModal(id, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
@@ -124,7 +124,7 @@ bool Confirm(const char* id, const char* text, const char* yes_label = "Yes", co
     if (ImGui::Button(yes_label, ImVec2(w, h))) { yes = true; ImGui::CloseCurrentPopup(); }
     ImGui::EndDisabled();
     ImGui::SameLine();
-    if (ImGui::Button("Cancel", ImVec2(w, h))) ImGui::CloseCurrentPopup();
+    if (ImGui::Button(TR("Cancel"), ImVec2(w, h))) ImGui::CloseCurrentPopup();
     ImGui::EndPopup();
   }
   return yes;
@@ -273,19 +273,25 @@ void Ui::SetUpImGui(float k) {
     bmp.PixelSnapH = true;
     bmp.SizePixels = 13.f;
     bodyBmp = io.Fonts->AddFontDefaultBitmap(&bmp);
+    lh::ui::MergeTrackerNameFonts(*io.Fonts);   // other scripts (translations, names)
     bmp.SizePixels = 26.f;
     titleBmp = io.Fonts->AddFontDefaultBitmap(&bmp);
+    lh::ui::MergeTrackerNameFonts(*io.Fonts);   // other scripts (translations, names)
     bmp.SizePixels = 39.f;
     hugeBmp = io.Fonts->AddFontDefaultBitmap(&bmp);
+    lh::ui::MergeTrackerNameFonts(*io.Fonts);   // other scripts (translations, names)
 
     ImFontConfig vec;
     vec.PixelSnapH = true;
     vec.SizePixels = 13.f;
     bodyVec = io.Fonts->AddFontDefaultVector(&vec);
+    lh::ui::MergeTrackerNameFonts(*io.Fonts);   // other scripts (translations, names)
     vec.SizePixels = 26.f;
     titleVec = io.Fonts->AddFontDefaultVector(&vec);
+    lh::ui::MergeTrackerNameFonts(*io.Fonts);   // other scripts (translations, names)
     vec.SizePixels = 39.f;
     hugeVec = io.Fonts->AddFontDefaultVector(&vec);
+    lh::ui::MergeTrackerNameFonts(*io.Fonts);   // other scripts (translations, names)
   }
   const bool integerScale = std::fabs(k - std::round(k)) < 0.01f;
   io.FontDefault = integerScale ? bodyBmp : bodyVec;
@@ -335,7 +341,7 @@ std::string Ui::DeviceLabel(const SlotState& s) const {
   if (!s.nickname.empty()) return s.nickname;
   if (!s.id.model.empty() && !s.id.serial.empty()) return s.id.model + "  " + s.id.serial;
   if (!s.id.serial.empty()) return s.id.serial;
-  return s.used ? "Unknown device" : "Empty";
+  return s.used ? TR("Unknown device") : TR("Empty");
 }
 
 // What we learn about a slot's device is remembered by its pairing id, and given back to
@@ -407,9 +413,10 @@ void Ui::Poll(double now) {
 // ---- layout ----
 
 void Ui::Draw(float width, float height) {
+  lh::i18n::Poll();   // a language picked in another app
   ImGui::SetNextWindowPos(ImVec2(0, 0));
   ImGui::SetNextWindowSize(ImVec2(width, height));
-  ImGui::Begin("Doorman Dongle", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
+  ImGui::Begin(TR("Doorman Dongle"), nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
                                                 ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoScrollbar);
   lh::ui::Snow(ImGui::GetWindowDrawList(), ImVec2(0, 0), ImVec2(width, height));
   const float statusHeight = ImGui::GetFrameHeightWithSpacing() + 4 * lh::ui::Scale();
@@ -426,7 +433,7 @@ void Ui::Draw(float width, float height) {
     const DongleState d = dongle->Snapshot();
     if (!d.open && !d.error.empty()) {
       Title(d.serial.c_str());
-      ImGui::TextColored(kBad, "Can't use this dongle: %s", d.error.c_str());
+      ImGui::TextColored(kBad, TR("Can't use this dongle: %s"), d.error.c_str());
     } else {
       switch (page_) {
         case Page::Overview: Overview(d); break;
@@ -457,7 +464,7 @@ ImVec4 RoleColor(const DongleState& s) {
   const Role r = RoleOf(s);
   return r == Role::Repeater ? kAccent : kInfo;
 }
-const char* RoleWord(Role r) { return r == Role::Main ? "MAIN" : r == Role::Repeater ? "REPEATER" : "SPARE"; }
+const char* RoleWord(Role r) { return r == Role::Main ? TR("MAIN") : r == Role::Repeater ? TR("REPEATER") : TR("SPARE"); }
 
 // A main's repeater socket. The main only asks a repeater for what it missed, so on a clean link nothing
 // is asked and nothing answered: that's Standby (fine), not a fault.
@@ -494,12 +501,12 @@ ImVec4 SockColor(Sock s) {
 }
 const char* SockWord(Sock s) {
   switch (s) {
-    case Sock::Live: return "LIVE";
-    case Sock::Standby: return "STANDBY";
-    case Sock::Weak: return "WEAK";
-    case Sock::Lost: return "NO ANSWER";
-    case Sock::Off: return "OFF";
-    default: return "Empty";
+    case Sock::Live: return TR("LIVE");
+    case Sock::Standby: return TR("STANDBY");
+    case Sock::Weak: return TR("WEAK");
+    case Sock::Lost: return TR("NO ANSWER");
+    case Sock::Off: return TR("OFF");
+    default: return TR("Empty");
   }
 }
 std::string RName(int id) { return "R" + std::to_string(id + 1); }   // ids 0 and 1 are shown as R1 and R2
@@ -507,7 +514,7 @@ std::string RName(int id) { return "R" + std::to_string(id + 1); }   // ids 0 an
 
 void Ui::Sidebar(float height) {
   ImGui::PushFont(g_title);
-  const float name = ImGui::CalcTextSize("openhouse").x;
+  const float name = ImGui::CalcTextSize(NOTR("openhouse")).x;
   ImGui::PopFont();
   const float logoSide = ImGui::GetFontSize() * 2.6f;
   const float w = std::max(ImGui::GetFontSize() * 11, logoSide + name + ImGui::GetStyle().ItemSpacing.x + ImGui::GetStyle().WindowPadding.x * 2 + 4);
@@ -518,9 +525,9 @@ void Ui::Sidebar(float height) {
   }
   ImGui::BeginGroup();
   ImGui::PushFont(g_title);
-  ImGui::TextUnformatted("openhouse");
+  ImGui::TextUnformatted(NOTR("openhouse"));
   ImGui::PopFont();
-  ImGui::TextDisabled("dongle manager");
+  ImGui::TextDisabled(TR("Dongle manager"));
   ImGui::EndGroup();
   ImGui::Spacing();
   // which dongle (more than one can be plugged in)
@@ -554,10 +561,10 @@ void Ui::Sidebar(float height) {
   ImGui::Spacing();
   using lh::ui::Icon;
   struct Item { Page page; const char* label; Icon icon; };
-  static const Item items[] = {{Page::Overview, "Overview", Icon::Overview}, {Page::Slots, "Slots", Icon::Slots},
-                               {Page::Radio, "Radio", Icon::Wireless},       {Page::Channels, "Channels", Icon::Channels},
-                               {Page::Timing, "Timing", Icon::Timing},       {Page::Repeater, "Repeater", Icon::Repeater},
-                               {Page::Firmware, "Firmware", Icon::Chip},     {Page::About, "About", Icon::About}};
+  const Item items[] = {{Page::Overview, TR("Overview"), Icon::Overview}, {Page::Slots, TR("Slots"), Icon::Slots},
+                               {Page::Radio, TR("Radio"), Icon::Wireless},       {Page::Channels, TR("Channels"), Icon::Channels},
+                               {Page::Timing, TR("Timing"), Icon::Timing},       {Page::Repeater, TR("Repeater"), Icon::Repeater},
+                               {Page::Firmware, TR("Firmware"), Icon::Chip},     {Page::About, TR("About"), Icon::About}};
   const float rowHeight = ImGui::GetFrameHeight() * 1.3f;
   // Timing, Repeater: only for firmware that has them (asked from the dongle, DongleState)
   const bool extras = s.extras;
@@ -586,9 +593,9 @@ void Ui::Sidebar(float height) {
   ImGui::SetCursorPosY(std::max(ImGui::GetCursorPosY(), ImGui::GetWindowHeight() - line * 3.4f));
   ImGui::Separator();
   Dot(s.open ? kGood : kBad);
-  ImGui::TextUnformatted(s.open ? "Dongle connected" : "No dongle");
+  ImGui::TextUnformatted(s.open ? TR("Dongle connected") : TR("No dongle"));
   Dot(driver_.Connected() ? kGood : kOff);
-  ImGui::TextUnformatted(driver_.Connected() ? "Driver running" : "Driver not running");
+  ImGui::TextUnformatted(driver_.Connected() ? TR("Driver running") : TR("Driver not running"));
   ImGui::EndChild();
 }
 
@@ -596,7 +603,7 @@ void Ui::StatusBar() {
   ImGui::Separator();
   ImGui::AlignTextToFramePadding();
   if (!toast_.empty() && now_ < toastUntil_) ImGui::TextColored(toastError_ ? kBad : kGood, "%s", toast_.c_str());
-  else ImGui::TextDisabled("openhouse %s", lh::kVersion);
+  else ImGui::TextDisabled(TR("openhouse %s"), lh::kVersion);
   if (drawScale_) {
     const float w = lh::ui::ScaleComboWidth();
     ImGui::SameLine(std::max(ImGui::GetCursorPosX(), ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x - w));
@@ -605,11 +612,11 @@ void Ui::StatusBar() {
 }
 
 void Ui::NoDongle() {
-  Title("No Doorman Dongle");
-  ImGui::TextWrapped("Plug in a Doorman Dongle");
+  Title(TR("No Doorman Dongle"));
+  ImGui::TextWrapped(TR("Plug in a Doorman Dongle"));
 #ifndef _WIN32
   ImGui::Spacing();
-  ImGui::TextDisabled("Needs the openhouse udev rule (see the README)");
+  ImGui::TextDisabled(TR("Needs the openhouse udev rule (see the README)"));
 #endif
 }
 
@@ -619,9 +626,9 @@ void Ui::PairBar(const DongleState& d) {
   if (d.pairing) {
     const double left = d.pairUntil > 0 ? std::max(0.0, d.pairUntil - Now()) : -1;
     char text[128];
-    std::snprintf(text, sizeof text, "Pairing into %s%s",
-                  d.pairTarget >= 0 ? ("slot " + std::to_string(d.pairTarget)).c_str() : "the first free slot",
-                  left >= 0 ? ("  -  " + std::to_string(int(left)) + " s left").c_str() : "");
+    std::snprintf(text, sizeof text, "%s%s",
+                  d.pairTarget >= 0 ? lh::i18n::Fmt(TR("Pairing into slot %d"), d.pairTarget).c_str() : TR("Pairing into the first free slot"),
+                  left >= 0 ? ("  -  " + lh::i18n::Fmt(TR("%d s left"), int(left))).c_str() : "");
     ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.12f, 0.18f, 0.28f, 1));
     // One row: the title and the button, centred on each other; the height fits it at any scale.
     ImGui::PushFont(g_title);
@@ -640,7 +647,7 @@ void Ui::PairBar(const DongleState& d) {
     const float bw = ImGui::GetFontSize() * 9;
     ImGui::SameLine(ImGui::GetContentRegionMax().x - bw);
     ImGui::SetCursorPosY(y0 + (rowH - ImGui::GetFrameHeight()) * 0.5f);
-    if (ImGui::Button("Stop pairing", ImVec2(bw, 0))) dongle->StopPairing(Report("Stop pairing"));
+    if (ImGui::Button(TR("Stop pairing"), ImVec2(bw, 0))) dongle->StopPairing(Report(TR("Stop pairing")));
     ImGui::EndChild();
     ImGui::PopStyleColor();
     return;
@@ -649,20 +656,18 @@ void Ui::PairBar(const DongleState& d) {
   for (int i = 0; i < d.slotCount && firstFree < 0; ++i)
     if (!d.slots[i].used) firstFree = i;
   if (firstFree >= 0) {
-    if (TintButton("Pair a device", kInfo, ImGui::GetFontSize() * 12)) dongle->Pair(60, -1, Report("Pairing"));
-    Tip("60 s of pairing into the first free slot");
+    if (TintButton(TR("Pair a device"), kInfo, ImGui::GetFontSize() * 12)) dongle->Pair(60, -1, Report(TR("Pairing")));
   } else {
     ImGui::BeginDisabled();
-    BigButton("All slots paired", ImGui::GetFontSize() * 12);
+    BigButton(TR("All slots paired"), ImGui::GetFontSize() * 12);
     ImGui::EndDisabled();
-    Tip("Pairing from a slot's card replaces its device");
   }
 }
 
 // ---- pages ----
 
 void Ui::Overview(const DongleState& d) {
-  Title("Overview", lh::ui::Icon::Overview);
+  Title(TR("Overview"), lh::ui::Icon::Overview);
   PairBar(d);
   ImGui::Spacing();
   const float gap = ImGui::GetStyle().ItemSpacing.x;
@@ -677,22 +682,22 @@ void Ui::Overview(const DongleState& d) {
     }
   char v[32];
   std::snprintf(v, sizeof v, "%d / %d", d.joined, d.slotCount);
-  Tile("t1", v, "devices connected", d.joined ? kGood : kOff, tw);
+  Tile("t1", v, TR("Devices connected"), d.joined ? kGood : kOff, tw);
   ImGui::SameLine();
   std::snprintf(v, sizeof v, "%d", d.paired);
-  Tile("t2", v, "slots paired", kInfo, tw);
+  Tile("t2", v, TR("Slots paired"), kInfo, tw);
   ImGui::SameLine();
-  std::snprintf(v, sizeof v, "%.1f kB/s", d.kBytesPerSec);
-  Tile("t3", v, "data from devices", kAccent, tw);
+  std::snprintf(v, sizeof v, TR("%.1f kB/s"), d.kBytesPerSec);
+  Tile("t3", v, TR("data from devices"), kAccent, tw);
   ImGui::SameLine();
   if (n) std::snprintf(v, sizeof v, "%.1f %%", loss / n); else std::snprintf(v, sizeof v, "-");
-  Tile("t4", v, "radio loss (resent)", n ? LossColor(loss / n) : kOff, tw);
+  Tile("t4", v, TR("radio loss (resent)"), n ? LossColor(loss / n) : kOff, tw);
   // The link full rather than the radio bad: a lot of data, loss everywhere, and answers missing rather
   // than corrupted. The channels can't fix that; fewer devices on this dongle can.
   if (d.haveTiming) {
     ImGui::Spacing();
     char line[160];
-    int at = std::snprintf(line, sizeof line, "Answers %d B", d.answerBytes);
+    int at = std::snprintf(line, sizeof line, TR("Answers %d B"), d.answerBytes);
     if (d.largeAnswers && d.normalAnswerBytes) at += std::snprintf(line + at, sizeof line - at, " (large, normally %d)", d.normalAnswerBytes);
     at += std::snprintf(line + at, sizeof line - at, "  |  cycle %.1f ms", d.cycleUs / 1000.0);
     if (d.saturationPercent >= 0) std::snprintf(line + at, sizeof line - at, "  |  saturation %d %%", d.saturationPercent);
@@ -704,18 +709,18 @@ void Ui::Overview(const DongleState& d) {
                                              : d.kBytesPerSec >= 110;
   if (n && full && loss / n >= 20 && corrupted < 0.1 * unanswered) {
     ImGui::Spacing();
-    ImGui::TextColored(kWarn, "Link full: move some devices to a second dongle");
+    ImGui::TextColored(kWarn, TR("Link full: move some devices to a second dongle"));
   }
 
   ImGui::Spacing();
-  ImGui::SeparatorText("Slots");
+  ImGui::SeparatorText(TR("Slots"));
   if (ImGui::BeginTable("slots", 6, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_SizingStretchProp)) {
-    ImGui::TableSetupColumn("Slot", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 4);
-    ImGui::TableSetupColumn("Device");
-    ImGui::TableSetupColumn("Status", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 7);
-    ImGui::TableSetupColumn("Signal", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 8);
-    ImGui::TableSetupColumn("Loss", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 5);
-    ImGui::TableSetupColumn("Data", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 6);
+    ImGui::TableSetupColumn(TR("Slot"), ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 4);
+    ImGui::TableSetupColumn(TR("Device"));
+    ImGui::TableSetupColumn(TR("Status"), ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 7);
+    ImGui::TableSetupColumn(TR("Signal"), ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 8);
+    ImGui::TableSetupColumn(TR("Loss"), ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 5);
+    ImGui::TableSetupColumn(TR("Data"), ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 6);
     ImGui::TableHeadersRow();
     for (int i = 0; i < d.slotCount; ++i) {
       const auto& s = d.slots[i];
@@ -725,32 +730,32 @@ void Ui::Overview(const DongleState& d) {
       ImGui::Text("%d", i);
       ImGui::TableNextColumn();
       ImGui::AlignTextToFramePadding();
-      if (s.used) ImGui::TextUnformatted(DeviceLabel(s).c_str()); else ImGui::TextDisabled("Empty");
+      if (s.used) ImGui::TextUnformatted(DeviceLabel(s).c_str()); else ImGui::TextDisabled(TR("Empty"));
       ImGui::TableNextColumn();
       ImGui::AlignTextToFramePadding();
       if (!s.used) ImGui::TextDisabled("-");
-      else { Dot(s.active ? kGood : kOff, 5, true); ImGui::TextColored(s.active ? kGood : kOff, s.active ? "Connected" : "Off"); }
+      else { Dot(s.active ? kGood : kOff, 5, true); ImGui::TextColored(s.active ? kGood : kOff, s.active ? TR("Connected") : TR("Off")); }
       ImGui::TableNextColumn();
       ImGui::AlignTextToFramePadding();
-      if (s.active) { SignalBars(s.rssiDongle); ImGui::SameLine(); ImGui::TextColored(RssiColor(s.rssiDongle), "%d dBm", s.rssiDongle); }
+      if (s.active) { SignalBars(s.rssiDongle); ImGui::SameLine(); ImGui::TextColored(RssiColor(s.rssiDongle), TR("%d dBm"), s.rssiDongle); }
       else ImGui::TextDisabled("-");
       ImGui::TableNextColumn();
       ImGui::AlignTextToFramePadding();
       if (s.active && s.lossPercent >= 0) ImGui::TextColored(LossColor(s.lossPercent), "%.1f %%", s.lossPercent); else ImGui::TextDisabled("-");
       ImGui::TableNextColumn();
       ImGui::AlignTextToFramePadding();
-      if (s.active) ImGui::Text("%.1f kB/s", s.kBytesPerSec); else ImGui::TextDisabled("-");
+      if (s.active) ImGui::Text(TR("%.1f kB/s"), s.kBytesPerSec); else ImGui::TextDisabled("-");
     }
     ImGui::EndTable();
   }
   ImGui::Spacing();
   int on = 0;
   for (int k = 0; k < kHops; ++k) on += (d.channelMask >> k) & 1;
-  ImGui::TextDisabled("Radio on %d of %d channels, now at %d MHz  |  firmware %d  |  up %s", on, kHops, 2400 + d.currentChannel,
+  ImGui::TextDisabled(TR("Radio on %d of %d channels, now at %d MHz  |  firmware %d  |  up %s"), on, kHops, 2400 + d.currentChannel,
                       d.firmware, Uptime(d.uptimeMs).c_str());
   if (d.extras && d.haveTiming) {   // "Timing mode 3  Adaptive  [DEFAULT]"
-    if (TimingModeOffered(d.modeNow)) ImGui::TextDisabled("Timing mode %d", d.modeNow);
-    else ImGui::TextDisabled("Timing");
+    if (TimingModeOffered(d.modeNow)) ImGui::TextDisabled(TR("Timing mode %d"), d.modeNow);
+    else ImGui::TextDisabled(TR("Timing"));
     ImGui::SameLine();
     ImGui::TextUnformatted(ModeWord(d.modeNow));
     if (const char* tag = ModeTag(d.modeNow)) {
@@ -779,18 +784,18 @@ void Ui::SlotCard(const DongleState& d, int i, float width) {
   ImGui::PopStyleColor();
   // header: slot number and state
   ImGui::PushFont(g_title);
-  ImGui::Text("Slot %d", i);
+  ImGui::Text(TR("Slot %d"), i);
   ImGui::PopFont();
   ImGui::SameLine();
   ImGui::SetCursorPosX(ImGui::GetContentRegionMax().x - ImGui::GetFontSize() * 7);
   Dot(edge);
-  ImGui::TextColored(edge, "%s", !s.used ? "Empty" : s.active ? "Connected" : "Off");
+  ImGui::TextColored(edge, "%s", !s.used ? TR("Empty") : s.active ? TR("Connected") : TR("Off"));
   ImGui::Separator();
   if (!s.used) {
-    ImGui::TextDisabled("Nothing paired");
+    ImGui::TextDisabled(TR("Nothing paired"));
     ImGui::Spacing();
     ImGui::BeginDisabled(d.pairing);
-    if (TintButton("Pair to this slot", kInfo, -1)) dongle->Pair(60, i, Report("Pairing"));
+    if (TintButton(TR("Pair to this slot"), kInfo, -1)) dongle->Pair(60, i, Report(TR("Pairing")));
     ImGui::EndDisabled();
     ImGui::EndChild();
     ImGui::PopID();
@@ -798,75 +803,74 @@ void Ui::SlotCard(const DongleState& d, int i, float width) {
   }
   ImGui::TextUnformatted(DeviceLabel(s).c_str());
   if (!s.nickname.empty() && !s.id.serial.empty()) ImGui::TextDisabled("%s %s", s.id.model.c_str(), s.id.serial.c_str());
-  else ImGui::TextDisabled("radio id %s%s", s.pairId.c_str(), s.id.source.empty() ? "" : ("  (" + s.id.source + ")").c_str());
+  else ImGui::TextDisabled(TR("radio id %s%s"), s.pairId.c_str(), s.id.source.empty() ? "" : ("  (" + s.id.source + ")").c_str());
   if (s.active) {
     SignalBars(s.rssiDongle);
     ImGui::SameLine();
-    ImGui::TextColored(RssiColor(s.rssiDongle), "%d dBm %s", s.rssiDongle, SignalWord(s.rssiDongle));
+    ImGui::TextColored(RssiColor(s.rssiDongle), TR("%d dBm %s"), s.rssiDongle, SignalWord(s.rssiDongle));
     ImGui::SameLine();
     ImGui::TextDisabled("|");
     ImGui::SameLine();
-    ImGui::TextColored(LossColor(s.lossPercent), "%.1f %% loss", std::max(0.0, s.lossPercent));
-    ImGui::Text("%.1f kB/s   IMU %.0f Hz   light %.0f/s", s.kBytesPerSec, s.imuHz, s.lightPerSec);
+    ImGui::TextColored(LossColor(s.lossPercent), TR("%.1f %% loss"), std::max(0.0, s.lossPercent));
+    ImGui::Text(TR("%.1f kB/s   IMU %.0f Hz   light %.0f/s"), s.kBytesPerSec, s.imuHz, s.lightPerSec);
   } else {
-    ImGui::TextDisabled("Turned off or out of range");
+    ImGui::TextDisabled(TR("Turned off or out of range"));
     ImGui::TextDisabled(" ");
   }
   // actions
   ImGui::SetCursorPosY(ImGui::GetWindowHeight() - ImGui::GetFrameHeight() * 1.25f - ImGui::GetStyle().WindowPadding.y);
   const float bw = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x * 2) / 3;
   ImGui::BeginDisabled(d.pairing);
-  if (BigButton("Replace", bw)) { pendingSlot_ = i; ImGui::OpenPopup("Replace?"); }
+  if (BigButton(TR("Replace"), bw)) { pendingSlot_ = i; ImGui::OpenPopup(TR("Replace?")); }
   ImGui::EndDisabled();
-  Tip("Replaces the device in this slot");
   ImGui::SameLine();
-  if (TintButton("Unpair", kBad, bw)) { pendingSlot_ = i; ImGui::OpenPopup("Unpair?"); }
+  if (TintButton(TR("Unpair"), kBad, bw)) { pendingSlot_ = i; ImGui::OpenPopup(TR("Unpair?")); }
   
   ImGui::SameLine();
-  if (BigButton("More...", bw)) {
+  if (BigButton(TR("More..."), bw)) {
     pendingSlot_ = i;
     std::snprintf(rename_, sizeof rename_, "%s", s.nickname.c_str());
-    ImGui::OpenPopup("slot menu");
+    ImGui::OpenPopup(NOTR("slot menu"));
   }
   if (ImGui::BeginPopup("slot menu")) {
     ImGui::BeginDisabled(!s.active);
-    if (ImGui::MenuItem("Turn off")) dongle->PowerOff(i, Report("Turn off"));
-    if (ImGui::MenuItem("Identify (read its name)")) dongle->Identify(i, Report("Identify"));
+    if (ImGui::MenuItem(TR("Turn off"))) dongle->PowerOff(i, Report(TR("Turn off")));
+    if (ImGui::MenuItem(TR("Identify (read its name)"))) dongle->Identify(i, Report(TR("Identify")));
     ImGui::EndDisabled();
     ImGui::Separator();
-    ImGui::TextDisabled("Name");
+    ImGui::TextDisabled(TR("Name"));
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 14);
     if (ImGui::InputText("##name", rename_, sizeof rename_, ImGuiInputTextFlags_EnterReturnsTrue)) {
       known_[s.pairId].nickname = rename_;
       knownDirty_ = true;
-      if (dongle->Snapshot().names) dongle->SetName(i, rename_, Report("Rename"));
+      if (dongle->Snapshot().names) dongle->SetName(i, rename_, Report(TR("Rename")));
       else dongle->SetNickname(i, rename_);
       ImGui::CloseCurrentPopup();
     }
-    ImGui::TextDisabled("Enter to save");
+    ImGui::TextDisabled(TR("Enter to save"));
     ImGui::EndPopup();
   }
   char text[160];
-  std::snprintf(text, sizeof text, "Pair a new device into slot %d? %s will be forgotten.", i, DeviceLabel(s).c_str());
-  if (Confirm("Replace?", text) && pendingSlot_ == i) dongle->Pair(60, i, Report("Pairing"));
-  std::snprintf(text, sizeof text, "Unpair %s from slot %d? It can't connect until it's paired again.", DeviceLabel(s).c_str(), i);
-  if (Confirm("Unpair?", text) && pendingSlot_ == i) dongle->Forget(i, Report("Unpair"));
+  std::snprintf(text, sizeof text, TR("Pair a new device into slot %d? %s will be forgotten."), i, DeviceLabel(s).c_str());
+  if (Confirm(TR("Replace?"), text) && pendingSlot_ == i) dongle->Pair(60, i, Report(TR("Pairing")));
+  std::snprintf(text, sizeof text, TR("Unpair %s from slot %d? It can't connect until it's paired again."), DeviceLabel(s).c_str(), i);
+  if (Confirm(TR("Unpair?"), text) && pendingSlot_ == i) dongle->Forget(i, Report(TR("Unpair")));
   ImGui::EndChild();
   ImGui::PopID();
 }
 
 void Ui::Slots(const DongleState& d) {
-  Title("Slots", lh::ui::Icon::Slots);
+  Title(TR("Slots"), lh::ui::Icon::Slots);
   PairBar(d);
   ImGui::SameLine();
   ImGui::SetCursorPosX(ImGui::GetContentRegionMax().x - ImGui::GetFontSize() * 10);
   if (!d.pairing) {
     ImGui::BeginDisabled(d.paired == 0);
-    if (TintButton("Unpair all", kBad, ImGui::GetFontSize() * 10)) ImGui::OpenPopup("Unpair all?");
+    if (TintButton(TR("Unpair all"), kBad, ImGui::GetFontSize() * 10)) ImGui::OpenPopup(TR("Unpair all?"));
     ImGui::EndDisabled();
   }
-  if (Confirm("Unpair all?", "Every device will need to be paired again"))
-    Current()->Forget(-1, Report("Unpair all"));
+  if (Confirm(TR("Unpair all?"), TR("Every device will need to be paired again")))
+    Current()->Forget(-1, Report(TR("Unpair all")));
   ImGui::Spacing();
   const float gap = ImGui::GetStyle().ItemSpacing.x;
   const int columns = ImGui::GetContentRegionAvail().x > ImGui::GetFontSize() * 60 ? 3 : 2;
@@ -878,12 +882,12 @@ void Ui::Slots(const DongleState& d) {
 }
 
 void Ui::Radio(const DongleState& d) {
-  Title("Radio", lh::ui::Icon::Wireless);
+  Title(TR("Radio"), lh::ui::Icon::Wireless);
   // every slot, one row each
   if (ImGui::BeginTable("radio", 9, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_SizingStretchProp)) {
-    ImGui::TableSetupColumn("Slot", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 3);
-    ImGui::TableSetupColumn("Device");
-    for (const char* c : {"Polls/s", "Loss", "Resent/s", "Frames/s", "Data", "On air", "Signal d / t"})
+    ImGui::TableSetupColumn(TR("Slot"), ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 3);
+    ImGui::TableSetupColumn(TR("Device"));
+    for (const char* c : {TR("Polls/s"), TR("Loss"), TR("Resent/s"), TR("Frames/s"), TR("Data"), TR("On air"), TR("Signal d / t")})
       ImGui::TableSetupColumn(c, ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * (c[0] == 'S' ? 7.5f : 5.2f));
     ImGui::TableHeadersRow();
     for (int i = 0; i < d.slotCount; ++i) {
@@ -894,20 +898,20 @@ void Ui::Radio(const DongleState& d) {
       std::snprintf(label, sizeof label, "%d", i);
       if (ImGui::Selectable(label, selectedSlot_ == i, ImGuiSelectableFlags_SpanAllColumns)) selectedSlot_ = i;
       ImGui::TableNextColumn();
-      if (!s.used) { ImGui::TextDisabled("Empty"); continue; }
+      if (!s.used) { ImGui::TextDisabled(TR("Empty")); continue; }
       ImGui::TextColored(s.active ? ImGui::GetStyleColorVec4(ImGuiCol_Text) : kOff, "%s", DeviceLabel(s).c_str());
       if (!s.active) continue;
       ImGui::TableNextColumn(); ImGui::Text("%.0f", s.pollsPerSec);
       ImGui::TableNextColumn(); ImGui::TextColored(LossColor(s.lossPercent), "%.1f %%", std::max(0.0, s.lossPercent));
       ImGui::TableNextColumn(); ImGui::Text("%.0f", s.resendsPerSec + s.dupPerSec);
       ImGui::TableNextColumn(); ImGui::Text("%.0f", s.framesPerSec);
-      ImGui::TableNextColumn(); ImGui::Text("%.1f kB/s", s.kBytesPerSec);
+      ImGui::TableNextColumn(); ImGui::Text(TR("%.1f kB/s"), s.kBytesPerSec);
       ImGui::TableNextColumn();
-      if (s.airKBytesPerSec > 0) ImGui::Text("%.1f kB/s", s.airKBytesPerSec); else ImGui::TextDisabled("-");
+      if (s.airKBytesPerSec > 0) ImGui::Text(TR("%.1f kB/s"), s.airKBytesPerSec); else ImGui::TextDisabled("-");
       ImGui::TableNextColumn();
       ImGui::TextColored(RssiColor(s.rssiDongle), "%d", s.rssiDongle);
       ImGui::SameLine(0, 4); ImGui::TextDisabled("/"); ImGui::SameLine(0, 4);
-      ImGui::TextColored(RssiColor(s.rssiDevice), "%d dBm", s.rssiDevice);
+      ImGui::TextColored(RssiColor(s.rssiDevice), TR("%d dBm"), s.rssiDevice);
     }
     ImGui::EndTable();
   }
@@ -915,23 +919,23 @@ void Ui::Radio(const DongleState& d) {
   const auto& s = d.slots[selectedSlot_];
   ImGui::Spacing();
   char head[160];
-  std::snprintf(head, sizeof head, "Slot %d: %s", selectedSlot_, s.used ? DeviceLabel(s).c_str() : "empty");
+  std::snprintf(head, sizeof head, TR("Slot %d: %s"), selectedSlot_, s.used ? DeviceLabel(s).c_str() : "empty");
   ImGui::SeparatorText(head);
-  if (!s.active) { ImGui::TextDisabled(s.used ? "Not connected" : "Nothing paired"); return; }
+  if (!s.active) { ImGui::TextDisabled(s.used ? TR("Not connected") : TR("Nothing paired")); return; }
   const float gap = ImGui::GetStyle().ItemSpacing.x;
   const float gw = (ImGui::GetContentRegionAvail().x - gap * 2) / 3, gh = ImGui::GetFontSize() * 6;
   char o[64];
-  std::snprintf(o, sizeof o, "loss %.1f %%", std::max(0.0, s.lossPercent));
+  std::snprintf(o, sizeof o, TR("loss %.1f %%"), std::max(0.0, s.lossPercent));
   Graph("##loss", s.lossHistory, 0, 25, LossColor(s.lossPercent), o, gw, gh);
   ImGui::SameLine();
-  std::snprintf(o, sizeof o, "signal %d dBm", s.rssiDongle);
+  std::snprintf(o, sizeof o, TR("signal %d dBm"), s.rssiDongle);
   Graph("##rssi", s.rssiHistory, -95, -35, RssiColor(s.rssiDongle), o, gw, gh);
   ImGui::SameLine();
   float peak = 4;
   for (float x : s.kbpsHistory) peak = std::max(peak, x * 1.2f);
-  std::snprintf(o, sizeof o, "%.1f kB/s", s.kBytesPerSec);
+  std::snprintf(o, sizeof o, TR("%.1f kB/s"), s.kBytesPerSec);
   Graph("##kbps", s.kbpsHistory, 0, peak, kInfo, o, gw, gh);
-  ImGui::TextDisabled("last two minutes");
+  ImGui::TextDisabled(TR("last two minutes"));
   ImGui::Spacing();
   if (ImGui::BeginTable("detail", 4, ImGuiTableFlags_SizingStretchProp)) {
     const auto row = [](const char* a, const std::string& b, const char* c, const std::string& e) {
@@ -942,25 +946,25 @@ void Ui::Radio(const DongleState& d) {
       ImGui::TableNextColumn(); ImGui::TextUnformatted(e.c_str());
     };
     char a[64], b[64];
-    std::snprintf(a, sizeof a, "%.0f Hz", s.imuHz); std::snprintf(b, sizeof b, "%.0f / s", s.lightPerSec);
-    row("IMU", a, "Light frames", b);
+    std::snprintf(a, sizeof a, TR("%.0f Hz"), s.imuHz); std::snprintf(b, sizeof b, "%.0f / s", s.lightPerSec);
+    row(TR("IMU"), a, TR("Light frames"), b);
     std::snprintf(a, sizeof a, "%.1f / s", s.crcPerSec); std::snprintf(b, sizeof b, "%.1f / s", s.timeoutsPerSec);
-    row("Corrupted answers", a, "No answer", b);
+    row(TR("Corrupted answers"), a, TR("No answer"), b);
     std::snprintf(a, sizeof a, "%d", s.deviceMissed); std::snprintf(b, sizeof b, "%d", s.deviceCrc);
-    row("Polls the device missed", a, "Corrupted polls (device)", b);
+    row(TR("Polls the device missed"), a, TR("Corrupted polls (device)"), b);
     std::snprintf(a, sizeof a, "%.0f / s", s.dropsPerSec);
-    std::snprintf(b, sizeof b, "%d .. %d dBm", s.rssiMin, s.rssiMax);
-    row("Dropped on the dongle", a, "Signal range", b);
+    std::snprintf(b, sizeof b, TR("%d .. %d dBm"), s.rssiMin, s.rssiMax);
+    row(TR("Dropped on the dongle"), a, TR("Signal range"), b);
     if (s.saturationPercent >= 0) {
       std::snprintf(a, sizeof a, "%d %%", s.saturationPercent);
-      row("Saturation", a, "", "");
+      row(TR("Saturation"), a, "", "");
     }
     std::snprintf(a, sizeof a, "%.0f / s", s.deviceDropsPerSec); std::snprintf(b, sizeof b, "%.1f / s", s.deviceReplyDropsPerSec);
-    row("Dropped on the device", a, "Replies dropped", b);
+    row(TR("Dropped on the device"), a, TR("Replies dropped"), b);
     if (s.airKBytesPerSec > 0 && s.kBytesPerSec > 0) {
-      std::snprintf(a, sizeof a, "%.0f %% smaller", 100.0 * (1 - s.airKBytesPerSec / s.kBytesPerSec));
+      std::snprintf(a, sizeof a, TR("%.0f %% smaller"), 100.0 * (1 - s.airKBytesPerSec / s.kBytesPerSec));
       std::snprintf(b, sizeof b, "%llu", static_cast<unsigned long long>(s.frames));
-      row("Compression", a, "Frames since start", b);
+      row(TR("Compression"), a, TR("Frames since start"), b);
     }
     ImGui::EndTable();
   }
@@ -978,7 +982,7 @@ uint16_t Ui::AllowedMaskFor(const std::string& serial) const {
 void Ui::ApplyChannelPolicy(const std::string& note) {
   std::string err;
   if (!lh::doorman_channels::SavePolicyToSettings(channelPolicy_, &err)) {
-    Toast("Couldn't save settings.json: " + err, true);
+    Toast(lh::i18n::Fmt(TR("Couldn't save settings.json: %s"), err.c_str()), true);
     return;
   }
   // Single owner: while SteamVR's openhouse driver is running, it reloads settings.json within
@@ -1006,11 +1010,11 @@ void Ui::ApplyChannelPolicy(const std::string& note) {
       if (snap.firmware >= 0x0034) dongles[i]->SetHopTuning(channelPolicy_.tuning, nullptr);
     }
   }
-  Toast(driverActive ? note + " (driver applies in ~1 s)" : note, false, 4);
+  Toast(note, false, 4);
 }
 
 void Ui::Channels(const DongleState& d) {
-  Title("Channels", lh::ui::Icon::Channels);
+  Title(TR("Channels"), lh::ui::Icon::Channels);
   const int minCh = (d.firmware > 0 && d.firmware < 0x0030) ? 8 : lh::doorman_channels::kMinHomeChannels;
   const bool homeSupported = d.firmware == 0 || d.firmware >= 0x002F;
   const bool tuningSupported = d.firmware >= 0x0034;
@@ -1039,7 +1043,7 @@ void Ui::Channels(const DongleState& d) {
   auto setAllowedMask = [&](uint16_t nextAllowed, const std::string& note) {
     if (lh::doorman_channels::Popcount16(nextAllowed) < minCh) {
       char msg[96];
-      std::snprintf(msg, sizeof msg, "At least %d channels must stay allowed", minCh);
+      std::snprintf(msg, sizeof msg, TR("At least %d channels must stay allowed"), minCh);
       Toast(msg, true, 4);
       return;
     }
@@ -1053,55 +1057,49 @@ void Ui::Channels(const DongleState& d) {
     ApplyChannelPolicy(note);
   };
 
-  ImGui::TextWrapped("Click any hop channel to block or allow it (min %d). Grey = paused by dongle, red cross = blocked by you.", minCh);
+  ImGui::TextWrapped(TR("Click a channel to block or allow it (min %d)"), minCh);
   ImGui::Spacing();
 
   // Mode bar: Auto (global) vs Manual Blacklist / Whitelist
   {
     ImGui::BeginDisabled(!homeSupported);
     ImGui::AlignTextToFramePadding();
-    ImGui::TextDisabled("Mode:");
+    ImGui::TextDisabled(TR("Mode:"));
     ImGui::SameLine();
-    auto modeBtn = [&](const char* label, lh::DoormanChannelPolicy::Mode m, const char* tip) {
+    auto modeBtn = [&](const char* label, lh::DoormanChannelPolicy::Mode m) {
       const bool active = mode == m;
       if (active) PushTint(kInfo);
       if (ImGui::Button(label)) {
         if (m == lh::DoormanChannelPolicy::Mode::Auto) {
           channelPolicy_.dongles.erase(d.serial);
-          ApplyChannelPolicy("Using global channel policy");
+          ApplyChannelPolicy(TR("Using global channel policy"));
         } else if (m == lh::DoormanChannelPolicy::Mode::Blacklist) {
           channelPolicy_.dongles[d.serial] = {m, uint16_t(0xFFFFu & ~allowedMask)};
-          ApplyChannelPolicy("Manual blacklist enabled for this dongle");
+          ApplyChannelPolicy(TR("Manual blacklist enabled for this dongle"));
         } else {
           channelPolicy_.dongles[d.serial] = {m, allowedMask};
-          ApplyChannelPolicy("Manual whitelist enabled for this dongle");
+          ApplyChannelPolicy(TR("Manual whitelist enabled for this dongle"));
         }
       }
       if (active) ImGui::PopStyleColor(3);
-      Tip(tip);
     };
-    modeBtn("Auto (global)", lh::DoormanChannelPolicy::Mode::Auto,
-            "Follows the global blacklist; multiple dongles split the remaining channels automatically");
+    modeBtn(TR("Auto (global)"), lh::DoormanChannelPolicy::Mode::Auto);
     ImGui::SameLine();
-    modeBtn("Manual Blacklist", lh::DoormanChannelPolicy::Mode::Blacklist,
-            "Custom exclusion list for this dongle only");
+    modeBtn(TR("Manual Blacklist"), lh::DoormanChannelPolicy::Mode::Blacklist);
     ImGui::SameLine();
-    modeBtn("Manual Whitelist", lh::DoormanChannelPolicy::Mode::Whitelist,
-            "Pin this dongle to only the selected channels");
+    modeBtn(TR("Manual Whitelist"), lh::DoormanChannelPolicy::Mode::Whitelist);
     ImGui::SameLine();
-    if (ImGui::Button("Allow all")) setAllowedMask(0xFFFF, "Allowed all 16 channels");
-    Tip("Clear blocked channels in the current mode");
+    if (ImGui::Button(TR("Allow all"))) setAllowedMask(0xFFFF, TR("Allowed all 16 channels"));
     if (!lh::doorman_channels::IsDefaultPolicy(channelPolicy_)) {
       ImGui::SameLine();
-      if (ImGui::Button("Reset all")) {
+      if (ImGui::Button(TR("Reset all"))) {
         channelPolicy_ = {};
-        ApplyChannelPolicy("Reset channel policy and thresholds to defaults");
+        ApplyChannelPolicy(TR("Reset channel policy and thresholds to defaults"));
       }
-      Tip("Clear all blacklists, whitelists, and custom firmware thresholds");
     }
     ImGui::EndDisabled();
     if (!homeSupported) {
-      ImGui::TextColored(kWarn, "Firmware 0x%04X doesn't support channel restrictions (update to 0x0030+ in Firmware)", d.firmware);
+      ImGui::TextColored(kWarn, TR("Firmware 0x%04X can't restrict channels: update it"), d.firmware);
     }
   }
   ImGui::Spacing();
@@ -1161,8 +1159,8 @@ void Ui::Channels(const DongleState& d) {
                   U32(!allowed ? kBad : on ? ImGui::GetStyleColorVec4(ImGuiCol_Text) : kOff), t);
       if (!allowed) std::snprintf(t, sizeof t, "blk");
       else if (!inHome) std::snprintf(t, sizeof t, "out");
-      else if (idle) std::snprintf(t, sizeof t, "%s", on ? "-" : "off");
-      else if (!on) std::snprintf(t, sizeof t, "off");
+      else if (idle) std::snprintf(t, sizeof t, "%s", on ? "-" : TR("off"));
+      else if (!on) std::snprintf(t, sizeof t, "%s", TR("off"));
       else std::snprintf(t, sizeof t, "%d%%", int(loss));
       const ImVec2 ls = ImGui::CalcTextSize(t);
       dl->AddText(ImVec2((x0 + x1 - ls.x) / 2, base + 2 + ts.y), U32(!allowed ? kBad : kOff), t);
@@ -1171,37 +1169,37 @@ void Ui::Channels(const DongleState& d) {
 
       if (hovered) {
         std::string tip = std::to_string(freq) + " MHz (hop #" + std::to_string(k) + ")\n";
-        tip += !allowed ? "Status: Blocked by user policy"
-             : !inHome  ? "Status: Outside this dongle's home (multi-dongle split)"
-             : on       ? "Status: Active"
-                        : "Status: Paused by dongle adaptive hopping";
-        if (!idle && on) tip += "\nCurrent loss (2 s): " + std::to_string(int(loss)) + "%";
+        tip += !allowed ? TR("Status: Blocked by user policy")
+             : !inHome  ? TR("Status: Outside this dongle's home (multi-dongle split)")
+             : on       ? TR("Status: Active")
+                        : TR("Status: Paused by dongle adaptive hopping");
+        if (!idle && on) tip += "\n" + lh::i18n::Fmt(TR("Current loss (2 s): %d%%"), int(loss));
         if (d.hopLossCount[k] > 0) {
           char sb[80];
-          std::snprintf(sb, sizeof sb, "\nRolling ~%d s: avg %.1f%%, peak %d%%", d.hopLossSamples,
+          std::snprintf(sb, sizeof sb, TR("\nRolling ~%d s: avg %.1f%%, peak %d%%"), d.hopLossSamples,
                         d.hopLossAvg[k], int(d.hopLossPeak[k]));
           tip += sb;
         }
         if (d.hopAutoDropCount[size_t(k)] > 0 || d.hopAutoDropSec[size_t(k)] > 0) {
           char ab[80];
-          std::snprintf(ab, sizeof ab, "\nFirmware auto-drops: %u (%u s paused)",
+          std::snprintf(ab, sizeof ab, TR("\nFirmware auto-drops: %u (%u s paused)"),
                         unsigned(d.hopAutoDropCount[size_t(k)]), unsigned(d.hopAutoDropSec[size_t(k)]));
           tip += ab;
         }
         if (rf.valid) {
           char rb[112];
-          std::snprintf(rb, sizeof rb, "\nDongle RF: %s (peak %d dBm, avg %d dBm, busy %d%%)",
+          std::snprintf(rb, sizeof rb, TR("\nDongle RF: %s (peak %d dBm, avg %d dBm, busy %d%%)"),
                         lh::doorman_channels::CongestionWord(rf.grade), rf.peakDbm, rf.avgDbm, rf.busyPct);
           tip += rb;
         }
-        if (homeSupported) tip += allowed ? "\nClick to block" : "\nClick to allow";
+        if (homeSupported) tip += allowed ? TR("\nClick to block") : TR("\nClick to allow");
         ImGui::SetTooltip("%s", tip.c_str());
       }
 
       if (clicked) {
         const uint16_t next = allowed ? uint16_t(allowedMask & ~(1u << k)) : uint16_t(allowedMask | (1u << k));
         char note[80];
-        std::snprintf(note, sizeof note, "%s %d MHz (%d/%d allowed)", allowed ? "Blocked" : "Allowed", freq,
+        std::snprintf(note, sizeof note, TR("%s %d MHz (%d/%d allowed)"), allowed ? TR("Blocked") : TR("Allowed"), freq,
                       lh::doorman_channels::Popcount16(next), kHops);
         setAllowedMask(next, note);
       }
@@ -1214,39 +1212,38 @@ void Ui::Channels(const DongleState& d) {
   for (int k = 0; k < kHops; ++k) on += (d.channelMask >> k) & 1;
   const int homeOn = d.haveHome ? lh::doorman_channels::Popcount16(d.homeMask) : kHops;
   if (d.joined == 0)
-    ImGui::TextDisabled("%d of %d home channels active (%d/%d allowed)  |  no device connected", on, homeOn,
+    ImGui::TextDisabled(TR("%d of %d home channels active (%d/%d allowed)  |  no device connected"), on, homeOn,
                         allowedCount, kHops);
   else if (d.hopLossSamples > 0)
-    ImGui::TextDisabled("%d of %d home channels active (%d/%d allowed)  |  bars = 2 s loss, ticks = %d s peak", on, homeOn,
+    ImGui::TextDisabled(TR("%d of %d home channels active (%d/%d allowed)  |  bars = 2 s loss, ticks = %d s peak"), on, homeOn,
                         allowedCount, kHops, d.hopLossSamples);
   else
-    ImGui::TextDisabled("%d of %d home channels active (%d/%d allowed)  |  MHz, loss over the last 2 s", on, homeOn,
+    ImGui::TextDisabled(TR("%d of %d home channels active (%d/%d allowed)  |  MHz, loss over the last 2 s"), on, homeOn,
                         allowedCount, kHops);
   if (d.hopLossSamples > 0) {
     ImGui::SameLine();
-    if (ImGui::SmallButton("Reset stats")) Current()->ResetChannelStats();
+    if (ImGui::SmallButton(TR("Reset stats"))) Current()->ResetChannelStats();
     if (homeSupported) {
       ImGui::SameLine();
-      if (ImGui::SmallButton("Block high-loss")) {
+      if (ImGui::SmallButton(TR("Block high-loss"))) {
         const float cut = float(std::max<int>(4, channelPolicy_.tuning.badPct));
         const uint16_t next = lh::doorman_channels::BlockHighLossChannels(
             allowedMask, d.hopLossAvg, d.hopLossCount, cut, std::max(minCh, 6));
         if (next == allowedMask) {
-          Toast("No channels exceeded the rolling loss cutoff (or already at floor)", false, 4);
+          Toast(TR("No channel is over the loss cutoff"), false, 4);
         } else {
           const int dropped = lh::doorman_channels::Popcount16(allowedMask) - lh::doorman_channels::Popcount16(next);
           char note[96];
-          std::snprintf(note, sizeof note, "Blocked %d high-loss channel%s (%d/%d allowed)", dropped,
+          std::snprintf(note, sizeof note, TR("Blocked %d high-loss channel%s (%d/%d allowed)"), dropped,
                         dropped == 1 ? "" : "s", lh::doorman_channels::Popcount16(next), kHops);
           setAllowedMask(next, note);
         }
       }
-      Tip("Block channels whose 60 s average loss exceeds the drop threshold (keeps at least 6)");
     }
   }
   if (d.hopAutoDropNow > 0 || d.hopAutoDropTotalEvents > 0) {
     ImGui::TextColored(d.hopAutoDropNow > 0 ? kWarn : kOff,
-                       "Firmware auto-pause: %d channel(s) paused now, %d drop event(s) this session (amber dot on bars)",
+                       TR("Paused by the dongle: %d now, %d this session"),
                        d.hopAutoDropNow, d.hopAutoDropTotalEvents);
   }
 
@@ -1258,7 +1255,7 @@ void Ui::Channels(const DongleState& d) {
       if (os.roleRunning == 1 || os.role == 1) continue;
       const uint16_t oh = os.haveHome ? os.homeMask : AllowedMaskFor(os.serial);
       if (oh & allowedMask) {
-        ImGui::TextColored(kWarn, "Whitelist overlaps %s (%d shared channels); dongles on shared channels may interfere",
+        ImGui::TextColored(kWarn, TR("Overlaps %s on %d channels"),
                            ShortSerial(os.serial).c_str(), lh::doorman_channels::Popcount16(uint16_t(oh & allowedMask)));
         break;
       }
@@ -1271,50 +1268,44 @@ void Ui::Channels(const DongleState& d) {
   // Continuous channel diagnostics (debug mode): collects long-running real loss, firmware auto-drops,
   // and optional RF sweeps, then summarizes all 16 channels for manual or one-click blacklisting.
   ImGui::Spacing();
-  ImGui::SeparatorText("Channel diagnostics (debug mode)");
+  ImGui::SeparatorText(TR("Channel diagnostics (debug mode)"));
   {
     ImGui::BeginDisabled(diagRunning);
     ImGui::AlignTextToFramePadding();
-    ImGui::TextDisabled("Debug mode:");
+    ImGui::TextDisabled(TR("Debug mode:"));
     ImGui::SameLine();
-    auto diagModeBtn = [&](const char* label, DiagMode m, const char* tip) {
+    auto diagModeBtn = [&](const char* label, DiagMode m) {
       const bool active = (diagRunning ? d.diag.mode : diagMode_) == m;
       if (active) PushTint(kInfo);
       if (ImGui::Button(label)) diagMode_ = m;
       if (active) ImGui::PopStyleColor(3);
-      Tip(tip);
     };
-    diagModeBtn("Hybrid (RF + loss)", DiagMode::Hybrid,
-                "Measures real tracking loss and firmware auto-drops while sweeping 2.4 GHz RF every 4 s (safe for active trackers)");
+    diagModeBtn(TR("Hybrid (RF + loss)"), DiagMode::Hybrid);
     ImGui::SameLine();
-    diagModeBtn("Tracking loss only", DiagMode::Passive,
-                "Zero tracking pauses: records real packet loss and firmware auto-drops only while you play");
+    diagModeBtn(TR("Tracking loss only"), DiagMode::Passive);
     ImGui::SameLine();
-    diagModeBtn("Continuous RF scan", DiagMode::RfOnly,
-                "Continuously sweeps 2.4 GHz RF congestion (fast when idle; inserts 0.85 s tracking gaps when devices are active)");
+    diagModeBtn(TR("Continuous RF scan"), DiagMode::RfOnly);
     ImGui::EndDisabled();
 
     if (!diagRunning) {
       ImGui::BeginDisabled(scanning);
-      if (TintButton("Start debug scan", kInfo, ImGui::GetFontSize() * 13.f)) Current()->StartChannelDiag(diagMode_);
-      Tip("Continuously scans and logs channel congestion until you stop, then summarizes all 16 channels");
+      if (TintButton(TR("Start debug scan"), kInfo, ImGui::GetFontSize() * 13.f)) Current()->StartChannelDiag(diagMode_);
       ImGui::EndDisabled();
     } else {
-      if (TintButton("Stop & summarize", kWarn, ImGui::GetFontSize() * 13.f)) Current()->StopChannelDiag();
-      Tip("Stop recording and show the per-channel congestion summary");
+      if (TintButton(TR("Stop & summarize"), kWarn, ImGui::GetFontSize() * 13.f)) Current()->StopChannelDiag();
     }
     ImGui::SameLine();
     ImGui::AlignTextToFramePadding();
     if (diagRunning) {
-      ImGui::TextColored(kInfo, "Debug scan running: %d s  |  %d RF passes, %d s tracking samples",
+      ImGui::TextColored(kInfo, TR("Debug scan running: %d s  |  %d RF passes, %d s tracking samples"),
                          int(d.diag.elapsedSec), d.diag.rfPasses, d.diag.lossTicks);
       if (d.diag.mode == DiagMode::Passive && d.joined == 0) {
-        ImGui::TextColored(kWarn, "No devices connected: turn on trackers to record real loss, or use Hybrid / Continuous RF mode.");
+        ImGui::TextColored(kWarn, TR("No devices connected: turn trackers on, or use an RF mode"));
       }
     } else if (!d.diag.hasReport) {
-      ImGui::TextDisabled("Start debug scan to monitor congestion continuously, then review a 16-channel summary.");
+      ImGui::TextDisabled(TR("Start a scan, then see each channel's summary"));
     } else {
-      ImGui::TextDisabled("Last debug scan ready below.");
+      ImGui::TextDisabled(TR("Last debug scan ready below."));
     }
 
     if (!diagRunning && d.diag.hasReport) {
@@ -1337,26 +1328,25 @@ void Ui::Channels(const DongleState& d) {
       }
 
       ImGui::Spacing();
-      ImGui::TextColored(kGood, "Diagnostic summary (%d s, %d RF passes, %d s tracking): %d Clean, %d Fair, %d Busy, %d Crowded",
+      ImGui::TextColored(kGood, TR("Diagnostic summary (%d s, %d RF passes, %d s tracking): %d Clean, %d Fair, %d Busy, %d Crowded"),
                          sessSec, d.diag.rfPasses, d.diag.lossTicks, sumGrades[0], sumGrades[1], sumGrades[2], sumGrades[3]);
       if (homeSupported) {
-        if (TintButton("Auto-block recommended", kBad, ImGui::GetFontSize() * 15.f)) {
+        if (TintButton(TR("Auto-block recommended"), kBad, ImGui::GetFontSize() * 15.f)) {
           const uint16_t next =
               lh::doorman_channels::PickRecommendedMaskFromDiag(diagSum, allowedMask, std::max(minCh, 6));
           if (next == allowedMask) {
-            Toast("Current allowed channels already match the diagnostic recommendation", false, 4);
+            Toast(TR("Already matches the recommendation"), false, 4);
           } else {
             const int nAllowed = lh::doorman_channels::Popcount16(next);
             char note[96];
-            std::snprintf(note, sizeof note, "Applied diagnostic recommendation (%d/%d allowed, %d blocked)",
+            std::snprintf(note, sizeof note, TR("Applied diagnostic recommendation (%d/%d allowed, %d blocked)"),
                           nAllowed, kHops, kHops - nAllowed);
             setAllowedMask(next, note);
           }
         }
-        Tip("Automatically blocks Busy/Crowded channels from this summary while keeping at least 6 cleanest channels");
         ImGui::SameLine();
       }
-      if (BigButton("Copy summary", ImGui::GetFontSize() * 9.f)) {
+      if (BigButton(TR("Copy summary"), ImGui::GetFontSize() * 9.f)) {
         std::string report;
         char hdr[160];
         std::snprintf(hdr, sizeof hdr, "Doorman channel diagnostics (%s, %ds, %d RF passes, %ds tracking)\n",
@@ -1378,14 +1368,14 @@ void Ui::Channels(const DongleState& d) {
           report += line;
         }
         ImGui::SetClipboardText(report.c_str());
-        Toast("Diagnostic summary copied to clipboard", false, 3);
+        Toast(TR("Diagnostic summary copied to clipboard"), false, 3);
       }
       ImGui::SameLine();
-      if (BigButton(diagSortWorst_ ? "Sort: Worst first" : "Sort: By MHz", ImGui::GetFontSize() * 10.f)) {
+      if (BigButton(diagSortWorst_ ? TR("Sort: Worst first") : TR("Sort: By MHz"), ImGui::GetFontSize() * 10.f)) {
         diagSortWorst_ = !diagSortWorst_;
       }
       ImGui::SameLine();
-      if (BigButton("Clear summary", ImGui::GetFontSize() * 9.f)) Current()->ClearChannelDiag();
+      if (BigButton(TR("Clear summary"), ImGui::GetFontSize() * 9.f)) Current()->ClearChannelDiag();
 
       std::array<int, kHops> order{};
       for (int k = 0; k < kHops; ++k) order[size_t(k)] = k;
@@ -1402,13 +1392,13 @@ void Ui::Channels(const DongleState& d) {
       const float fs = ImGui::GetFontSize();
       if (ImGui::BeginTable("diag_summary", 7,
                             ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_SizingStretchProp)) {
-        ImGui::TableSetupColumn("Channel", ImGuiTableColumnFlags_WidthFixed, fs * 6.2f);
-        ImGui::TableSetupColumn("Wi-Fi", ImGuiTableColumnFlags_WidthFixed, fs * 4.8f);
-        ImGui::TableSetupColumn("RF congestion");
-        ImGui::TableSetupColumn("Real loss");
-        ImGui::TableSetupColumn("Auto-drops", ImGuiTableColumnFlags_WidthFixed, fs * 8.5f);
-        ImGui::TableSetupColumn("Verdict", ImGuiTableColumnFlags_WidthFixed, fs * 10.5f);
-        ImGui::TableSetupColumn("Action", ImGuiTableColumnFlags_WidthFixed, fs * 5.2f);
+        ImGui::TableSetupColumn(TR("Channel"), ImGuiTableColumnFlags_WidthFixed, fs * 6.2f);
+        ImGui::TableSetupColumn(TR("Wi-Fi"), ImGuiTableColumnFlags_WidthFixed, fs * 4.8f);
+        ImGui::TableSetupColumn(TR("RF congestion"));
+        ImGui::TableSetupColumn(TR("Real loss"));
+        ImGui::TableSetupColumn(TR("Auto-drops"), ImGuiTableColumnFlags_WidthFixed, fs * 8.5f);
+        ImGui::TableSetupColumn(TR("Verdict"), ImGuiTableColumnFlags_WidthFixed, fs * 10.5f);
+        ImGui::TableSetupColumn(TR("Action"), ImGuiTableColumnFlags_WidthFixed, fs * 5.2f);
         ImGui::TableHeadersRow();
         for (int k : order) {
           ImGui::PushID(k);
@@ -1418,13 +1408,13 @@ void Ui::Channels(const DongleState& d) {
           const auto& rf = diagRf[size_t(k)];
           ImGui::TableNextRow();
           ImGui::TableNextColumn();
-          ImGui::TextColored(allowed ? ImGui::GetStyleColorVec4(ImGuiCol_Text) : kBad, "%d MHz", freq);
+          ImGui::TextColored(allowed ? ImGui::GetStyleColorVec4(ImGuiCol_Text) : kBad, TR("%d MHz"), freq);
           ImGui::TableNextColumn();
           ImGui::TextDisabled("%s", lh::doorman_channels::WiFiChannelHint(k));
           ImGui::TableNextColumn();
           if (rf.valid) {
             char rb[64];
-            std::snprintf(rb, sizeof rb, "%s (%d/%d dBm, %d%%)", lh::doorman_channels::CongestionWord(rf.grade),
+            std::snprintf(rb, sizeof rb, TR("%s (%d/%d dBm, %d%%)"), lh::doorman_channels::CongestionWord(rf.grade),
                           rf.peakDbm, rf.avgDbm, rf.busyPct);
             ImGui::TextColored(gradeColor(rf.grade), "%s", rb);
           } else {
@@ -1433,7 +1423,7 @@ void Ui::Channels(const DongleState& d) {
           ImGui::TableNextColumn();
           if (d.diag.lossCount[size_t(k)] > 0) {
             char lb[48];
-            std::snprintf(lb, sizeof lb, "avg %.1f%%, peak %d%%", d.diag.lossAvg[size_t(k)],
+            std::snprintf(lb, sizeof lb, TR("avg %.1f%%, peak %d%%"), d.diag.lossAvg[size_t(k)],
                           int(d.diag.lossPeak[size_t(k)]));
             ImGui::TextColored(LossColor(d.diag.lossAvg[size_t(k)]), "%s", lb);
           } else {
@@ -1447,27 +1437,27 @@ void Ui::Channels(const DongleState& d) {
             ImGui::TextColored(kWarn, "%s", ab);
           } else if (d.diag.autoDropSec[size_t(k)] > 0) {
             char ab[48];
-            std::snprintf(ab, sizeof ab, "(%u s paused)", unsigned(d.diag.autoDropSec[size_t(k)]));
+            std::snprintf(ab, sizeof ab, TR("(%u s paused)"), unsigned(d.diag.autoDropSec[size_t(k)]));
             ImGui::TextColored(kWarn, "%s", ab);
           } else {
             ImGui::TextDisabled("-");
           }
           ImGui::TableNextColumn();
           if (!s.valid) {
-            ImGui::TextDisabled("No data");
+            ImGui::TextDisabled(TR("No data"));
           } else {
-            const char* verdict = s.grade == 0 ? "Clean (keep)"
-                                : s.grade == 1 ? "Fair (keep)"
-                                : s.grade == 2 ? "Busy (block)"
-                                               : "Crowded (block)";
+            const char* verdict = s.grade == 0 ? TR("Clean (keep)")
+                                : s.grade == 1 ? TR("Fair (keep)")
+                                : s.grade == 2 ? TR("Busy (block)")
+                                               : TR("Crowded (block)");
             ImGui::TextColored(gradeColor(s.grade), "%s", verdict);
           }
           ImGui::TableNextColumn();
           ImGui::BeginDisabled(!homeSupported);
-          if (ImGui::SmallButton(allowed ? "Block" : "Allow")) {
+          if (ImGui::SmallButton(allowed ? TR("Block") : TR("Allow"))) {
             const uint16_t next = allowed ? uint16_t(allowedMask & ~(1u << k)) : uint16_t(allowedMask | (1u << k));
             char note[80];
-            std::snprintf(note, sizeof note, "%s %d MHz (%d/%d allowed)", allowed ? "Blocked" : "Allowed", freq,
+            std::snprintf(note, sizeof note, TR("%s %d MHz (%d/%d allowed)"), allowed ? TR("Blocked") : TR("Allowed"), freq,
                           lh::doorman_channels::Popcount16(next), kHops);
             setAllowedMask(next, note);
           }
@@ -1481,67 +1471,62 @@ void Ui::Channels(const DongleState& d) {
 
   // Firmware adaptive-hopping threshold tuning (cmd 0x30, fw 0x0034+, RAM-only, no reflashing needed after fw 0x0034)
   ImGui::Spacing();
-  ImGui::SeparatorText("Firmware adaptive-hopping thresholds");
+  ImGui::SeparatorText(TR("Firmware adaptive-hopping thresholds"));
   if (!tuningSupported && d.firmware > 0) {
-    ImGui::TextColored(kOff, "Dongle firmware 0x%04X uses fixed thresholds (+8%% / min 8). Update to 0x0034+ to tune live.",
+    ImGui::TextColored(kOff, TR("Firmware 0x%04X has fixed thresholds: update it to tune them"),
                        d.firmware);
   }
   {
     auto& tu = channelPolicy_.tuning;
     const bool locked = tu.lockManual;
     ImGui::BeginDisabled(!tuningSupported);
-    if (ImGui::Checkbox("Lock allowed channels (pause firmware auto-drop)", &tu.lockManual)) {
-      ApplyChannelPolicy(tu.lockManual ? "Locked allowed channels (auto-drop paused)" : "Firmware auto-drop resumed");
+    if (ImGui::Checkbox(TR("Lock allowed channels (pause firmware auto-drop)"), &tu.lockManual)) {
+      ApplyChannelPolicy(tu.lockManual ? TR("Locked allowed channels (auto-drop paused)") : TR("Firmware auto-drop resumed"));
     }
-    Tip("Keep every channel in the allowed set permanently on; disables the dongle's 2 s automatic channel dropping");
 
     ImGui::BeginDisabled(locked);
-    if (ImGui::Checkbox("Use clean-channel baseline (25th percentile instead of median)", &tu.lowerQuartile)) {
-      ApplyChannelPolicy(tu.lowerQuartile ? "Clean-channel 25th-pct baseline enabled" : "Median baseline restored");
+    if (ImGui::Checkbox(TR("Use clean-channel baseline (25th percentile instead of median)"), &tu.lowerQuartile)) {
+      ApplyChannelPolicy(tu.lowerQuartile ? TR("Clean-channel 25th-pct baseline enabled") : TR("Median baseline restored"));
     }
-    Tip("Helps when Wi-Fi covers more than half the band and pulls the median loss up");
 
     const float sliderW = std::min(ImGui::GetContentRegionAvail().x * 0.45f, ImGui::GetFontSize() * 18.f);
     ImGui::SetNextItemWidth(sliderW);
     int bad = int(tu.badPct);
-    if (ImGui::SliderInt("Drop threshold (+% above baseline)", &bad, 2, 25, "+%d%%")) tu.badPct = uint8_t(bad);
+    if (ImGui::SliderInt(TR("Drop threshold (+% above baseline)"), &bad, 2, 25, "+%d%%")) tu.badPct = uint8_t(bad);
     if (ImGui::IsItemDeactivatedAfterEdit()) {
       char note[64];
-      std::snprintf(note, sizeof note, "Drop threshold set to +%d%%", int(tu.badPct));
+      std::snprintf(note, sizeof note, TR("Drop threshold set to +%d%%"), int(tu.badPct));
       ApplyChannelPolicy(note);
     }
-    Tip("Firmware default is +8%. Lowering to +4% or +5% drops moderately noisy channels that +8% leaves on");
 
     ImGui::SetNextItemWidth(sliderW);
     // Slider uses 2 -> 0 ("Default"), 3..16 -> explicit minimum active channels
     int sliderMin = tu.minOn == 0 ? 2 : int(tu.minOn);
-    const char* minFmt = sliderMin <= 2 ? "Default (8 / 4)" : "%d channels";
-    if (ImGui::SliderInt("Minimum active channels", &sliderMin, 2, kHops, minFmt))
+    const char* minFmt = sliderMin <= 2 ? TR("Default (8 / 4)") : TR("%d channels");
+    if (ImGui::SliderInt(TR("Minimum active channels"), &sliderMin, 2, kHops, minFmt))
       tu.minOn = sliderMin <= 2 ? 0 : uint8_t(sliderMin);
     if (ImGui::IsItemDeactivatedAfterEdit()) {
       char note[64];
-      if (tu.minOn == 0) std::snprintf(note, sizeof note, "Min active channels reset to firmware default");
-      else std::snprintf(note, sizeof note, "Min active channels set to %d", int(tu.minOn));
+      if (tu.minOn == 0) std::snprintf(note, sizeof note, TR("Min active channels reset to firmware default"));
+      else std::snprintf(note, sizeof note, TR("Min active channels set to %d"), int(tu.minOn));
       ApplyChannelPolicy(note);
     }
-    Tip("Firmware keeps at least 8 channels on all 16 by default. Lowering to 5 lets a single dongle avoid broad Wi-Fi");
 
     ImGui::SetNextItemWidth(sliderW);
     int ev = int(tu.everywherePct);
-    if (ImGui::SliderInt("All-band loss cutoff (occlusion guard)", &ev, 10, 50, "%d%%")) tu.everywherePct = uint8_t(ev);
+    if (ImGui::SliderInt(TR("All-band loss cutoff (occlusion guard)"), &ev, 10, 50, "%d%%")) tu.everywherePct = uint8_t(ev);
     if (ImGui::IsItemDeactivatedAfterEdit()) {
       char note[64];
-      std::snprintf(note, sizeof note, "All-band cutoff set to %d%%", int(tu.everywherePct));
+      std::snprintf(note, sizeof note, TR("All-band cutoff set to %d%%"), int(tu.everywherePct));
       ApplyChannelPolicy(note);
     }
-    Tip("Pauses auto-dropping when even the baseline channel exceeds this loss (prevents false drops during occlusion)");
     ImGui::EndDisabled();
 
     const bool showReset = tu != lh::DoormanChannelPolicy::HopTuning{};
     if (showReset) {
-      if (ImGui::SmallButton("Reset thresholds")) {
+      if (ImGui::SmallButton(TR("Reset thresholds"))) {
         tu = {};
-        ApplyChannelPolicy("Reset firmware hop thresholds to defaults");
+        ApplyChannelPolicy(TR("Reset firmware hop thresholds to defaults"));
       }
     }
     if (d.haveHopTuning) {
@@ -1549,44 +1534,40 @@ void Ui::Channels(const DongleState& d) {
       char minActive[16];
       if (d.hopTuning.minOn == 0) std::snprintf(minActive, sizeof minActive, "auto");
       else std::snprintf(minActive, sizeof minActive, "%u", unsigned(d.hopTuning.minOn));
-      ImGui::TextDisabled("Active on dongle: +%u%%, min %s, cutoff %u%%%s%s", unsigned(d.hopTuning.badPct),
+      ImGui::TextDisabled(TR("Active on dongle: +%u%%, min %s, cutoff %u%%%s%s"), unsigned(d.hopTuning.badPct),
                           minActive, unsigned(d.hopTuning.everywherePct),
-                          d.hopTuning.lowerQuartile ? ", 25th-pct" : "", d.hopTuning.lockManual ? ", locked" : "");
+                          d.hopTuning.lowerQuartile ? NOTR(", 25th-pct") : "", d.hopTuning.lockManual ? NOTR(", locked") : "");
     }
     ImGui::EndDisabled();
   }
 
   // 2.4 GHz dongle RF congestion scanner & one-click clean channel selection
   ImGui::Spacing();
-  ImGui::SeparatorText("2.4 GHz RF congestion (dongle scanner)");
+  ImGui::SeparatorText(TR("2.4 GHz RF congestion (dongle scanner)"));
   ImGui::BeginDisabled(scanning || diagRunning);
-  if (BigButton("Scan RF", ImGui::GetFontSize() * 8.f)) Current()->Scan(Report("Scan"), 1);
-  Tip("Single RF noise sweep on the dongle (~0.2 s pause)");
+  if (BigButton(TR("Scan RF"), ImGui::GetFontSize() * 8.f)) Current()->Scan(Report(TR("Scan")), 1);
   ImGui::SameLine();
-  if (BigButton("Deep RF scan (12x)", ImGui::GetFontSize() * 12.f)) Current()->Scan(Report("Deep RF scan"), 12);
-  Tip("12-pass RF congestion scan measuring peak, average, and busy %. Inserts 0.7 s tracking gaps when devices are connected so trackers don't drop");
+  if (BigButton(TR("Deep RF scan (12x)"), ImGui::GetFontSize() * 12.f)) Current()->Scan(Report(TR("Deep RF scan")), 12);
   ImGui::EndDisabled();
   if (haveRf && homeSupported) {
     ImGui::SameLine();
-    if (TintButton("Auto-pick cleanest", kGood, ImGui::GetFontSize() * 12.f)) {
+    if (TintButton(TR("Auto-pick cleanest"), kGood, ImGui::GetFontSize() * 12.f)) {
       const uint16_t picked = lh::doorman_channels::PickCleanChannelsFromRf(hopRf, std::max(minCh, 6));
       const int nPicked = lh::doorman_channels::Popcount16(picked);
       char note[96];
-      std::snprintf(note, sizeof note, "Picked %d cleanest channels from RF scan (%d blocked)", nPicked, kHops - nPicked);
+      std::snprintf(note, sizeof note, TR("Picked %d cleanest channels from RF scan (%d blocked)"), nPicked, kHops - nPicked);
       setAllowedMask(picked, note);
     }
-    Tip("Blocks Busy/Crowded hop channels from the RF scan while keeping at least 6 of the cleanest channels");
   }
 
   if (scanning) {
-    ImGui::TextColored(kInfo, "Scanning 2.4 GHz band: pass %d / %d%s...", d.scanProgress, d.scanTotal,
-                       d.joined > 0 ? " (pausing between passes to keep trackers linked)" : "");
+    ImGui::TextColored(kInfo, TR("Scanning 2.4 GHz: pass %d / %d..."), d.scanProgress, d.scanTotal);
   } else if (d.scan.empty()) {
-    ImGui::TextDisabled("Not scanned yet. Run Deep RF scan to measure channel congestion directly at the dongle.");
+    ImGui::TextDisabled(TR("Not scanned yet"));
   } else {
     char buf[128];
-    std::snprintf(buf, sizeof buf, "Scanned %.0f s ago (%d pass%s)  |  Clean %d, Fair %d, Busy %d, Crowded %d",
-                  Now() - d.scanTime, std::max(1, d.scanPasses), d.scanPasses > 1 ? "es" : "",
+    std::snprintf(buf, sizeof buf, TR("Scanned %.0f s ago  |  Clean %d, Fair %d, Busy %d, Crowded %d"),
+                  Now() - d.scanTime,
                   gradeCount[0], gradeCount[1], gradeCount[2], gradeCount[3]);
     ImGui::TextDisabled("%s", buf);
   }
@@ -1606,7 +1587,7 @@ void Ui::Channels(const DongleState& d) {
       const float x0 = p.x + (wch - 10) * bw, x1 = p.x + (wch + 10) * bw;
       dl->AddRectFilled(ImVec2(x0, p.y + 2), ImVec2(x1, base), U32(kAccent, 0.06f));
       char t[16];
-      std::snprintf(t, sizeof t, "Wi-Fi %d", wch == 12 ? 1 : wch == 37 ? 6 : 11);
+      std::snprintf(t, sizeof t, TR("Wi-Fi %d"), wch == 12 ? 1 : wch == 37 ? 6 : 11);
       dl->AddText(ImVec2(x0 + 4, p.y + 4), U32(kAccent, 0.55f), t);
     }
 
@@ -1653,18 +1634,18 @@ void Ui::Channels(const DongleState& d) {
         char buf[96];
         if (d.scanPeakHold && size_t(idx) < d.scanAvg.size() && d.scanAvg[size_t(idx)] != 0xFF) {
           const int bp = size_t(idx) < d.scanBusyPct.size() ? int(d.scanBusyPct[size_t(idx)]) : 0;
-          std::snprintf(buf, sizeof buf, "\nPeak: -%d dBm  |  Avg: -%d dBm  |  Busy: %d%%",
+          std::snprintf(buf, sizeof buf, TR("\nPeak: -%d dBm  |  Avg: -%d dBm  |  Busy: %d%%"),
                         int(d.scan[size_t(idx)]), int(d.scanAvg[size_t(idx)]), bp);
         } else {
-          std::snprintf(buf, sizeof buf, "\nRF noise: -%d dBm", int(d.scan[size_t(idx)]));
+          std::snprintf(buf, sizeof buf, TR("\nRF noise: -%d dBm"), int(d.scan[size_t(idx)]));
         }
         tip += buf;
       }
       ImGui::SetTooltip("%s", tip.c_str());
     }
     ImGui::TextDisabled("%s", d.scanPeakHold
-                                  ? "Solid = average RF, faded = peak burst  |  Triangles: blue active, grey paused, red blocked"
-                                  : "Triangles: blue active, grey paused by dongle, red blocked by you");
+                                  ? TR("Solid: average, faded: peak")
+                                  : TR("Blue: on, grey: paused, red: blocked"));
   }
 }
 
@@ -1677,7 +1658,6 @@ void Ui::Channels(const DongleState& d) {
 namespace {
 using lh::ui::Icon;
 
-constexpr uint32_t kInfoDongles = 1, kInfoMapMain = 2, kInfoMapRep = 4, kInfoPlace = 16;
 constexpr double kLossScale = 30;   // loss bars: 0 to 30 %
 const ImVec4 kText{0.92f, 0.94f, 0.97f, 1};
 const ImVec4 kMuted{0.62f, 0.64f, 0.68f, 1};
@@ -1721,7 +1701,7 @@ Sat SatState(const DongleState& d, const DongleState* main) {
 }
 ImVec4 SatColor(Sat s) { return s == Sat::Following ? kGood : s == Sat::Searching ? kWarn : s == Sat::OffAtMain ? kInfo : kOff; }
 const char* SatWord(Sat s) {
-  return s == Sat::Following ? "FOLLOWING" : s == Sat::Searching ? "SEARCHING" : s == Sat::OffAtMain ? "OFF AT MAIN" : "STARTING";
+  return s == Sat::Following ? TR("FOLLOWING") : s == Sat::Searching ? TR("SEARCHING") : s == Sat::OffAtMain ? TR("OFF AT MAIN") : TR("STARTING");
 }
 
 // ---- drawing primitives (sizes follow the font, like the rest of the app) ----
@@ -1818,7 +1798,7 @@ void SignalLink(ImDrawList* dl, ImVec2 a, ImVec2 b, int rssi, float pillX, float
   dl->AddLine(a, b, U32(RssiColor(rssi), 0.85f), float(std::max(1, Bars(rssi))) * Px());
   SignalPill(dl, ImVec2(pillX, a.y), rssi, pillH);
   char t[24];
-  std::snprintf(t, sizeof t, "%d dBm", rssi);
+  std::snprintf(t, sizeof t, TR("%d dBm"), rssi);
   AreaTip(ImVec2(a.x, a.y - halfH), ImVec2(b.x, b.y + halfH), t);
 }
 
@@ -1990,10 +1970,10 @@ void WaitRow(double now) {
 // The Update chip (firmware too old), its left edge at x, centred on cy.
 void UpdateChip(ImDrawList* dl, float x, float cy) {
   const float fs = ImGui::GetFontSize(), lh = ImGui::GetTextLineHeight();
-  const ImVec2 ca(x, cy - lh / 2 - fs * 0.2f), cb(x + ImGui::CalcTextSize("Update").x + fs, cy + lh / 2 + fs * 0.2f);
+  const ImVec2 ca(x, cy - lh / 2 - fs * 0.2f), cb(x + ImGui::CalcTextSize(TR("Update")).x + fs, cy + lh / 2 + fs * 0.2f);
   dl->AddRectFilled(ca, cb, U32(kWarn, 0.18f), fs * 0.3f);
   dl->AddRect(ca, cb, U32(kWarn, 0.8f), fs * 0.3f, 0, Px());
-  TextAt(dl, ImVec2(ca.x + fs * 0.5f, cy - lh / 2), kWarn, "Update");
+  TextAt(dl, ImVec2(ca.x + fs * 0.5f, cy - lh / 2), kWarn, TR("Update"));
 }
 
 // "This dongle firmware has no ..." and the button to the Firmware page: true when clicked.
@@ -2001,9 +1981,9 @@ bool NeedsFirmware(const char* what) {
   ImGui::Spacing();
   ImGui::AlignTextToFramePadding();
   Dot(kWarn, 5, true);
-  ImGui::TextColored(kWarn, "This dongle firmware has no %s.", what);
+  ImGui::TextColored(kWarn, TR("This dongle firmware has no %s."), what);
   ImGui::SameLine();
-  return TintButton("Open firmware page", kAccent);
+  return TintButton(TR("Open firmware page"), kAccent);
 }
 
 // An arrowhead at tip, pointing along (dx, dy).
@@ -2047,43 +2027,6 @@ bool SmallTint(const char* label, const ImVec4& c) {
 
 // ---- info blocks: a (?) at a section header's right edge opens a card under it ----
 
-struct InfoLine { ImVec4 color; const char* lead; const char* text; };
-using Info = std::initializer_list<InfoLine>;
-
-void InfoText(Info lines) {
-  for (const auto& l : lines) {
-    if (!l.lead && !l.text) { ImGui::Dummy(ImVec2(0, ImGui::GetTextLineHeight() * 0.35f)); continue; }
-    if (l.lead) {
-      ImGui::TextColored(l.color, "%s", l.lead);
-      if (l.text) ImGui::SameLine();
-    }
-    if (l.text) ImGui::TextWrapped("%s", l.text);
-  }
-}
-
-// The (?) button: Icon::About in a round button. Returns true when clicked.
-bool InfoButton(const char* id, bool open) {
-  const float s = ImGui::GetTextLineHeight();
-  const ImVec2 p = ImGui::GetCursorScreenPos();
-  const bool clicked = ImGui::InvisibleButton(id, ImVec2(s, s));
-  const bool hover = ImGui::IsItemHovered();
-  if (hover) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-  const ImU32 col = open ? U32(kInfo) : hover ? IM_COL32(205, 212, 226, 255) : lh::ui::kMutedText;
-  lh::ui::DrawIcon(ImGui::GetWindowDrawList(), Icon::About, ImVec2(p.x + s / 2, p.y + s / 2), s, col);
-  return clicked;
-}
-
-// A (?) that shows its text while hovered (for small things inside the map).
-void InfoHover(const char* id, Info lines) {
-  InfoButton(id, false);
-  if (ImGui::IsItemHovered()) {
-    ImGui::BeginTooltip();
-    ImGui::PushTextWrapPos(ImGui::GetFontSize() * 26);
-    InfoText(lines);
-    ImGui::PopTextWrapPos();
-    ImGui::EndTooltip();
-  }
-}
 
 // Extras for a section: header() draws widgets in a strip `width` wide left of the (?) (at: the strip's top
 // left, one text line high); body() draws under the info text, inside the info block.
@@ -2095,21 +2038,19 @@ struct SectionExtra {
 
 // A section header: the label in capitals, a rule, (?) at the right (and an x to close when close is
 // given); the info block opens under it.
-void Section(const char* label, uint32_t& open, uint32_t bit, Info lines, bool* close = nullptr, const SectionExtra* extra = nullptr) {
+void Section(const char* label, bool* close = nullptr, const SectionExtra* extra = nullptr) {
   ImGui::Spacing();
   ImDrawList* dl = ImGui::GetWindowDrawList();
   const float lh = ImGui::GetTextLineHeight(), w = ImGui::GetContentRegionAvail().x, fs = ImGui::GetFontSize();
   const ImVec2 p = ImGui::GetCursorScreenPos();
   const float tw = ImGui::CalcTextSize(label).x;
   dl->AddText(p, U32(kMuted), label);
-  const float right = p.x + w - lh - (close ? lh + fs * 0.6f : 0);
+  const float right = p.x + w - (close ? lh + fs * 0.6f : 0);
   const float strip = extra && extra->width > 0 ? extra->width + fs * 0.6f : 0;
   dl->AddLine(ImVec2(p.x + tw + fs * 0.6f, p.y + lh / 2), ImVec2(std::max(p.x + tw + fs * 0.6f, right - fs * 0.6f - strip), p.y + lh / 2),
               ImGui::GetColorU32(ImGuiCol_Separator), Px());
   ImGui::PushID(label);
   if (strip > 0 && extra->header) extra->header(ImVec2(right - strip, p.y));
-  ImGui::SetCursorScreenPos(ImVec2(right, p.y));
-  if (InfoButton("info", open & bit)) open ^= bit;
   if (close) {
     ImGui::SetCursorScreenPos(ImVec2(p.x + w - lh, p.y));
     const ImVec2 c(p.x + w - lh / 2, p.y + lh / 2);
@@ -2123,22 +2064,8 @@ void Section(const char* label, uint32_t& open, uint32_t bit, Info lines, bool* 
   ImGui::PopID();
   ImGui::SetCursorScreenPos(p);
   ImGui::Dummy(ImVec2(w, lh));
-  if (!(open & bit)) return;
-  // the block: a card with a blue bar on its left edge
-  ImGui::PushStyleColor(ImGuiCol_ChildBg, lh::ui::CardColor());
-  ImGui::BeginChild((std::string("##info") + label).c_str(), ImVec2(w, 0),
-                    ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_NoScrollbar);
-  ImGui::PushTextWrapPos(std::min(w, fs * 60) - ImGui::GetStyle().WindowPadding.x);
-  InfoText(lines);
-  if (extra && extra->body) extra->body();
-  ImGui::PopTextWrapPos();
-  ImGui::EndChild();
-  ImGui::PopStyleColor();
-  const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
-  dl->AddRectFilled(a, ImVec2(a.x + 3 * Px(), b.y), U32(kInfo), Px());
 }
 
-const InfoLine kNone{kText, nullptr, nullptr};
 
 // Two dongles and an arrow between them: "this becomes a repeater of that", for the confirms.
 void PairPicture(const ImVec4& lc, const char* lw, const std::string& lid, const ImVec4& rc, const char* rw, const std::string& rid,
@@ -2162,55 +2089,6 @@ void PairPicture(const ImVec4& lc, const char* lw, const std::string& lid, const
   ImGui::Dummy(ImVec2(bw * 2 + gap, bh));
 }
 
-// The info texts.
-const Info kInfoDonglesText = {
-    {kInfo, "Dongle", "your devices connect to it."},
-    {kAccent, "Repeater", "helps a main from another spot in the room."},
-    {kText, nullptr, "A dongle with nothing connected becomes a repeater on its own near a dongle with devices."},
-    {kText, nullptr, "Click a card to select that dongle."}};
-const Info kInfoMapMainText = {
-    {kText, nullptr, "A repeater is a second dongle placed elsewhere in the room. The repeater listens to your devices. "
-                     "When the main misses an answer, the repeater hands that answer over."},
-    kNone,
-    {kText, nullptr, "Line colour and thickness show signal. Green is strong, red is weak."},
-    kNone,
-    {kText, nullptr, "The bar shows loss. The whole bar is what the main misses alone. The striped green part is what the "
-                     "repeater saved. The solid part is still lost."},
-    kNone,
-    {kText, nullptr, "While relaying, a repeater costs about 5 % of the update rate. On standby it costs nothing."}};
-const Info kInfoSwitchText = {
-    {kGood, "ON", "the main asks this repeater for the answers the main missed."},
-    {kOff, "OFF", "the main works alone. The repeater stays linked."},
-    {kText, nullptr, "Flip the switch to compare. No device drops out."},
-    kNone,
-    {kGood, "LIVE", "answering."},
-    {kInfo, "STANDBY", "nothing was missed, so the main asked nothing."},
-    {kWarn, "WEAK", "answers are late."},
-    {kBad, "NO ANSWER", "the repeater is out of range or not powered."}};
-const Info kInfoMapRepText = {
-    {kText, nullptr, "This map shows what the repeater hears on USB. On a charger the repeater works the same."},
-    kNone,
-    {kGood, "FOLLOWING", "the repeater hears the main."},
-    {kWarn, "SEARCHING", "the main is off or too far."},
-    {kInfo, "OFF AT MAIN", "the repeater listens, but the main's switch for this repeater is off."},
-    kNone,
-    {kText, "heard", "is the share of each device's answers that reach the repeater."}};
-const Info kInfoPlaceText = {
-    {kText, nullptr, "Unplug the repeater."},
-    {kText, nullptr, "Power the repeater from a wall charger. Power banks can switch off."},
-    {kText, nullptr, "Put the repeater across the room from the main, at head height, in the open. Pick the side where "
-                     "tracking is worst."},
-    kNone,
-    {kGood, "LED on with a short gap each second:", "following the main."},
-    {kWarn, "LED blinking fast:", "searching. Move the repeater closer, or check that the main is on."},
-    {kOff, "LED short blips:", "not a repeater. Set up the dongle as a repeater on USB first."},
-    {kText, nullptr, "The LED only shows that the repeater hears the main. The main's Repeater page shows whether the main "
-                     "uses the repeater."},
-    kNone,
-    {kText, nullptr, "Then watch the bars here. Flip the switch to compare."}};
-const Info kInfoReturnText = {
-    {kText, nullptr, "The repeater becomes a normal dongle again and keeps the old pairings."},
-    {kText, nullptr, "The main stops asking this repeater."}};
 }  // namespace
 
 // ---- state kept across pages ----
@@ -2248,7 +2126,7 @@ void Ui::PollRepeaters(const std::vector<DongleState>& all, double now) {
     if (m.serial == mainSerial && !placeDoneAt_ && !onUsb &&
         SocketState(m.relaySats[id], m.satMask & (1u << id), true) == Sock::Live) {
       placeDoneAt_ = now;
-      Toast(RName(id) + " live", false, 3);
+      Toast(lh::i18n::Fmt(TR("%s on"), RName(id).c_str()), false, 3);
     }
   if (placeDoneAt_ && now - placeDoneAt_ > 10) {   // done: the tracker goes
     std::lock_guard lock(resultsMutex_);
@@ -2280,7 +2158,7 @@ void Ui::Link(const std::string& from, const std::string& main, int id) {   // o
 void Ui::StartLink(const std::string& fromSerial, const std::string& mainSerial, int id) {
   const auto& all = manager_.Dongles();
   const auto from = FindBySerial(all, fromSerial), main = FindBySerial(all, mainSerial);
-  if (!from || !main) { Toast("Link failed: dongle unplugged", true, 3); return; }
+  if (!from || !main) { Toast(TR("Link failed: dongle unplugged"), true, 3); return; }
   const DongleState f = from->Snapshot(), m = main->Snapshot();
   if (id < 0 || KnownIds(all, m) & (1u << id) || WrongWay(f, m)) return;
   const uint32_t base = m.netBase;
@@ -2310,7 +2188,7 @@ void Ui::StartReturn(const std::string& serial) {
     if (!ok) { Post("Return failed: " + msg, false); return; }
     {
       std::lock_guard lock(resultsMutex_);
-      results_.push_back({"Back to normal", true, 3});
+      results_.push_back({TR("Back to normal"), true, 3});
       if (repeaterMade_ == serial) repeaterMade_.clear();
     }
     if (main) {
@@ -2326,11 +2204,11 @@ void Ui::StartReturn(const std::string& serial) {
 // ---- the page ----
 
 void Ui::Repeater(const DongleState& d) {
-  Title("Repeater", Icon::Repeater);
+  Title(TR("Repeater"), Icon::Repeater);
   RepeaterModals();
   DongleStrip(d);
   if (!d.extras) {
-    if (NeedsFirmware("repeater role")) page_ = Page::Firmware;
+    if (NeedsFirmware(TR("repeater role"))) page_ = Page::Firmware;
     return;
   }
   if (!d.haveRole) {
@@ -2347,44 +2225,44 @@ void Ui::Repeater(const DongleState& d) {
   ImGui::Spacing();
   const float fs = ImGui::GetFontSize(), w = fs * 14;
   ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - w);
-  if (TintButton(d.repeaterEnabled ? "Disable repeater mode" : "Enable repeater mode", d.repeaterEnabled ? kBad : kGood, w)) {
+  if (TintButton(d.repeaterEnabled ? TR("Disable repeater mode") : TR("Enable repeater mode"), d.repeaterEnabled ? kBad : kGood, w)) {
     if (const auto dongle = Current())
-      dongle->SetRepeaterMode(!d.repeaterEnabled, [this](bool ok, const std::string& msg) { Post(ok ? msg : "Failed: " + msg, ok); });
+      dongle->SetRepeaterMode(!d.repeaterEnabled, [this](bool ok, const std::string& msg) { Post(ok ? msg : lh::i18n::Fmt(TR("Failed: %s"), msg.c_str()), ok); });
   }
 }
 
 // The two confirms: a picture first, one line, the verb on the button.
 void Ui::RepeaterModals() {
   const auto& all = manager_.Dongles();
-  if (openLink_) { ImGui::OpenPopup("Link as repeater"); openLink_ = false; }
-  if (openReturn_) { ImGui::OpenPopup("Return to normal##confirm"); openReturn_ = false; }
+  if (openLink_) { ImGui::OpenPopup(TR("Link as repeater")); openLink_ = false; }
+  if (openReturn_) { ImGui::OpenPopup(TR("Return to normal##confirm")); openReturn_ = false; }
   {
     const auto from = FindBySerial(all, linkFrom_), main = FindBySerial(all, linkTo_);
     const DongleState f = from ? from->Snapshot() : DongleState{}, m = main ? main->Snapshot() : DongleState{};
     const bool can = from && main && linkId_ >= 0 && !(KnownIds(all, m) & (1u << linkId_)) && !WrongWay(f, m);
     const auto body = [&] {
-      if (!from || !main) { ImGui::TextColored(kWarn, "Dongle unplugged."); return; }
-      PairPicture(RoleColor(f), RoleWord(RoleOf(f)), Short4(f.serial), kInfo, "MAIN", Short4(m.serial), kAccent);
+      if (!from || !main) { ImGui::TextColored(kWarn, TR("Dongle unplugged.")); return; }
+      PairPicture(RoleColor(f), RoleWord(RoleOf(f)), Short4(f.serial), kInfo, TR("MAIN"), Short4(m.serial), kAccent);
       ImGui::Spacing();
-      if (can) ImGui::Text("%s becomes %s of %s.", Short4(f.serial).c_str(), RName(linkId_).c_str(), Short4(m.serial).c_str());
-      else ImGui::TextColored(kWarn, "Main is full");
+      if (can) ImGui::Text(TR("%s becomes %s of %s."), Short4(f.serial).c_str(), RName(linkId_).c_str(), Short4(m.serial).c_str());
+      else ImGui::TextColored(kWarn, TR("Main is full"));
       if (f.paired)
-        ImGui::TextColored(kBad, "Its %d paired device%s stop working with it.", f.paired, f.paired == 1 ? "" : "s");
+        ImGui::TextColored(kBad, TR("Its %d paired device%s stop working with it."), f.paired, f.paired == 1 ? "" : "s");
     };
-    if (Confirm("Link as repeater", nullptr, "Link", body, can)) StartLink(linkFrom_, linkTo_, linkId_);
+    if (Confirm(TR("Link as repeater"), nullptr, TR("Link"), body, can)) StartLink(linkFrom_, linkTo_, linkId_);
   }
   {
     const auto rep = FindBySerial(all, returnFor_);
     const DongleState r = rep ? rep->Snapshot() : DongleState{};
     const bool mainHere = rep && FindByNetBase(all, r.mainBase, r.serial);
     const auto body = [&] {
-      if (!rep) { ImGui::TextColored(kWarn, "Dongle unplugged."); return; }
-      PairPicture(kAccent, ("REPEATER " + RName(r.satId)).c_str(), Short4(r.serial), kOff, "SPARE", Short4(r.serial), kBad);
+      if (!rep) { ImGui::TextColored(kWarn, TR("Dongle unplugged.")); return; }
+      PairPicture(kAccent, lh::i18n::Fmt(TR("REPEATER %s"), RName(r.satId).c_str()).c_str(), Short4(r.serial), kOff, TR("SPARE"), Short4(r.serial), kBad);
       ImGui::Spacing();
-      ImGui::Text("%s runs on its own again.", Short4(r.serial).c_str());
-      if (!mainHere) ImGui::TextColored(kWarn, "Then switch %s off on the main.", RName(r.satId).c_str());
+      ImGui::Text(TR("%s runs on its own again."), Short4(r.serial).c_str());
+      if (!mainHere) ImGui::TextColored(kWarn, TR("Then switch %s off on the main."), RName(r.satId).c_str());
     };
-    if (Confirm("Return to normal##confirm", nullptr, "Return", body, rep != nullptr)) StartReturn(returnFor_);
+    if (Confirm(TR("Return to normal##confirm"), nullptr, TR("Return"), body, rep != nullptr)) StartReturn(returnFor_);
   }
 }
 
@@ -2392,7 +2270,7 @@ void Ui::RepeaterModals() {
 // repeaters after it (an arrow under the cards: "repeater of"), then the rest. Click selects.
 void Ui::DongleStrip(const DongleState& d) {
   const auto& all = manager_.Dongles();
-  Section("DONGLES", infoOpen_, kInfoDongles, kInfoDonglesText);
+  Section(TR("DONGLES"));
   std::vector<DongleState> list;
   for (const auto& o : all) list.push_back(o->Snapshot());
   std::vector<size_t> mains, order;
@@ -2443,7 +2321,7 @@ void Ui::DongleStrip(const DongleState& d) {
     const bool hover = ImGui::IsItemHovered();
     if (hover) {
       ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-      ImGui::SetTooltip("%s\nFirmware 0x%04X", s.serial.c_str(), s.firmware);
+      ImGui::SetTooltip(TR("%s\nFirmware 0x%04X"), s.serial.c_str(), s.firmware);
     }
     const float r = fs * 0.5f;
     dl->AddRectFilled(a, b, U32(lh::ui::CardColor()), r);
@@ -2468,7 +2346,7 @@ void Ui::DongleStrip(const DongleState& d) {
     y += lh + fs * 0.2f;
     const float cy = y + fh / 2;
     if (!s.open) {
-      TextAt(dl, ImVec2(x, cy - lh / 2), kBad, "Can't open");
+      TextAt(dl, ImVec2(x, cy - lh / 2), kBad, TR("Can't open"));
     } else if (old) {   // the click goes to the Firmware page
       UpdateChip(dl, x, cy);
     } else if (!s.haveRole) {
@@ -2478,7 +2356,7 @@ void Ui::DongleStrip(const DongleState& d) {
     } else if (role == Role::Repeater) {
       const auto main = FindByNetBase(all, s.mainBase, s.serial);
       if (!main) {
-        TextAt(dl, ImVec2(x, cy - lh / 2), kOff, "Main unplugged");
+        TextAt(dl, ImVec2(x, cy - lh / 2), kOff, TR("Main unplugged"));
       } else {
         const DongleState ms = main->Snapshot();
         const Sat st = SatState(s, &ms);
@@ -2538,11 +2416,11 @@ void Ui::RepeaterMain(const DongleState& d) {
   // the set-up steps: while this main has no repeater, or a set-up runs
   if (!known) {
     ImGui::Spacing();
-    ImGui::TextColored(kMuted, "No repeater. Any dongle with nothing connected nearby becomes one on its own.");
+    ImGui::TextColored(kMuted, TR("No repeater"));
   }
   if (placementOpen_ && setUp) PlacementPanel(sock[madeId] == Sock::Lost && !madeOnUsb);
 
-  Section("LINK MAP", infoOpen_, kInfoMapMain, kInfoMapMainText);
+  Section(TR("LINK MAP"));
   ImGui::Spacing();
   ImDrawList* dl = ImGui::GetWindowDrawList();
   const float fs = ImGui::GetFontSize(), lh = ImGui::GetTextLineHeight(), fh = ImGui::GetFrameHeight(), px = Px(), tlh = TitleHeight();
@@ -2555,11 +2433,11 @@ void Ui::RepeaterMain(const DongleState& d) {
   const float ncy = (na.y + nb.y) / 2;
 
   // the main
-  NodeCard(dl, na, nb, kInfo, "MAIN", ShortSerial(d.serial), &d);
+  NodeCard(dl, na, nb, kInfo, TR("MAIN"), ShortSerial(d.serial), &d);
   {
     char tip[96];
-    if (d.haveTiming && d.cycleUs) std::snprintf(tip, sizeof tip, "Net 0x%08X\nCost %d us  %.0f %%", d.netBase, d.reserveUs, 100.0 * d.reserveUs / d.cycleUs);
-    else std::snprintf(tip, sizeof tip, "Net 0x%08X\nCost %d us", d.netBase, d.reserveUs);
+    if (d.haveTiming && d.cycleUs) std::snprintf(tip, sizeof tip, TR("Net 0x%08X\nCost %d us  %.0f %%"), d.netBase, d.reserveUs, 100.0 * d.reserveUs / d.cycleUs);
+    else std::snprintf(tip, sizeof tip, TR("Net 0x%08X\nCost %d us"), d.netBase, d.reserveUs);
     AreaTip(na, nb, tip);
   }
 
@@ -2586,7 +2464,7 @@ void Ui::RepeaterMain(const DongleState& d) {
       dl->AddLine(ImVec2(c.x, c.y - tlh * 0.2f), ImVec2(c.x, c.y + tlh * 0.2f), U32(kOff), 1.5f * px);
       TextAt(dl, ImVec2(c.x + tlh / 2 + fs * 0.45f, a.y + pad), kOff, RName(k).c_str(), g_title);
       const float y = a.y + pad + tlh + fs * 0.3f;
-      TextAt(dl, ImVec2(a.x + pad, y + (fh - lh) / 2), kOff, "Empty");
+      TextAt(dl, ImVec2(a.x + pad, y + (fh - lh) / 2), kOff, TR("Empty"));
       ImGui::PopID();
       continue;
     }
@@ -2602,8 +2480,6 @@ void Ui::RepeaterMain(const DongleState& d) {
     dl->PushClipRect(a, ImVec2(titleRight, b.y), true);
     TextAt(dl, ImVec2(a.x + pad + tlh + fs * 0.45f, iy), kAccent, title.c_str(), wireless ? nullptr : g_title);
     dl->PopClipRect();
-    ImGui::SetCursorScreenPos(ImVec2(b.x - pad - lh, iy + (tlh - lh) / 2));
-    InfoHover("switch", kInfoSwitchText);
     if (st == Sock::Lost && std::fmod(now_, 1.0) < 0.6) {
       const ImVec2 c(b.x - pad - lh - fs * 1.1f, iy + tlh / 2);
       dl->AddCircleFilled(c, lh * 0.5f, U32(kBad), 16);
@@ -2614,16 +2490,16 @@ void Ui::RepeaterMain(const DongleState& d) {
     ImGui::SetCursorScreenPos(ImVec2(a.x + pad, ry));
     const bool on = mask & (1u << k);
     if (wireless) {   // joined on its own: the main keeps it while it answers, no switch
-      TextAt(dl, ImVec2(a.x + pad, ry + (fh - lh) / 2), kMuted, who[k].empty() ? "WIRELESS" : "USB");
+      TextAt(dl, ImVec2(a.x + pad, ry + (fh - lh) / 2), kMuted, who[k].empty() ? TR("WIRELESS") : TR("USB"));
     } else if (PowerSwitch("power", on, on ? (st == Sock::Lost ? kBad : kGood) : kOff)) {
       const uint8_t next = uint8_t(on ? mask & ~(1u << k) : mask | (1u << k));
       maskPending_[d.serial] = {next, now_ + 3};
       const std::string word = RName(k) + (on ? " off" : " on");
-      dongle->SetRepeaters(next, false, [this, word](bool ok, const std::string& msg) { Post(ok ? word : "Switch failed: " + msg, ok); });
+      dongle->SetRepeaters(next, false, [this, word](bool ok, const std::string& msg) { Post(ok ? word : lh::i18n::Fmt(TR("Switch failed: %s"), msg.c_str()), ok); });
     }
     if (!wireless) {
       const float swEnd = ImGui::GetItemRectMax().x;
-      TextAt(dl, ImVec2(swEnd + fs * 0.4f, ry + (fh - lh) / 2), on ? kText : kOff, on ? "ON" : "OFF");
+      TextAt(dl, ImVec2(swEnd + fs * 0.4f, ry + (fh - lh) / 2), on ? kText : kOff, on ? TR("ON") : TR("OFF"));
     }
     if (st != Sock::Off) {
       const bool pips = st != Sock::Lost;
@@ -2636,12 +2512,12 @@ void Ui::RepeaterMain(const DongleState& d) {
     }
     char tip[320];
     const std::string last = r.msSinceSrep == 0xFFFFFFFFu ? "-" : [&] { char t[24]; std::snprintf(t, sizeof t, "%.1f s", r.msSinceSrep / 1000.0); return std::string(t); }();
-    std::snprintf(tip, sizeof tip, "%s\nLast answer %s\nAsked %.0f/s\nAnswered %.0f/s\nTaken %.0f/s%s%s", title.c_str(), last.c_str(),
+    std::snprintf(tip, sizeof tip, TR("%s\nLast answer %s\nAsked %.0f/s\nAnswered %.0f/s\nTaken %.0f/s%s%s"), title.c_str(), last.c_str(),
                   r.asksPerSec, r.srepsPerSec, r.acceptedPerSec, who[k].empty() ? "" : "\n", who[k].c_str());
     if (wireless) {
       const size_t n = std::strlen(tip);
-      std::snprintf(tip + n, sizeof tip - n, "\nJoined on its own\nHears the main at %d dBm\nHeard at %d dBm%s", ar.hearsMainRssi, ar.heardRssi,
-                    d.uselessFor ? "\nNot helping: it hears too little of the devices. Move it" : d.relaying ? "" : "\nStandby: nothing is lost, so it isn't asked");
+      std::snprintf(tip + n, sizeof tip - n, TR("\nJoined on its own\nHears the main at %d dBm\nHeard at %d dBm%s"), ar.hearsMainRssi, ar.heardRssi,
+                    d.uselessFor ? TR("\nNot helping: it hears too little of the devices. Move it") : d.relaying ? "" : TR("\nStandby: nothing is lost, so it isn't asked"));
     }
     AreaTip(a, b, tip);
     ImGui::PopID();
@@ -2662,15 +2538,15 @@ void Ui::RepeaterMain(const DongleState& d) {
   const float xBar = xName + nameW + fs * 0.5f, xBarEnd = xBar + lossW, xLossText = xBarEnd + fs * 0.6f, xRight = xLossText + lossTextW;
   const float lastY = rows.empty() ? rowY0 : rowY0 + (float(rows.size()) - 0.5f) * rowH;
   if (!rows.empty()) {
-    TextCentered(dl, ImVec2((xBusL + xIcon) / 2, headY + lh / 2), kMuted, "at main");
-    TextAt(dl, ImVec2(xBar, headY), kMuted, "loss");
-    if (right != Right::None) TextCentered(dl, ImVec2((xRight + xBusR) / 2, headY + lh / 2), kMuted, "at repeater");
+    TextCentered(dl, ImVec2((xBusL + xIcon) / 2, headY + lh / 2), kMuted, TR("at main"));
+    TextAt(dl, ImVec2(xBar, headY), kMuted, TR("loss"));
+    if (right != Right::None) TextCentered(dl, ImVec2((xRight + xBusR) / 2, headY + lh / 2), kMuted, TR("at repeater"));
     dl->AddLine(ImVec2(xBusL, nb.y), ImVec2(xBusL, lastY), U32(kInfo, 0.55f), 2 * px);
     if (right != Right::None)
       Line(dl, ImVec2(xBusR, p.y + bandH), ImVec2(xBusR, lastY), U32(right == Right::Live ? kAccent : kOff, right == Right::Live ? 0.6f : 0.45f), 2 * px,
            right == Right::Off ? Stroke::Dotted : Stroke::Solid);
   } else {
-    TextAt(dl, ImVec2(xIcon, headY), kOff, "No devices paired");
+    TextAt(dl, ImVec2(xIcon, headY), kOff, TR("No devices paired"));
   }
   const auto& ab = abMeans_[d.serial];
   for (size_t n = 0; n < rows.size(); ++n) {
@@ -2702,7 +2578,7 @@ void Ui::RepeaterMain(const DongleState& d) {
     const double own = s.lossPercent < 0 || polls <= 0 ? -1 : std::min(100.0, s.lossPercent + 100.0 * d.relayRelayedPerSec[i] / polls);
     if (!s.active) {
       dl->AddRectFilled(ba, bb, U32(kTrack, 0.6f), (bb.y - ba.y) * 0.3f);
-      TextAt(dl, ImVec2(ba.x + fs * 0.5f, cy - lh / 2), kOff, "off");
+      TextAt(dl, ImVec2(ba.x + fs * 0.5f, cy - lh / 2), kOff, TR("off"));
     } else {
       LossBar(dl, ba, bb, own, s.lossPercent);
       char t[32];
@@ -2719,16 +2595,16 @@ void Ui::RepeaterMain(const DongleState& d) {
       }
       std::string tip;
       char t2[96];
-      std::snprintf(t2, sizeof t2, "Main alone %.1f %%", std::max(0.0, own));
+      std::snprintf(t2, sizeof t2, TR("Main alone %.1f %%"), std::max(0.0, own));
       tip = t2;
       if (anyOn) {
-        std::snprintf(t2, sizeof t2, "\nWith repeater %.1f %%\nSaved %.0f of %.0f /s", std::max(0.0, s.lossPercent), d.relayAcceptedPerSec[i],
+        std::snprintf(t2, sizeof t2, TR("\nWith repeater %.1f %%\nSaved %.0f of %.0f /s"), std::max(0.0, s.lossPercent), d.relayAcceptedPerSec[i],
                       polls * std::max(0.0, own) / 100);   // of what the main missed
         tip += t2;
       }
       for (int bkt = 0; bkt < 2; ++bkt)
         if (ab.n[bkt][i] >= 5) {
-          std::snprintf(t2, sizeof t2, "\nMean %s %.1f %%", bkt == 0 ? "ON " : "OFF", ab.sum[bkt][i] / ab.n[bkt][i]);
+          std::snprintf(t2, sizeof t2, TR("\nMean %s %.1f %%"), bkt == 0 ? TR("ON ") : TR("OFF"), ab.sum[bkt][i] / ab.n[bkt][i]);
           tip += t2;
         }
       AreaTip(ImVec2(xBar, y0), ImVec2(xRight, y0 + rowH), tip);
@@ -2765,18 +2641,18 @@ void Ui::RepeaterMain(const DongleState& d) {
     };
     if (!rows.empty()) {
       dl->PushClipRect(ImVec2(q.x, q.y), ImVec2(q.x + W, q.y + fh), true);
-      item(0, "main alone");
+      item(0, TR("main alone"));
       if (anyOn) item(1, "saved");
-      item(2, "still lost");
+      item(2, TR("still lost"));
       dl->PopClipRect();
       ImGui::SetCursorScreenPos(ImVec2(x, q.y));
       ImGui::AlignTextToFramePadding();
-      ImGui::TextDisabled("0 to 30 %%");
+      ImGui::TextDisabled(TR("0 to 30 %%"));
       ImGui::SetCursorScreenPos(q);
     }
     const float bw = fs * 9;
     ImGui::SetCursorScreenPos(ImVec2(q.x + W - bw, q.y));
-    if (ImGui::Button("Placement", ImVec2(bw, 0))) placementOpen_ = !placementOpen_;
+    if (ImGui::Button(TR("Placement"), ImVec2(bw, 0))) placementOpen_ = !placementOpen_;
     ImGui::SetCursorScreenPos(q);
     ImGui::Dummy(ImVec2(W - bw - fs, fh));
   }
@@ -2787,8 +2663,8 @@ void Ui::RepeaterMain(const DongleState& d) {
 void Ui::RepeaterSpare(const DongleState& d) {
   (void)d;
   ImGui::Spacing();
-  ImGui::TextColored(kMuted, "%s", d.repeaterEnabled ? "Nothing connected. Becomes a repeater on its own when it hears a dongle with devices."
-                                                     : "Nothing connected. Repeater mode is off.");
+  ImGui::TextColored(kMuted, "%s", d.repeaterEnabled ? TR("Nothing connected")
+                                                     : TR("Nothing connected. Repeater mode is off."));
 }
 
 // The repeater's own view, on USB: what it hears, the same as on its charger.
@@ -2800,7 +2676,7 @@ void Ui::RepeaterSelf(const DongleState& d) {
   const ImVec4 sc = SatColor(sat);
   if (placementOpen_) PlacementPanel(false);
 
-  Section("LINK MAP", infoOpen_, kInfoMapRep, kInfoMapRepText);
+  Section(TR("LINK MAP"));
   ImGui::Spacing();
   ImDrawList* dl = ImGui::GetWindowDrawList();
   const float fs = ImGui::GetFontSize(), lh = ImGui::GetTextLineHeight(), fh = ImGui::GetFrameHeight(), px = Px(), tlh = TitleHeight();
@@ -2811,9 +2687,9 @@ void Ui::RepeaterSelf(const DongleState& d) {
   const float cy = p.y + bandH / 2;
   // the main
   {
-    NodeCard(dl, na, nb, kInfo, "MAIN", ShortSerial(ms.serial), nullptr, nullptr, main ? nullptr : "Unplugged");
+    NodeCard(dl, na, nb, kInfo, TR("MAIN"), ShortSerial(ms.serial), nullptr, nullptr, main ? nullptr : TR("Unplugged"));
     char tip[48];
-    std::snprintf(tip, sizeof tip, "Net 0x%08X", d.mainBase);
+    std::snprintf(tip, sizeof tip, TR("Net 0x%08X"), d.mainBase);
     AreaTip(na, nb, tip);
   }
   // the backhaul
@@ -2839,17 +2715,15 @@ void Ui::RepeaterSelf(const DongleState& d) {
     const float x = ra.x + pad;
     lh::ui::DrawIcon(dl, Icon::Repeater, ImVec2(x + tlh / 2, y + tlh / 2), tlh, U32(kAccent));
     TextAt(dl, ImVec2(x + tlh + fs * 0.45f, y), kAccent, RName(d.satId).c_str(), g_title);
-    ImGui::SetCursorScreenPos(ImVec2(rb.x - pad - lh, y + (tlh - lh) / 2));
-    InfoHover("satinfo", kInfoMapRepText);
     y += tlh + fs * 0.5f;
     if (sat == Sat::Starting) WaitDots(dl, ImVec2(x, y + lh / 2), fs * 0.25f, kOff, now_);
     else dl->AddCircleFilled(ImVec2(x + fs * 0.3f, y + lh / 2), fs * 0.3f, U32(sc), 12);
     TextAt(dl, ImVec2(x + fs * (sat == Sat::Starting ? 1.6f : 1.0f), y), sc, SatWord(sat), g_title);
     y += tlh + fs * 0.5f;
-    TextAt(dl, ImVec2(x, y), kMuted, "LED");
+    TextAt(dl, ImVec2(x, y), kMuted, TR("LED"));
     LedGlyph(dl, ImVec2(x + fs * 2.4f, y + lh / 2), lh, sat == Sat::Searching ? Led::Searching : Led::Following, now_, sat == Sat::Starting ? 0.35f : 1);
     char tip[200];
-    std::snprintf(tip, sizeof tip, "Channel %d\n%.0f cycles/s\nAsked %.0f/s\nAnswered %.0f/s\nNet 0x%08X", d.satChannel,
+    std::snprintf(tip, sizeof tip, TR("Channel %d\n%.0f cycles/s\nAsked %.0f/s\nAnswered %.0f/s\nNet 0x%08X"), d.satChannel,
                   d.satCyclesPerSec, d.satNeedsPerSec, d.satSrepsPerSec, d.netBase);
     AreaTip(ra, rb, tip);
   }
@@ -2881,20 +2755,20 @@ void Ui::RepeaterSelf(const DongleState& d) {
     TextAt(dl, ImVec2(xIcon + lh + fs * 0.5f, rcy - lh / 2), kMuted, num);
     std::string name;
     if (main && ms.slots[i].used) name = DeviceLabel(ms.slots[i]);
-    else { char t[16]; std::snprintf(t, sizeof t, "Slot %d", i); name = t; }
+    else { char t[16]; std::snprintf(t, sizeof t, TR("Slot %d"), i); name = t; }
     dl->PushClipRect(ImVec2(xName, y0), ImVec2(xName + nameW, y0 + rowH), true);
     TextAt(dl, ImVec2(xName, rcy - lh / 2), heard ? kText : kOff, name.c_str());
     dl->PopClipRect();
     const ImVec2 ba(xBar, rcy - lh * 0.38f), bb(xBarEnd, rcy + lh * 0.38f);
     HeardBar(dl, ba, bb, hearing ? frac : 0);
     if (off) {
-      TextAt(dl, ImVec2(ba.x + fs * 0.5f, rcy - lh / 2), kOff, "off");
+      TextAt(dl, ImVec2(ba.x + fs * 0.5f, rcy - lh / 2), kOff, TR("off"));
     } else if (hearing && d.satCyclesPerSec > 0) {
       char t[16];
       std::snprintf(t, sizeof t, "%.0f %%", 100 * frac);
       TextAt(dl, ImVec2(xText, rcy - lh / 2), frac > 0.9 ? kGood : frac > 0.6 ? kWarn : kBad, t);
       char tip[48];
-      std::snprintf(tip, sizeof tip, "%.0f of %.0f /s", d.satHeardPerSec[i], d.satCyclesPerSec);
+      std::snprintf(tip, sizeof tip, TR("%.0f of %.0f /s"), d.satHeardPerSec[i], d.satCyclesPerSec);
       AreaTip(ImVec2(xBar, y0), ImVec2(xRight, y0 + rowH), tip);
     }
     const ImVec2 la(xRight, rcy), lb(xBusR, rcy);
@@ -2914,14 +2788,14 @@ void Ui::RepeaterSelf(const DongleState& d) {
   {
     const float bw = fs * 9;
     ImGui::SetCursorPosX(ImGui::GetCursorPosX() + W - bw);
-    if (BigButton("Placement", bw)) placementOpen_ = !placementOpen_;
+    if (BigButton(TR("Placement"), bw)) placementOpen_ = !placementOpen_;
   }
 }
 
 // Where to put the repeater: four tiles. Opens by itself after a link; the Placement button reopens it.
 void Ui::PlacementPanel(bool tooFar) {
   bool close = false;
-  Section("PLACE IT", infoOpen_, kInfoPlace, kInfoPlaceText, &close);
+  Section(TR("PLACE IT"), &close);
   if (close) {
     placementOpen_ = false;
     // the repeater already left USB: the set-up is over from here on
@@ -2956,7 +2830,7 @@ void Ui::PlacementPanel(bool tooFar) {
     for (float k : {-0.25f, 0.35f}) dl->AddLine(ImVec2(cx + fs * k - fs * 0.15f, y + fs * 0.35f), ImVec2(cx + fs * k + fs * 0.15f, y - fs * 0.35f), U32(kText), 2 * px);
     dl->AddLine(ImVec2(cx + fs * 0.65f, y), ImVec2(cx + fs * 1.6f, y), U32(kOff), 2 * px);
     lh::ui::DrawIcon(dl, Icon::Plug, ImVec2(cx + fs * 2.1f, y + fs * 0.2f), fs * 1.2f, U32(kOff));
-    TextCentered(dl, ImVec2(cx, b.y - lh), kText, "Unplug");
+    TextCentered(dl, ImVec2(cx, b.y - lh), kText, TR("Unplug"));
   }
   {   // 2: charger
     const auto [a, b] = tile(1, tw, kOff);
@@ -2964,7 +2838,7 @@ void Ui::PlacementPanel(bool tooFar) {
     lh::ui::DrawIcon(dl, Icon::Dongle, ImVec2(cx - fs * 1.4f, cy), s, ink);
     lh::ui::DrawIcon(dl, Icon::Charger, ImVec2(cx + fs * 1.4f, cy), s, U32(kText, 0.85f));
     dl->AddLine(ImVec2(cx - fs * 0.85f, cy), ImVec2(cx + fs * 0.75f, cy), U32(kGood), 3 * px);
-    TextCentered(dl, ImVec2(cx, b.y - lh), kText, "Charger");
+    TextCentered(dl, ImVec2(cx, b.y - lh), kText, TR("Charger"));
   }
   {   // 3: across the room, top-down
     const ImVec4 edge = tooFar ? kBad : kOff;
@@ -2977,19 +2851,19 @@ void Ui::PlacementPanel(bool tooFar) {
     TextCentered(dl, mc, ImVec4(0.08f, 0.09f, 0.12f, 1), "M");
     dl->AddCircleFilled(rc, fs * 0.55f, U32(kAccent), 16);
     TextCentered(dl, rc, ImVec4(0.08f, 0.09f, 0.12f, 1), "R");
-    TextAt(dl, ImVec2(ra.x + fs * 0.3f, ra.y + fs * 0.2f), kMuted, "head high");
-    TextCentered(dl, ImVec2((a.x + b.x) / 2, b.y - lh), tooFar ? kBad : kText, tooFar ? "Too far" : "Across room");
+    TextAt(dl, ImVec2(ra.x + fs * 0.3f, ra.y + fs * 0.2f), kMuted, TR("head high"));
+    TextCentered(dl, ImVec2((a.x + b.x) / 2, b.y - lh), tooFar ? kBad : kText, tooFar ? TR("Too far") : TR("Across room"));
   }
   {   // the LED, live
     const auto [a, b] = tile(3, lw, kOff);
-    TextAt(dl, ImVec2(a.x + fs * 0.6f, a.y + fs * 0.4f), kMuted, "LED", g_title);
+    TextAt(dl, ImVec2(a.x + fs * 0.6f, a.y + fs * 0.4f), kMuted, TR("LED"), g_title);
     const float y1 = a.y + fs * 0.4f + tlh + fs * 0.7f, step = lh * 1.45f, x = a.x + fs * 0.8f;
     const float w = LedGlyph(dl, ImVec2(x, y1), lh * 1.2f, Led::Following, now_);
-    TextAt(dl, ImVec2(x + w + fs * 0.8f, y1 - lh / 2), kGood, "Following");
+    TextAt(dl, ImVec2(x + w + fs * 0.8f, y1 - lh / 2), kGood, TR("Following"));
     LedGlyph(dl, ImVec2(x, y1 + step), lh * 1.2f, Led::Searching, now_);
-    TextAt(dl, ImVec2(x + w + fs * 0.8f, y1 + step - lh / 2), kWarn, "Searching");
+    TextAt(dl, ImVec2(x + w + fs * 0.8f, y1 + step - lh / 2), kWarn, TR("Searching"));
     LedGlyph(dl, ImVec2(x, y1 + step * 2), lh * 1.2f, Led::Normal, now_);
-    TextAt(dl, ImVec2(x + w + fs * 0.8f, y1 + step * 2 - lh / 2), kOff, "Not a repeater");
+    TextAt(dl, ImVec2(x + w + fs * 0.8f, y1 + step * 2 - lh / 2), kOff, TR("Not a repeater"));
   }
   ImGui::Dummy(ImVec2(W, th));
 }
@@ -3000,13 +2874,12 @@ void Ui::PlacementPanel(bool tooFar) {
 // dongle's POLL is blue, a device's answer warm.
 
 namespace {
-constexpr uint32_t kInfoLoadout = 32, kInfoCycle = 64, kInfoTimingDevices = 128;
 
 // "5 592 us"
 std::string Us(uint32_t us) {
   char t[32];
-  if (us >= 1000) std::snprintf(t, sizeof t, "%u %03u us", us / 1000, us % 1000);
-  else std::snprintf(t, sizeof t, "%u us", us);
+  if (us >= 1000) std::snprintf(t, sizeof t, TR("%u %03u us"), us / 1000, us % 1000);
+  else std::snprintf(t, sizeof t, TR("%u us"), us);
   return t;
 }
 
@@ -3041,36 +2914,6 @@ void CycleGlyph(ImDrawList* dl, ImVec2 a, ImVec2 b, int mode, float playhead, fl
     const float x = a.x + W * playhead;
     dl->AddLine(ImVec2(x, a.y), ImVec2(x, y1), U32(kText, 0.9f * alpha), 1.5f * px);
   }
-}
-
-// The glyph legend, inside the LOADOUT info block: a swatch and a word each, wrapped to the width.
-void GlyphLegend() {
-  ImDrawList* dl = ImGui::GetWindowDrawList();
-  const float fs = ImGui::GetFontSize(), lh = ImGui::GetTextLineHeight(), px = Px();
-  ImGui::Dummy(ImVec2(0, lh * 0.35f));
-  const float W = ImGui::GetContentRegionAvail().x;
-  const ImVec2 p = ImGui::GetCursorScreenPos();
-  const float sw = fs * 1.4f, sh = lh * 0.75f, rowH = lh * 1.5f;
-  float x = p.x, y = p.y;
-  const char* words[] = {"dongle asks", "device answers", "started by timer", "started by software", "width adapts"};
-  for (int k = 0; k < 5; ++k) {
-    const float w = sw + fs * 0.4f + ImGui::CalcTextSize(words[k]).x + fs * 1.4f;
-    if (x > p.x && x + w > p.x + W) { x = p.x; y += rowH; }
-    const ImVec2 a(x, y + (lh - sh) / 2), b(x + sw, a.y + sh);
-    switch (k) {
-      case 0: dl->AddRectFilled(ImVec2(a.x + sw * 0.35f, a.y), ImVec2(a.x + sw * 0.6f, b.y), U32(kInfo, 0.9f)); break;
-      case 1: dl->AddRectFilled(a, b, U32(kAccent, 0.85f)); break;
-      case 2: StartMark(dl, ImVec2((a.x + b.x) / 2, a.y), sh, true, U32(kText, 0.85f)); break;
-      case 3: StartMark(dl, ImVec2((a.x + b.x) / 2, a.y), sh, false, U32(kText, 0.85f)); break;
-      default:
-        dl->AddRectFilled(ImVec2(a.x, a.y + sh * 0.18f), ImVec2(a.x + sw * 0.55f, b.y - sh * 0.18f), U32(kAccent, 0.85f));
-        Line(dl, ImVec2(b.x - 2 * px, a.y - px), ImVec2(b.x - 2 * px, b.y + px), U32(kText), 1.5f * px, Stroke::Dotted);
-        break;
-    }
-    TextAt(dl, ImVec2(b.x + fs * 0.4f, y), kText, words[k]);
-    x += w;
-  }
-  ImGui::Dummy(ImVec2(W, y + lh - p.y));
 }
 
 // A mode card's state.
@@ -3139,33 +2982,13 @@ void TileAt(ImDrawList* dl, ImVec2 a, ImVec2 b, const char* value, const char* l
 // Dims a drawn zone (its data is stale).
 void DimZone(ImDrawList* dl, ImVec2 a, ImVec2 b) { dl->AddRectFilled(a, b, IM_COL32(17, 19, 25, 150)); }
 
-// The info texts. Mode names come from ModeLabel.
-const Info kInfoPinText = {
-    {kAccent, "Pinned:", "the app sets this mode again when this dongle connects or restarts."},
-    {kText, "Not pinned:", "the dongle starts in mode 3."},
-    kNone,
-    {kText, nullptr, "The pin is saved on this PC for this dongle."},
-    {kText, nullptr, "A mode set later by another tool stays."}};
-const Info kInfoCycleText = {
-    {kText, nullptr, "The bar is one cycle, to scale. A shorter cycle means more updates per second."},
-    kNone,
-    {kText, nullptr, "Each numbered block is one device's turn. The warm fill is the average exchange. The thin mark is "
-                     "the longest exchange. Dark room in a block is unused time."},
-    {kOff, "join", "is the time kept free for new devices."},
-    {kAccent, "R1, R2", "is the time kept for repeaters."},
-    kNone,
-    {kText, "live", "off: the page stops reading the dongle's timing counters. Switch live off while another tool "
-                    "measures. Reading the counters resets the counters for every tool."}};
-const Info kInfoTimingDevicesText = {
-    {kText, "loss", "is the share of calls without an answer over the last second. Compare loss between modes. Hover "
-                    "a loss bar for each mode's average this session."}};
 }  // namespace
 
 void Ui::Timing(const DongleState& d) {
-  Title("Timing", Icon::Timing);
+  Title(TR("Timing"), Icon::Timing);
   if (!d.extras) {   // the nav item is hidden; this shows after switching dongles here
     Loadout(d, true);
-    if (NeedsFirmware("timing modes")) page_ = Page::Firmware;
+    if (NeedsFirmware(TR("timing modes"))) page_ = Page::Firmware;
     return;
   }
   if (d.extras && !d.haveRole) {   // the role decides what this page is: wait for it
@@ -3186,25 +3009,7 @@ void Ui::Timing(const DongleState& d) {
 // dimmed, nothing clickable).
 void Ui::Loadout(const DongleState& d, bool oldFw) {
   const auto dongle = Current();
-  SectionExtra legend;
-  legend.body = GlyphLegend;
-  Section("LOADOUT", infoOpen_, kInfoLoadout,
-          {{kText, nullptr, "Many times a second, the dongle calls each device and the device answers with its tracking "
-                             "data. A timing mode sets how the dongle schedules those calls."},
-           kNone,
-           {kGood, ModeLabel(3), "calls each device in turn. Each device's turn grows or shrinks with how much data the "
-                                 "device sends. A hardware timer in the dongle starts every call at the exact planned "
-                                 "moment, even while the dongle is busy talking to the PC over USB. On-time calls keep "
-                                 "the devices in step and leave no dead air between turns, so the dongle gets more "
-                                 "updates through each second. Use mode 3 for everyday play."},
-           kNone,
-           {kText, ModeLabel(1), "makes the same calls as mode 3, but the dongle's software starts each call. When the "
-                                 "dongle is busy with USB, a call can go out a little late. Mode 1 is the original "
-                                 "openhouse timing. Use mode 1 to rule out the timing when you troubleshoot."},
-           kNone,
-           {kText, nullptr, "Click a card to switch. Devices stay connected."},
-           {kText, nullptr, "The dongle starts in mode 3 after every restart. Pin a card to keep a different mode."}},
-          nullptr, &legend);
+  Section(TR("LOADOUT"));
   ImGui::Spacing();
   ImDrawList* dl = ImGui::GetWindowDrawList();
   const float fs = ImGui::GetFontSize(), lh = ImGui::GetTextLineHeight(), fh = ImGui::GetFrameHeight(), px = Px(), tlh = TitleHeight();
@@ -3231,11 +3036,11 @@ void Ui::Loadout(const DongleState& d, bool oldFw) {
       if (st == CardState::Locked) {
         page_ = Page::Firmware;
       } else {
-        dongle->SetTimingMode(m, Report("Mode " + std::to_string(m)));
+        dongle->SetTimingMode(m, Report(lh::i18n::Fmt(TR("Mode %d"), m)));
         if (keep >= 0) { keepModes_[d.serial] = m; knownDirty_ = true; }   // the pin follows the selection
       }
     }
-    if (st == CardState::Locked && hover) ImGui::SetTooltip("This dongle firmware has no timing modes");
+    if (st == CardState::Locked && hover) ImGui::SetTooltip(TR("This dongle firmware has no timing modes"));
     // the card's edge carries the state
     const float alpha = st == CardState::Locked || st == CardState::Reading ? 0.45f : 1;
     if (oldFw) {
@@ -3277,26 +3082,20 @@ void Ui::Loadout(const DongleState& d, bool oldFw) {
         const float r = fs * 0.3f, la = st == CardState::Running ? 1.f : 0.5f;
         if (st == CardState::Running && std::fmod(now_, 1.0) > 0.1) dl->AddCircleFilled(ImVec2(a.x + pad + r, cy), r * 1.8f, U32(kGood, 0.2f), 16);
         dl->AddCircleFilled(ImVec2(a.x + pad + r, cy), r, U32(kGood, la), 16);
-        TextAt(dl, ImVec2(a.x + pad + r * 2 + fs * 0.45f, cy - lh / 2), kGood, "ON", nullptr, la);
+        TextAt(dl, ImVec2(a.x + pad + r * 2 + fs * 0.45f, cy - lh / 2), kGood, TR("ON"), nullptr, la);
       } else if (st == CardState::Switching) {
         WaitDots(dl, ImVec2(a.x + pad, cy), fs * 0.18f, kInfo, now_);
-        TextAt(dl, ImVec2(a.x + pad + fs * 1.7f, cy - lh / 2), kInfo, "SWITCHING");
+        TextAt(dl, ImVec2(a.x + pad + fs * 1.7f, cy - lh / 2), kInfo, TR("SWITCHING"));
       }
       const bool pinned = keep == m;
       if (pinned || (d.modeRequested == m && st != CardState::Locked)) {
         const float s = lh * 1.2f;
         if (PinGlyph("pin", ImVec2(b.x - pad - s, cy - s / 2), s, pinned, pinned ? kAccent : kMuted)) {
-          if (pinned) { keepModes_.erase(d.serial); Toast("Pin removed", false, 3); }
-          else { keepModes_[d.serial] = m; Toast("Mode " + std::to_string(m) + " pinned", false, 3); }
+          if (pinned) { keepModes_.erase(d.serial); Toast(TR("Pin removed"), false, 3); }
+          else { keepModes_[d.serial] = m; Toast(lh::i18n::Fmt(TR("Mode %d pinned"), m), false, 3); }
           knownDirty_ = true;
         }
-        if (ImGui::IsItemHovered()) {
-          ImGui::BeginTooltip();
-          ImGui::PushTextWrapPos(fs * 26);
-          InfoText(kInfoPinText);
-          ImGui::PopTextWrapPos();
-          ImGui::EndTooltip();
-        }
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", TR("Set again whenever this dongle connects"));
       }
     }
     ImGui::PopID();
@@ -3311,22 +3110,22 @@ void Ui::Loadout(const DongleState& d, bool oldFw) {
   if (lab < 0 && !reset) return;
   const ImVec2 q = ImGui::GetCursorScreenPos();
   if (lab >= 0) {
-    TextAt(dl, q, kWarn, d.modeNow == lab ? "Custom timing, set by another tool." : "Custom timing requested by another tool.");
+    TextAt(dl, q, kWarn, d.modeNow == lab ? TR("Custom timing, set by another tool.") : TR("Custom timing requested by another tool."));
   }
   ImGui::SetCursorScreenPos(ImVec2(q.x, lab >= 0 ? q.y + lh + fs * 0.6f : q.y));
   if (reset) {
     char label[48];
-    std::snprintf(label, sizeof label, "Reset to mode %d", kDefaultTimingMode);
+    std::snprintf(label, sizeof label, TR("Reset to mode %d"), kDefaultTimingMode);
     if (SmallTint(label, kAccent)) {
       const bool hadPin = keepModes_.erase(d.serial) > 0;
       if (hadPin) knownDirty_ = true;
       if (d.modeRequested != kDefaultTimingMode) {
-        const std::string what = "Mode " + std::to_string(kDefaultTimingMode);
+        const std::string what = lh::i18n::Fmt(TR("Mode %d"), kDefaultTimingMode);
         dongle->SetTimingMode(kDefaultTimingMode, [this, hadPin, what](bool ok, const std::string& msg) {
-          Post(ok ? msg + (hadPin ? ". Pin removed." : "") : what + " failed: " + msg, ok, 4);
+          Post(ok ? (hadPin ? lh::i18n::Fmt(TR("%s. Pin removed."), msg.c_str()) : msg) : lh::i18n::Fmt(TR("%s failed: %s"), what.c_str(), msg.c_str()), ok, 4);
         });
       } else if (hadPin) {
-        Toast("Pin removed", false, 3);
+        Toast(TR("Pin removed"), false, 3);
       }
     }
   }
@@ -3336,7 +3135,7 @@ void Ui::Loadout(const DongleState& d, bool oldFw) {
 // Zone B: the running cycle to scale and two tiles.
 void Ui::LiveCycle(const DongleState& d) {
   const float fs = ImGui::GetFontSize(), lh = ImGui::GetTextLineHeight(), fh = ImGui::GetFrameHeight(), px = Px();
-  Section("LIVE CYCLE", infoOpen_, kInfoCycle, kInfoCycleText);
+  Section(TR("LIVE CYCLE"));
   ImGui::Spacing();
   ImDrawList* dl = ImGui::GetWindowDrawList();
   const float W = ImGui::GetContentRegionAvail().x, gap = fs * 0.8f;
@@ -3351,7 +3150,7 @@ void Ui::LiveCycle(const DongleState& d) {
   // No device connected: no cycle to speak of (only the join beacon's tail, ~0.1 ms).
   const bool idle = d.joined == 0;
   if (d.haveTiming && d.cycleUs && !idle) std::snprintf(v, sizeof v, "%.0f", 1e6 / d.cycleUs); else std::snprintf(v, sizeof v, "-");
-  TileAt(dl, p, ImVec2(p.x + tileW, p.y + tileH), v, "cycles/s", kInfo);
+  TileAt(dl, p, ImVec2(p.x + tileW, p.y + tileH), v, TR("cycles/s"), kInfo);
   if (d.haveTiming && d.cycleUs && !idle) std::snprintf(v, sizeof v, "%.1f", d.cycleUs / 1000.0); else std::snprintf(v, sizeof v, "-");
   TileAt(dl, ImVec2(p.x + tileW + gap, p.y), ImVec2(p.x + tileW * 2 + gap, p.y + tileH), v, "ms", kText);
   // the bar: tick labels above, the parts, the legend under
@@ -3368,7 +3167,7 @@ void Ui::LiveCycle(const DongleState& d) {
     const float rw = ImGui::CalcTextSize(right.c_str()).x;
     TextAt(dl, ImVec2(bx1 - rw, p.y), kMuted, right.c_str());
     char age[32];
-    std::snprintf(age, sizeof age, "Read %.0f s ago", std::max(0.0, Now() - d.timingTime));
+    std::snprintf(age, sizeof age, TR("Read %.0f s ago"), std::max(0.0, Now() - d.timingTime));
     AreaTip(ImVec2(bx1 - rw, p.y), ImVec2(bx1, p.y + lh), age);
     dl->AddRectFilled(ImVec2(bx0, by0), ImVec2(bx1, by1), U32(kTrack), fs * 0.25f);
     float x = bx0;
@@ -3385,14 +3184,14 @@ void Ui::LiveCycle(const DongleState& d) {
           dl->AddRectFilled(ImVec2(x, fillY0), ImVec2(x + std::max(ex, pollW), by1), U32(kAccent, 0.8f));
           dl->AddRectFilled(ImVec2(x, by0), ImVec2(x + pollW, by1), U32(kInfo, 0.95f));
           if (d.exMaxUs) dl->AddLine(ImVec2(x + mx, fillY0 - fs * 0.2f), ImVec2(x + mx, by1), U32(kText, 0.9f), 1.5f * px);
-          std::snprintf(t, sizeof t, "%d  %s\nSlot width %s\nExchange %s\nLongest %s\nAnswer up to %d B", s.slot, DeviceLabel(d.slots[size_t(s.slot)]).c_str(),
+          std::snprintf(t, sizeof t, TR("%d  %s\nSlot width %s\nExchange %s\nLongest %s\nAnswer up to %d B"), s.slot, DeviceLabel(d.slots[size_t(s.slot)]).c_str(),
                         Us(d.slotUs).c_str(), Us(d.exAvgUs).c_str(), Us(d.exMaxUs).c_str(), d.answerBytes);
           tip = t;
           break;
         }
         case Seg::Join:
           dl->AddRectFilled(ImVec2(x + px, by0 + px), ImVec2(x1 - px, by1 - px), U32(kOff, 0.3f));
-          tip = "Join window " + Us(s.us);
+          tip = lh::i18n::Fmt(TR("Join window %s"), Us(s.us).c_str());
           break;
         case Seg::Reserve:
           Stripes(dl, ImVec2(x + px, by0 + px), ImVec2(x1 - px, by1 - px), kAccent, 0.2f, 0.7f);
@@ -3419,7 +3218,7 @@ void Ui::LiveCycle(const DongleState& d) {
       const bool reserve = d.haveRole && d.role == 0 && d.satMask && d.reserveUs > 0;
       for (int kk = 0; kk < 5; ++kk) {
         if (kk == 4 && !reserve) break;
-        const char* words[] = {"dongle", "device answers", "longest", "new devices", "repeater"};
+        const char* words[] = {TR("dongle"), TR("device answers"), TR("longest"), TR("new devices"), TR("repeater")};
         const ImVec2 a(lx, sy), b(lx + sw, sy + sh);
         if (kk == 0) dl->AddRectFilled(ImVec2(a.x + sw * 0.35f, a.y), ImVec2(a.x + sw * 0.65f, b.y), U32(kInfo, 0.95f));
         else if (kk == 1) dl->AddRectFilled(a, b, U32(kAccent, 0.8f));
@@ -3444,10 +3243,10 @@ void Ui::LiveCycle(const DongleState& d) {
 // Zone C: one row per paired device: signal and loss (hover a loss bar: each mode's average this session).
 void Ui::TimingDevices(const DongleState& d) {
   const float fs = ImGui::GetFontSize(), lh = ImGui::GetTextLineHeight(), fh = ImGui::GetFrameHeight();
-  Section("DEVICES", infoOpen_, kInfoTimingDevices, kInfoTimingDevicesText);
+  Section(TR("DEVICES"));
   ImGui::Spacing();
   if (d.paired == 0) {
-    ImGui::TextDisabled("Nothing paired");
+    ImGui::TextDisabled(TR("Nothing paired"));
     return;
   }
   ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -3457,8 +3256,8 @@ void Ui::TimingDevices(const DongleState& d) {
   const float lossTextW = fs * 4, rest = W - (xName - p.x) - lossTextW - fs * 2;
   const float nameW = std::clamp(rest * 0.45f, fs * 8, fs * 16), lossW = std::clamp(rest - nameW, fs * 8, fs * 17);
   const float xBar = xName + nameW + fs * 0.5f, xLossT = xBar + lossW + fs * 0.6f, xEnd = xLossT + lossTextW;
-  TextCentered(dl, ImVec2(xSig, p.y + lh / 2), kMuted, "signal");
-  TextAt(dl, ImVec2(xBar, p.y), kMuted, "loss");
+  TextCentered(dl, ImVec2(xSig, p.y + lh / 2), kMuted, TR("signal"));
+  TextAt(dl, ImVec2(xBar, p.y), kMuted, TR("loss"));
   const float rowY0 = p.y + lh + fs * 0.3f, rowH = fh;
   const auto meansIt = modeMeans_.find(d.serial);
   int n = 0;
@@ -3469,7 +3268,7 @@ void Ui::TimingDevices(const DongleState& d) {
     if (s.active) {
       SignalPill(dl, ImVec2(xSig, cy), s.rssiDongle, lh * 0.75f);
       char t[24];
-      std::snprintf(t, sizeof t, "%d dBm", s.rssiDongle);
+      std::snprintf(t, sizeof t, TR("%d dBm"), s.rssiDongle);
       AreaTip(ImVec2(p.x, y0), ImVec2(xIcon - fs * 0.2f, y0 + rowH), t);
     }
     lh::ui::DrawIcon(dl, Icon::Tracker, ImVec2(xIcon + lh / 2, cy), lh, U32(s.active ? kText : kOff, s.active ? 0.85f : 0.6f));
@@ -3484,7 +3283,7 @@ void Ui::TimingDevices(const DongleState& d) {
     const ImVec2 ba(xBar, cy - lh * 0.38f), bb(xBar + lossW, cy + lh * 0.38f);
     if (!s.active) {
       dl->AddRectFilled(ba, bb, U32(kTrack, 0.6f), (bb.y - ba.y) * 0.3f);
-      TextAt(dl, ImVec2(ba.x + fs * 0.5f, cy - lh / 2), kOff, "off");
+      TextAt(dl, ImVec2(ba.x + fs * 0.5f, cy - lh / 2), kOff, TR("off"));
       continue;
     }
     LossBar(dl, ba, bb, s.lossPercent, s.lossPercent);
@@ -3495,12 +3294,12 @@ void Ui::TimingDevices(const DongleState& d) {
       // the mode scoreboard: this session's average loss per mode in effect
       std::string tip;
       char t2[64];
-      std::snprintf(t2, sizeof t2, "Loss %.1f %%", s.lossPercent);
+      std::snprintf(t2, sizeof t2, TR("Loss %.1f %%"), s.lossPercent);
       tip = t2;
       if (meansIt != modeMeans_.end())
         for (int m : {3, 1})
           if (meansIt->second.n[m][size_t(i)] >= 5) {
-            std::snprintf(t2, sizeof t2, "\nMode %d average %.1f %%  (%d s)", m, meansIt->second.sum[m][size_t(i)] / meansIt->second.n[m][size_t(i)],
+            std::snprintf(t2, sizeof t2, TR("\nMode %d average %.1f %%  (%d s)"), m, meansIt->second.sum[m][size_t(i)] / meansIt->second.n[m][size_t(i)],
                           meansIt->second.n[m][size_t(i)]);
             tip += t2;
           }
@@ -3529,16 +3328,16 @@ void Ui::TimingForRepeater(const DongleState& d) {
   const float W = ImGui::GetContentRegionAvail().x, bw = fs * 11, bh = fs * 2.6f + tlh + lh * 2 + fs * 0.8f, gap = fs * 16;
   const ImVec2 p = ImGui::GetCursorScreenPos();
   const float x0 = p.x + std::max(0.f, (W - bw * 2 - gap) / 2), x1 = x0 + bw + gap;
-  NodeCard(dl, ImVec2(x0, p.y), ImVec2(x0 + bw, p.y + bh), kAccent, "REPEATER", RName(d.satId) + "  " + Short4(d.serial));
-  NodeCard(dl, ImVec2(x1, p.y), ImVec2(x1 + bw, p.y + bh), kInfo, "MAIN", Short4(m.serial), nullptr,
-           m.haveTiming ? ModeLabel(m.modeNow) : nullptr, main ? nullptr : "Main unplugged");
+  NodeCard(dl, ImVec2(x0, p.y), ImVec2(x0 + bw, p.y + bh), kAccent, TR("REPEATER"), RName(d.satId) + "  " + Short4(d.serial));
+  NodeCard(dl, ImVec2(x1, p.y), ImVec2(x1 + bw, p.y + bh), kInfo, TR("MAIN"), Short4(m.serial), nullptr,
+           m.haveTiming ? ModeLabel(m.modeNow) : nullptr, main ? nullptr : TR("Main unplugged"));
   // the arrow: the repeater follows the main's cycle
   const float ay = p.y + bh / 2, ax0 = x0 + bw + fs * 0.8f, ax1 = x1 - fs * 0.8f;
   const ImVec4 ac = main ? kAccent : kOff;
   if (main) dl->AddLine(ImVec2(ax0, ay), ImVec2(ax1 - fs * 0.6f, ay), U32(ac), 3 * px);
   else Line(dl, ImVec2(ax0, ay), ImVec2(ax1 - fs * 0.6f, ay), U32(ac, 0.6f), 2 * px, Stroke::Dashed);
   Arrowhead(dl, ImVec2(ax1, ay), 1, 0, fs * 0.8f, U32(ac, main ? 1.f : 0.6f));
-  TextCentered(dl, ImVec2((ax0 + ax1) / 2, ay - fs * 1.1f), kMuted, "follows the cycle");
+  TextCentered(dl, ImVec2((ax0 + ax1) / 2, ay - fs * 1.1f), kMuted, TR("follows the cycle"));
   ImGui::SetCursorScreenPos(p);
   ImGui::Dummy(ImVec2(W, bh));
   ImGui::Spacing();
@@ -3546,16 +3345,16 @@ void Ui::TimingForRepeater(const DongleState& d) {
   if (main) {
     const float bw2 = fs * 13;
     ImGui::SetCursorScreenPos(ImVec2(x0 + (bw * 2 + gap - bw2) / 2, ImGui::GetCursorScreenPos().y));
-    if (TintButton("Show main's timing", kInfo, bw2)) dongle_ = m.serial;
+    if (TintButton(TR("Show main's timing"), kInfo, bw2)) dongle_ = m.serial;
   } else {
-    const char* t = "Timing is set on the main.";
+    const char* t = TR("Timing is set on the main.");
     ImGui::SetCursorScreenPos(ImVec2(x0 + (bw * 2 + gap - ImGui::CalcTextSize(t).x) / 2, ImGui::GetCursorScreenPos().y));
     ImGui::TextColored(kMuted, "%s", t);
   }
 }
 
 void Ui::Firmware(const DongleState& d) {
-  Title("Firmware", lh::ui::Icon::Chip);
+  Title(TR("Firmware"), lh::ui::Icon::Chip);
   const auto dongle = Current();
   if (ImGui::BeginTable("fw", 2, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_RowBg)) {
     const auto row = [](const char* a, const std::string& b) {
@@ -3564,62 +3363,63 @@ void Ui::Firmware(const DongleState& d) {
       ImGui::TableNextColumn(); ImGui::TextUnformatted(b.c_str());
     };
     char t[96];
-    row("Dongle", d.serial);
+    row(TR("Dongle"), d.serial);
     std::snprintf(t, sizeof t, "%d (%s%s%s)", d.firmware, BoardName(d.board, d.softdeviceVariant).c_str(),
-                  d.bank == 1 ? ", bank A" : d.bank == 2 ? ", bank B" : "", d.watchdog ? ", watchdog" : "");
-    row("Firmware", t);
-    row("Up for", Uptime(d.uptimeMs));
+                  d.bank == 1 ? NOTR(", bank A") : d.bank == 2 ? NOTR(", bank B") : "", d.watchdog ? NOTR(", watchdog") : "");
+    row(TR("Firmware"), t);
+    row(TR("Up for"), Uptime(d.uptimeMs));
     std::snprintf(t, sizeof t, "0x%X", d.resetReason);
-    row("Last reset", d.resetReason == 0 ? "power on" : d.resetReason & 1 ? "reset pin" : d.resetReason & 4 ? "software" : d.resetReason & 2 ? "watchdog" : t);
+    row(TR("Last reset"), d.resetReason == 0 ? TR("power on") : d.resetReason & 1 ? TR("reset pin") : d.resetReason & 4 ? "software" : d.resetReason & 2 ? "watchdog" : t);
     std::snprintf(t, sizeof t, "%u%s", d.joinsHeard, "");
-    row("Join requests heard", t);
+    row(TR("Join requests heard"), t);
     if (d.crashCount) {
-      std::snprintf(t, sizeof t, "%u (last: type %u at 0x%08X)", d.crashCount, d.crashType, d.crashPc);
-      row("Crashes", t);
+      std::snprintf(t, sizeof t, TR("%u (last: type %u at 0x%08X)"), d.crashCount, d.crashType, d.crashPc);
+      row(TR("Crashes"), t);
     } else {
-      row("Crashes", "none");
+      row(TR("Crashes"), TR("none"));
     }
     ImGui::EndTable();
   }
   ImGui::Spacing();
-  if (BigButton("Restart dongle", ImGui::GetFontSize() * 12)) ImGui::OpenPopup("Restart?");
+  if (BigButton(TR("Restart dongle"), ImGui::GetFontSize() * 12)) ImGui::OpenPopup(TR("Restart?"));
   if (d.crashCount) {
     ImGui::SameLine();
-    if (BigButton("Clear crash record", ImGui::GetFontSize() * 12)) dongle->ClearCrash(Report("Clear crash record"));
+    if (BigButton(TR("Clear crash record"), ImGui::GetFontSize() * 12)) dongle->ClearCrash(Report(TR("Clear crash record")));
   }
-  if (Confirm("Restart?", "Every device drops for a moment")) dongle->Reset(Report("Restart"));
+  if (Confirm(TR("Restart?"), TR("Every device drops for a moment"))) dongle->Reset(Report(TR("Restart")));
 
   ImGui::Spacing();
-  ImGui::SeparatorText("Update");
+  ImGui::SeparatorText(TR("Update"));
   const auto* board = d.FirmwareBoard();
   if (d.board < 0) {
-    ImGui::TextDisabled("Waiting for dongle information");
+    ImGui::TextDisabled(TR("Waiting for dongle information"));
   } else if (d.IndexRadio()) {
-    ImGui::TextWrapped("Update it from openhouse-installer: Update Dongles");
+    ImGui::TextWrapped(TR("Update it from openhouse-installer: Update Dongles"));
   } else if (d.Banked()) {
     // Updates itself: the packaged firmware (its board's zip) for the bank that isn't running.
     const fs::path dir = PackagedDongleDir();
     const bool have = board && !dir.empty() && lh::dongle_firmware::Has(dir, *board);
-    if (!board) ImGui::TextColored(kWarn, "No firmware package matches board #%d (%s SoftDevice).", d.board, d.softdeviceVariant ? "with" : "without");
-    else if (!have) ImGui::TextColored(kWarn, "Firmware not found next to the app");
+    if (!board) ImGui::TextColored(kWarn, "%s", d.softdeviceVariant ? lh::i18n::Fmt(TR("No firmware package for board #%d (SoftDevice)"), d.board).c_str()
+                                                    : lh::i18n::Fmt(TR("No firmware package for board #%d"), d.board).c_str());
+    else if (!have) ImGui::TextColored(kWarn, TR("Firmware not found next to the app"));
     else ImGui::TextDisabled("%s", lh::doorman_boards::ZipName(*board).c_str());
     ImGui::BeginDisabled(!have || updating_);
-    if (TintButton(updating_ ? "Updating..." : "Update", kAccent, ImGui::GetFontSize() * 12)) ImGui::OpenPopup("Update?");
+    if (TintButton(updating_ ? TR("Updating...") : TR("Update"), kAccent, ImGui::GetFontSize() * 12)) ImGui::OpenPopup(TR("Update?"));
     ImGui::EndDisabled();
-    if (have && Confirm("Update?", "Every device drops for a few seconds"))
+    if (have && Confirm(TR("Update?"), TR("Every device drops for a few seconds")))
       StartBankUpdate(dongle, dir, *board, lh::doorman_boards::BankEntry(d.bank));
   } else {
     // Older firmware: through its bootloader, from a file (the install image in its board's zip).
     if (board)
-      ImGui::TextWrapped("Pick %s from %s", lh::doorman_boards::InstallEntry(*board), lh::doorman_boards::ZipName(*board).c_str());
+      ImGui::TextWrapped(TR("Pick %s from %s"), lh::doorman_boards::InstallEntry(*board), lh::doorman_boards::ZipName(*board).c_str());
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - ImGui::GetFontSize() * 13);
-    ImGui::InputTextWithHint("##uf2", d.NordicDfu() ? "path to the .hex file" : "path to the .uf2 file", firmwarePath_, sizeof firmwarePath_);
+    ImGui::InputTextWithHint("##uf2", d.NordicDfu() ? TR("path to the .hex file") : TR("path to the .uf2 file"), firmwarePath_, sizeof firmwarePath_);
     ImGui::SameLine();
     const bool exists = firmwarePath_[0] && fs::exists(fs::u8path(firmwarePath_));
     ImGui::BeginDisabled(!exists || updating_);
-    if (TintButton(updating_ ? "Updating..." : "Update", kAccent, -1)) ImGui::OpenPopup("Update?");
+    if (TintButton(updating_ ? TR("Updating...") : TR("Update"), kAccent, -1)) ImGui::OpenPopup(TR("Update?"));
     ImGui::EndDisabled();
-    if (Confirm("Update?", "Every device drops for about 10 s")) StartUpdate(dongle, firmwarePath_, d.NordicDfu());
+    if (Confirm(TR("Update?"), TR("Every device drops for about 10 s"))) StartUpdate(dongle, firmwarePath_, d.NordicDfu());
   }
   {
     std::lock_guard lock(updateMutex_);
@@ -3657,14 +3457,14 @@ void Ui::StartBankUpdate(std::shared_ptr<Dongle> dongle, const fs::path& dir, co
   };
   std::vector<uint8_t> image;
   if (!lh::dongle_firmware::Read(dir, board, entry, &image) || image.size() < 1024) {
-    set("Can't read " + entry + " from " + lh::doorman_boards::ZipName(board), true);
+    set(lh::i18n::Fmt(TR("Can't read %s from %s"), entry.c_str(), lh::doorman_boards::ZipName(board).c_str()), true);
     return;
   }
   updating_ = true;
-  set("Writing the firmware...");
+  set(TR("Writing the firmware..."));
   dongle->BankUpdate(std::move(image),
-                     [set](float f) { char t[48]; std::snprintf(t, sizeof t, "Writing the firmware... %d%%", int(f * 100)); set(t); },
-                     [this, set](bool ok, const std::string& message) { set(ok ? message : "Update failed: " + message, !ok); updating_ = false; });
+                     [set](float f) { char t[48]; std::snprintf(t, sizeof t, TR("Writing the firmware... %d%%"), int(f * 100)); set(t); },
+                     [this, set](bool ok, const std::string& message) { set(ok ? message : lh::i18n::Fmt(TR("Update failed: %s"), message.c_str()), !ok); updating_ = false; });
 }
 
 void Ui::StartUpdate(std::shared_ptr<Dongle> dongle, const std::string& file, bool nordicDfu) {
@@ -3676,13 +3476,13 @@ void Ui::StartUpdate(std::shared_ptr<Dongle> dongle, const std::string& file, bo
     updateStatus_ = s;
     updateError_ = error;
   };
-  set("Putting the dongle in update mode...");
+  set(TR("Putting the dongle in update mode..."));
   if (nordicDfu) {
     updater_ = std::thread([this, dongle, file, set] {
       lh::dfu::Image image;
       std::string error;
       if (!lh::dfu::LoadHex(file, 0x1000, 0xDA000, &image, &error) || image.base != 0x1000) {
-        set(error.empty() ? "This file isn't built for this dongle." : "Can't use this file: " + error, true);
+        set(error.empty() ? TR("This file isn't built for this dongle.") : lh::i18n::Fmt(TR("Can't use this file: %s"), error.c_str()), true);
         updating_ = false;
         return;
       }
@@ -3694,14 +3494,14 @@ void Ui::StartUpdate(std::shared_ptr<Dongle> dongle, const std::string& file, bo
         for (const auto& p : lh::dfu::FindBootloaderPorts())
           if (std::find(before.begin(), before.end(), p) == before.end()) port = p;
       }
-      if (port.empty()) { set("The DFU bootloader didn't show up. Press the dongle's RESET button and try again.", true); updating_ = false; return; }
+      if (port.empty()) { set(TR("The DFU bootloader didn't show up. Press the dongle's RESET button and try again."), true); updating_ = false; return; }
       std::this_thread::sleep_for(std::chrono::milliseconds(500));  // let the port settle
       const bool ok = lh::dfu::Flash(port, image, [&](float f) {
         char text[64];
-        std::snprintf(text, sizeof text, "Sending firmware... %d%%", int(f * 100));
+        std::snprintf(text, sizeof text, TR("Sending firmware... %d%%"), int(f * 100));
         set(text);
       }, &error);
-      set(ok ? "Done: the dongle restarts with the new firmware." : "Update failed: " + error, !ok);
+      set(ok ? TR("Done: the dongle restarts with the new firmware.") : lh::i18n::Fmt(TR("Update failed: %s"), error.c_str()), !ok);
       updating_ = false;
     });
     return;
@@ -3717,31 +3517,33 @@ void Ui::StartUpdate(std::shared_ptr<Dongle> dongle, const std::string& file, bo
         if (std::find(before.begin(), before.end(), d) == before.end() || before.size() == 0) drive = d;
     }
     if (drive.empty()) {
-      set("The update drive didn't show up. If it appeared but isn't mounted, mount it and copy the file onto it yourself.", true);
+      set(TR("The update drive didn't show up. If it appeared but isn't mounted, mount it and copy the file onto it yourself."), true);
       updating_ = false;
       return;
     }
-    set("Copying onto " + lh::platform::PathUtf8(drive) + "...");
+    set(lh::i18n::Fmt(TR("Copying onto %s..."), lh::platform::PathUtf8(drive).c_str()));
     std::error_code ec;
     fs::copy_file(fs::u8path(file), drive / fs::u8path(file).filename(), fs::copy_options::overwrite_existing, ec);
     std::error_code gone;
     if (ec && fs::exists(drive, gone)) {   // the drive leaves as the dongle restarts: that's success
-      set("Copy failed: " + ec.message(), true);
+      set(lh::i18n::Fmt(TR("Copy failed: %s"), ec.message().c_str()), true);
     } else {
-      set("Done: the dongle restarts with the new firmware.");
+      set(TR("Done: the dongle restarts with the new firmware."));
     }
     updating_ = false;
   });
 }
 
 void Ui::About() {
-  Title("About", lh::ui::Icon::About);
-  ImGui::TextWrapped("Doorman Dongle Manager");
+  Title(TR("About"), lh::ui::Icon::About);
+  ImGui::TextWrapped(TR("Doorman Dongle Manager"));
   ImGui::Spacing();
-  ImGui::TextWrapped("Eight slots, one device each. SteamVR's pairing page works too while the openhouse driver runs");
+  ImGui::TextWrapped(TR("One device per slot"));
   ImGui::Spacing();
-  ImGui::TextDisabled("openhouse %s", lh::kVersion);
-  if (ImGui::Button("Release page")) overlay::UpdateCheck::OpenReleasesPage();
+  ImGui::TextDisabled(TR("openhouse %s"), lh::kVersion);
+  if (ImGui::Button(TR("Release page"))) overlay::UpdateCheck::OpenReleasesPage();
+  ImGui::Spacing();
+  lh::ui::LanguagePicker();
 }
 
 }  // namespace openhouse::dongle

@@ -1,4 +1,6 @@
 #include <filesystem>
+#include "common/i18n.hpp"
+#include "common/ui_language.hpp"
 #include "ui.hpp"
 #include "driver_check.hpp"
 
@@ -67,7 +69,7 @@ std::string Short(const std::string& serial) {
 
 std::string DeviceName(const Device& d) {
   if (!d.name.empty()) return d.name;
-  std::string kind = d.role == "hmd" ? "Headset" : d.role == "controller" ? "Controller" : "Tracker";
+  std::string kind = d.role == "hmd" ? TR("Headset") : d.role == "controller" ? TR("Controller") : TR("Tracker");
   if (d.hand == "left_hand") kind += " (left)";
   else if (d.hand == "right_hand") kind += " (right)";
   return kind;
@@ -75,7 +77,7 @@ std::string DeviceName(const Device& d) {
 
 std::string BaseName(const State& s, const std::string& serial) {
   for (const auto& b : s.bases)
-    if (b.serial == serial && !b.channel.empty()) return "Channel " + b.channel + " (" + Short(serial) + ")";
+    if (b.serial == serial && !b.channel.empty()) return lh::i18n::Fmt(TR("Channel %s (%s)"), b.channel.c_str(), Short(serial).c_str());
   return Short(serial);
 }
 
@@ -90,13 +92,13 @@ ImVec4 DeviceColor(const Device& d) {
 }
 
 const char* DeviceStateText(const Device& d) {
-  if (!d.connected) return "Off";
-  if (!d.enabled) return "Disabled";
-  if (d.state == "tracking") return "Tracking";
-  if (d.state == "coasting") return "Coasting";
-  if (d.state == "lost") return "Lost";
-  if (d.state == "acquiring") return "Acquiring";
-  return "No light";
+  if (!d.connected) return TR("Off");
+  if (!d.enabled) return TR("Disabled");
+  if (d.state == "tracking") return TR("Tracking");
+  if (d.state == "coasting") return TR("Coasting");
+  if (d.state == "lost") return TR("Lost");
+  if (d.state == "acquiring") return TR("Acquiring");
+  return TR("No light");
 }
 
 ImVec4 BaseColor(const Base& b) {
@@ -106,12 +108,12 @@ ImVec4 BaseColor(const Base& b) {
 
 std::string BaseStatus(const Base& b, double settleSigma) {
   char text[96];
-  if (!b.seen && !b.placed) return "Not seen";
-  if (b.origin) return "Origin";
-  if (b.locked) return "Locked";
-  if (!b.placed) return "Not placed";
-  if (b.learned) { std::snprintf(text, sizeof text, "Placed (%.1f mm)", b.sigma * 1000); return text; }
-  std::snprintf(text, sizeof text, "Learning (%.0f mm, needs %.0f)", b.sigma * 1000, settleSigma * 1000);
+  if (!b.seen && !b.placed) return TR("Not seen");
+  if (b.origin) return TR("Origin");
+  if (b.locked) return TR("Locked");
+  if (!b.placed) return TR("Not placed");
+  if (b.learned) { std::snprintf(text, sizeof text, TR("Placed (%.1f mm)"), b.sigma * 1000); return text; }
+  std::snprintf(text, sizeof text, TR("Learning (%.0f mm, needs %.0f)"), b.sigma * 1000, settleSigma * 1000);
   return text;
 }
 
@@ -167,9 +169,9 @@ bool Confirm(const char* id, const char* text) {
     ImGui::TextWrapped("%s", text);
     ImGui::Spacing();
     const float w = ImGui::GetFontSize() * 7, h = ImGui::GetFrameHeight() * 1.5f;
-    if (ImGui::Button("Yes", ImVec2(w, h))) { yes = true; ImGui::CloseCurrentPopup(); }
+    if (ImGui::Button(TR("Yes"), ImVec2(w, h))) { yes = true; ImGui::CloseCurrentPopup(); }
     ImGui::SameLine();
-    if (ImGui::Button("Cancel", ImVec2(w, h))) ImGui::CloseCurrentPopup();
+    if (ImGui::Button(TR("Cancel"), ImVec2(w, h))) ImGui::CloseCurrentPopup();
     ImGui::EndPopup();
   }
   return yes;
@@ -217,21 +219,25 @@ void Ui::SetUpImGui(float k) {
     bmp.PixelSnapH = true;
     bmp.SizePixels = 13.f;
     bodyBmp = io.Fonts->AddFontDefaultBitmap(&bmp);
-    lh::ui::MergeTrackerNameFonts(*io.Fonts);
+    lh::ui::MergeTrackerNameFonts(*io.Fonts);   // other scripts (translations, names)
     bmp.SizePixels = 26.f;
     titleBmp = io.Fonts->AddFontDefaultBitmap(&bmp);
+    lh::ui::MergeTrackerNameFonts(*io.Fonts);   // other scripts (translations, names)
     bmp.SizePixels = 39.f;
     hugeBmp = io.Fonts->AddFontDefaultBitmap(&bmp);
+    lh::ui::MergeTrackerNameFonts(*io.Fonts);   // other scripts (translations, names)
 
     ImFontConfig vec;
     vec.PixelSnapH = true;
     vec.SizePixels = 13.f;
     bodyVec = io.Fonts->AddFontDefaultVector(&vec);
-    lh::ui::MergeTrackerNameFonts(*io.Fonts);
+    lh::ui::MergeTrackerNameFonts(*io.Fonts);   // other scripts (translations, names)
     vec.SizePixels = 26.f;
     titleVec = io.Fonts->AddFontDefaultVector(&vec);
+    lh::ui::MergeTrackerNameFonts(*io.Fonts);   // other scripts (translations, names)
     vec.SizePixels = 39.f;
     hugeVec = io.Fonts->AddFontDefaultVector(&vec);
+    lh::ui::MergeTrackerNameFonts(*io.Fonts);   // other scripts (translations, names)
   }
   const bool integerScale = std::fabs(k - std::round(k)) < 0.01f;
   io.FontDefault = integerScale ? bodyBmp : bodyVec;
@@ -267,7 +273,7 @@ void Ui::Toast(const std::string& text, bool error) {
 
 void Ui::Send(const std::string& text, const std::string& what) {
   const uint64_t id = client_.SendCommand(text);
-  if (!id) { Toast("Not connected", true); return; }
+  if (!id) { Toast(TR("Not connected"), true); return; }
   pending_[id] = what;
 }
 
@@ -281,12 +287,13 @@ void Ui::Poll(double now) {
     const auto it = pending_.find(r.id);
     const std::string what = it == pending_.end() ? "command" : it->second;
     if (it != pending_.end()) pending_.erase(it);
-    if (r.ok) Toast(what + ": done");
-    else Toast(what + " failed" + (r.error.empty() ? "" : ": " + r.error), true);
+    if (r.ok) Toast(what);
+    else Toast(r.error.empty() ? lh::i18n::Fmt(TR("%s failed"), what.c_str()) : lh::i18n::Fmt(TR("%s failed: %s"), what.c_str(), r.error.c_str()), true);
   }
 }
 
 void Ui::Draw(float width, float height) {
+  lh::i18n::Poll();   // a language picked in another app
   ImGui::SetNextWindowPos(ImVec2(0, 0));
   ImGui::SetNextWindowSize(ImVec2(width, height));
   ImGui::Begin("openhouse", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoBringToFrontOnFocus |
@@ -321,7 +328,7 @@ void Ui::Draw(float width, float height) {
 void Ui::Sidebar(float height) {
   // Wide enough for the logo and the name beside it.
   ImGui::PushFont(g_title);
-  const float name = ImGui::CalcTextSize("openhouse").x;
+  const float name = ImGui::CalcTextSize(NOTR("openhouse")).x;
   ImGui::PopFont();
   const float logoSide = ImGui::GetFontSize() * 2.6f;
   const float w = std::max(ImGui::GetFontSize() * 10, logoSide + name + ImGui::GetStyle().ItemSpacing.x + ImGui::GetStyle().WindowPadding.x * 2 + 4);
@@ -332,7 +339,7 @@ void Ui::Sidebar(float height) {
   }
   ImGui::BeginGroup();
   ImGui::PushFont(g_title);
-  ImGui::TextUnformatted("openhouse");
+  ImGui::TextUnformatted(NOTR("openhouse"));
   ImGui::PopFont();
   ImGui::EndGroup();
   ImGui::TextDisabled("v%s", lh::kVersion);
@@ -343,10 +350,10 @@ void Ui::Sidebar(float height) {
   ImGui::Spacing();
   using lh::ui::Icon;
   struct Item { Page page; const char* label; Icon icon; };
-  static const Item items[] = {{Page::Overview, "Overview", Icon::Overview}, {Page::Devices, "Devices", Icon::Tracker},
-                               {Page::Bases, "Base stations", Icon::BaseStation}, {Page::Dongles, "Dongles", Icon::Dongle},
-                               {Page::Map, "Room map", Icon::Map},          {Page::Settings, "Settings", Icon::Settings},
-                               {Page::Debug, "Debug", Icon::Debug},         {Page::About, "About", Icon::About}};
+  const Item items[] = {{Page::Overview, TR("Overview"), Icon::Overview}, {Page::Devices, TR("Devices"), Icon::Tracker},
+                               {Page::Bases, TR("Base stations"), Icon::BaseStation}, {Page::Dongles, TR("Dongles"), Icon::Dongle},
+                               {Page::Map, TR("Room map"), Icon::Map},          {Page::Settings, TR("Settings"), Icon::Settings},
+                               {Page::Debug, TR("Debug"), Icon::Debug},         {Page::About, TR("About"), Icon::About}};
   // Tall rows (easy to hit with a laser pointer), as tall as fits above the room actions.
   const float gap = 4 * lh::ui::Scale();
   const float bottom = ImGui::GetTextLineHeightWithSpacing() * 2.2f + ImGui::GetFrameHeight() * 1.25f * 3 +
@@ -364,7 +371,7 @@ void Ui::Sidebar(float height) {
   RoomActions();
   ImGui::Separator();
   Dot(client_.Connected() ? kGood : kBad);
-  ImGui::TextUnformatted(client_.Connected() ? "Connected" : "Not connected");
+  ImGui::TextUnformatted(client_.Connected() ? TR("Connected") : TR("Not connected"));
   ImGui::EndChild();
 }
 
@@ -374,24 +381,24 @@ void Ui::RoomActions() {
   const bool recording = settings.value("recording", false);
   const bool saving = settings.value("reportBusy", false);
   ImGui::BeginDisabled(!connected || saving || !settings.value("recentCapture", false));
-  if (BigButton(saving ? "Saving recording..." : "Save last 5 minutes", -1))
+  if (BigButton(saving ? TR("Saving recording...") : TR("Save last 5 minutes"), -1))
     Send(R"({"cmd":"saveRecent"})", "Save last 5 minutes");
-  Tip("Saves a bug report with the last 5 minutes of tracking data");
+  Tip(TR("Saves a bug report with the last 5 minutes of tracking data"));
   ImGui::EndDisabled();
   ImGui::BeginDisabled(!connected || (saving && !recording));
   if (recording) {
     ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.75f, 0.16f, 0.14f, 1));
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.90f, 0.24f, 0.20f, 1));
   }
-  if (BigButton(recording ? "Stop recording" : "Record session", -1))
-    Send(json{{"cmd", "record"}, {"on", !recording}}.dump(), recording ? "Stop recording" : "Record session");
+  if (BigButton(recording ? TR("Stop recording") : TR("Record session"), -1))
+    Send(json{{"cmd", "record"}, {"on", !recording}}.dump(), recording ? TR("Stop recording") : TR("Record session"));
   if (recording) ImGui::PopStyleColor(2);
-  Tip(recording ? "Stops and saves a bug report with the recording" : "Records the raw tracking data for a bug report");
+  Tip(recording ? TR("Stops and saves a bug report with the recording") : TR("Records the raw tracking data for a bug report"));
   ImGui::EndDisabled();
   ImGui::BeginDisabled(!connected);
-  if (BigButton("Reset room", -1)) ImGui::OpenPopup("Reset the room?");
+  if (BigButton(TR("Reset room"), -1)) ImGui::OpenPopup(TR("Reset the room?"));
   ImGui::EndDisabled();
-  if (Confirm("Reset the room?", "All base stations will be learned again.")) Send(R"({"cmd":"resetRoom"})", "Reset room");
+  if (Confirm(TR("Reset the room?"), TR("All base stations will be learned again."))) Send(R"({"cmd":"resetRoom"})", "Reset room");
 }
 
 void Ui::CopyServerLog() {
@@ -402,20 +409,20 @@ void Ui::CopyServerLog() {
     if (in) text.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
   }
   if (text.empty()) {
-    logCopyResult_ = "vrserver.txt not found";
+    logCopyResult_ = TR("vrserver.txt not found");
   } else {
     ImGui::SetClipboardText(text.c_str());
-    logCopyResult_ = "Copied vrserver.txt";
+    logCopyResult_ = TR("Copied vrserver.txt");
   }
   showLogCopy_ = true;
 }
 
 void Ui::ReportPopup() {
-  if (showLogCopy_) { ImGui::OpenPopup("vrserver logs"); showLogCopy_ = false; }
-  if (ImGui::BeginPopupModal("vrserver logs", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+  if (showLogCopy_) { ImGui::OpenPopup(NOTR("vrserver logs")); showLogCopy_ = false; }
+  if (ImGui::BeginPopupModal(NOTR("vrserver logs"), nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
     ImGui::TextUnformatted(logCopyResult_.c_str());
     ImGui::Spacing();
-    if (BigButton("Close", ImGui::GetFontSize() * 10)) ImGui::CloseCurrentPopup();
+    if (BigButton(TR("Close"), ImGui::GetFontSize() * 10)) ImGui::CloseCurrentPopup();
     ImGui::EndPopup();
   }
   // A new report from the driver (Stop recording, Save bug report): say where it is.
@@ -429,22 +436,22 @@ void Ui::ReportPopup() {
     }
     reportCount_ = count;
   }
-  if (showReport_) { ImGui::OpenPopup("Bug report"); showReport_ = false; }
-  if (ImGui::BeginPopupModal("Bug report", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+  if (showReport_) { ImGui::OpenPopup(TR("Bug report")); showReport_ = false; }
+  if (ImGui::BeginPopupModal(TR("Bug report"), nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
     if (reportPath_.empty()) {
-      ImGui::TextColored(kBad, "Couldn't save the bug report");
+      ImGui::TextColored(kBad, TR("Couldn't save the bug report"));
       if (!reportError_.empty()) ImGui::TextUnformatted(reportError_.c_str());
     } else {
-      ImGui::TextUnformatted("Saved to:");
+      ImGui::TextUnformatted(TR("Saved to:"));
       ImGui::TextColored(kInfo, "%s", reportPath_.c_str());
     }
     ImGui::Spacing();
     const float w = ImGui::GetFontSize() * 10;
     if (!reportPath_.empty()) {
-      if (BigButton("Open folder", w)) UpdateCheck::Open(reportPath_.substr(0, reportPath_.find_last_of("/\\")));
+      if (BigButton(TR("Open folder"), w)) UpdateCheck::Open(reportPath_.substr(0, reportPath_.find_last_of("/\\")));
       ImGui::SameLine();
     }
-    if (BigButton("Close", w)) ImGui::CloseCurrentPopup();
+    if (BigButton(TR("Close"), w)) ImGui::CloseCurrentPopup();
     ImGui::EndPopup();
   }
 }
@@ -455,13 +462,13 @@ void Ui::UpdateCard() {
   const NoticeState n = Notice();
   if (n.kind != NoticeKind::Newer || (n.handled && n.error.empty())) return;
   ImGui::Spacing();
-  ImGui::TextColored(kAccent, "%s available", n.tag.c_str());
+  ImGui::TextColored(kAccent, TR("%s available"), n.tag.c_str());
   if (!n.error.empty()) ImGui::TextColored(kBad, "%s", n.error.c_str());
-  const float ignore = ImGui::CalcTextSize("Ignore").x + ImGui::GetStyle().FramePadding.x * 2;
-  if (ImGui::Button("Update", ImVec2(ImGui::GetContentRegionAvail().x - ignore - ImGui::GetStyle().ItemSpacing.x, 0)))
+  const float ignore = ImGui::CalcTextSize(TR("Ignore")).x + ImGui::GetStyle().FramePadding.x * 2;
+  if (ImGui::Button(TR("Update"), ImVec2(ImGui::GetContentRegionAvail().x - ignore - ImGui::GetStyle().ItemSpacing.x, 0)))
     confirm_ = true;
   ImGui::SameLine();
-  if (ImGui::Button("Ignore", ImVec2(ignore, 0))) ActOnNotice(NoticeAction::Ignore);
+  if (ImGui::Button(TR("Ignore"), ImVec2(ignore, 0))) ActOnNotice(NoticeAction::Ignore);
 }
 
 // A dongle or device radio older than the installed openhouse's firmware: a card under the update one.
@@ -469,16 +476,16 @@ void Ui::FirmwareCard() {
   const NoticeState n = Notice();
   if (n.kind != NoticeKind::Firmware || (n.handled && n.error.empty())) return;
   ImGui::Spacing();
-  ImGui::TextColored(kWarn, "Firmware update needed");
+  ImGui::TextColored(kWarn, TR("Firmware update needed"));
   ImGui::PushTextWrapPos(0);
   ImGui::TextDisabled("%s", n.tag.c_str());
   ImGui::PopTextWrapPos();
   if (!n.error.empty()) ImGui::TextColored(kBad, "%s", n.error.c_str());
-  const float ignore = ImGui::CalcTextSize("Ignore").x + ImGui::GetStyle().FramePadding.x * 2;
-  if (ImGui::Button("Update", ImVec2(ImGui::GetContentRegionAvail().x - ignore - ImGui::GetStyle().ItemSpacing.x, 0)))
+  const float ignore = ImGui::CalcTextSize(TR("Ignore")).x + ImGui::GetStyle().FramePadding.x * 2;
+  if (ImGui::Button(TR("Update"), ImVec2(ImGui::GetContentRegionAvail().x - ignore - ImGui::GetStyle().ItemSpacing.x, 0)))
     confirm_ = true;
   ImGui::SameLine();
-  if (ImGui::Button("Ignore", ImVec2(ignore, 0))) ActOnNotice(NoticeAction::Ignore);
+  if (ImGui::Button(TR("Ignore"), ImVec2(ignore, 0))) ActOnNotice(NoticeAction::Ignore);
 }
 
 // A SteamVR update replaced the driver: across the top, above the sidebar and the page (which
@@ -490,15 +497,15 @@ void Ui::ReplacedBanner() {
   ImGui::BeginChild("replaced", ImVec2(0, 0), ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding);
   ImGui::PopStyleColor();
   ImGui::AlignTextToFramePadding();
-  ImGui::TextUnformatted("A SteamVR update replaced the openhouse driver");
+  ImGui::TextUnformatted(TR("A SteamVR update replaced the openhouse driver"));
   if (!n.error.empty()) { ImGui::SameLine(); ImGui::TextColored(kBad, "%s", n.error.c_str()); }
-  const float w = ImGui::GetFontSize() * 7, wide = ImGui::CalcTextSize("Uninstall openhouse").x + ImGui::GetStyle().FramePadding.x * 4;
+  const float w = ImGui::GetFontSize() * 7, wide = ImGui::CalcTextSize(TR("Uninstall openhouse")).x + ImGui::GetStyle().FramePadding.x * 4;
   ImGui::SameLine(ImGui::GetContentRegionMax().x - w * 2 - wide - ImGui::GetStyle().ItemSpacing.x * 2);
-  if (ImGui::Button("Fix", ImVec2(w, 0))) { uninstall_ = false; confirm_ = true; }
+  if (ImGui::Button(TR("Fix"), ImVec2(w, 0))) { uninstall_ = false; confirm_ = true; }
   ImGui::SameLine();
-  if (ImGui::Button("Uninstall openhouse", ImVec2(wide, 0))) { uninstall_ = true; confirm_ = true; }
+  if (ImGui::Button(TR("Uninstall openhouse"), ImVec2(wide, 0))) { uninstall_ = true; confirm_ = true; }
   ImGui::SameLine();
-  if (ImGui::Button("Ignore", ImVec2(w, 0))) ActOnNotice(NoticeAction::Ignore);
+  if (ImGui::Button(TR("Ignore"), ImVec2(w, 0))) ActOnNotice(NoticeAction::Ignore);
   ImGui::EndChild();
 }
 
@@ -511,47 +518,47 @@ void Ui::NoticePopups() {
   const ImVec2 center = ImGui::GetMainViewport()->GetCenter();
   if (n.kind == NoticeKind::Newer && !n.handled && !offered_) {
     offered_ = true;
-    ImGui::OpenPopup("Update available");
+    ImGui::OpenPopup(TR("Update available"));
   }
   if (confirm_) {
     confirm_ = false;
-    ImGui::OpenPopup("Confirm");
+    ImGui::OpenPopup(TR("Confirm"));
   }
   ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-  if (ImGui::BeginPopupModal("Update available", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoTitleBar)) {
+  if (ImGui::BeginPopupModal(TR("Update available"), nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoTitleBar)) {
     ImGui::PushFont(g_title);
-    ImGui::Text("openhouse %s is available", n.tag.c_str());
+    ImGui::Text(TR("openhouse %s is available"), n.tag.c_str());
     ImGui::PopFont();
-    ImGui::Text("You have v%s", lh::kVersion);
+    ImGui::Text(TR("You have v%s"), lh::kVersion);
     ImGui::Spacing();
-    if (BigButton("Update", w)) { ImGui::CloseCurrentPopup(); confirm_ = true; }
+    if (BigButton(TR("Update"), w)) { ImGui::CloseCurrentPopup(); confirm_ = true; }
     ImGui::SameLine();
-    if (BigButton("Ignore", w)) { ActOnNotice(NoticeAction::Ignore); ImGui::CloseCurrentPopup(); }
+    if (BigButton(TR("Ignore"), w)) { ActOnNotice(NoticeAction::Ignore); ImGui::CloseCurrentPopup(); }
     ImGui::EndPopup();
   }
   ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-  if (ImGui::BeginPopupModal("Confirm", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoTitleBar)) {
+  if (ImGui::BeginPopupModal(TR("Confirm"), nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoTitleBar)) {
     ImGui::PushFont(g_title);
     const bool remove = replaced && uninstall_;
     const bool firmware = n.kind == NoticeKind::Firmware;
-    ImGui::TextUnformatted(remove ? "Uninstall openhouse?" : replaced ? "Fix openhouse?" : firmware ? "Update the firmware?"
-                                                                                       : ("Update openhouse to " + n.tag + "?").c_str());
+    ImGui::TextUnformatted(remove ? TR("Uninstall openhouse?") : replaced ? TR("Fix openhouse?") : firmware ? TR("Update the firmware?")
+                                                                                       : lh::i18n::Fmt(TR("Update openhouse to %s?"), n.tag.c_str()).c_str());
     ImGui::PopFont();
     if (firmware) {   // openhouse-updater: VR keeps running
-      ImGui::TextDisabled("The firmware updater opens on your desktop");
+      ImGui::TextDisabled(TR("The firmware updater opens on your desktop"));
     } else {
-      ImGui::TextColored(kWarn, "VR will shut down. These will be closed:");
+      ImGui::TextColored(kWarn, TR("VR will shut down. These will be closed:"));
       ImGui::TextUnformatted(ClosingText(inVR_).c_str());
     }
-    if (remove) ImGui::TextDisabled("Your room and settings are kept");
-    else if (!replaced && !firmware) ImGui::TextDisabled("The changelog opens on your desktop");
+    if (remove) ImGui::TextDisabled(TR("Your room and settings are kept"));
+    else if (!replaced && !firmware) ImGui::TextDisabled(TR("The changelog opens on your desktop"));
     ImGui::Spacing();
-    if (BigButton(remove ? "Uninstall" : replaced ? "Fix" : "Update", w)) {
+    if (BigButton(remove ? TR("Uninstall") : replaced ? TR("Fix") : TR("Update"), w)) {
       ActOnNotice(remove ? NoticeAction::Uninstall : NoticeAction::Update);
       ImGui::CloseCurrentPopup();
     }
     ImGui::SameLine();
-    if (BigButton("Cancel", w)) ImGui::CloseCurrentPopup();
+    if (BigButton(TR("Cancel"), w)) ImGui::CloseCurrentPopup();
     ImGui::EndPopup();
   }
 }
@@ -584,9 +591,9 @@ void Ui::StatusBar() {
 // ---- pages ----
 
 void Ui::Overview() {
-  Title("Overview", lh::ui::Icon::Overview);
+  Title(TR("Overview"), lh::ui::Icon::Overview);
   if (!client_.Connected()) {
-    ImGui::TextColored(kBad, "Not connected to the driver");
+    ImGui::TextColored(kBad, TR("Not connected to the driver"));
     return;
   }
   const State& s = client_.Current();
@@ -595,8 +602,8 @@ void Ui::Overview() {
   for (const auto& b : s.bases) { seen += b.seen; placed += b.seen && (b.origin || b.learned); }
 
   // One line: room, runtime, driver, recording.
-  if (seen == 0) ImGui::TextColored(kWarn, "Room: no base stations");
-  else ImGui::TextColored(s.room.settled ? kGood : kWarn, "Room: %s (%d / %d placed)", s.room.settled ? "Ready" : "Learning", placed, seen);
+  if (seen == 0) ImGui::TextColored(kWarn, TR("Room: no base stations"));
+  else ImGui::TextColored(s.room.settled ? kGood : kWarn, TR("Room: %s (%d / %d placed)"), s.room.settled ? TR("Ready") : TR("Learning"), placed, seen);
   // The next part on this line if it fits, else on the next one.
   const auto next = [](const std::string& text) {
     const float gap = ImGui::GetFontSize() * 2;
@@ -604,25 +611,25 @@ void Ui::Overview() {
       ImGui::SameLine(0, gap);
     return text;
   };
-  ImGui::TextUnformatted(next("Runtime: " + (st.value("steamvr", false) ? std::string("SteamVR") : st.value("host", std::string("?")))).c_str());
-  ImGui::TextUnformatted(next("Driver: v" + (client_.Version().empty() ? std::string("?") : client_.Version())).c_str());
-  if (st.value("recording", false)) ImGui::TextColored(kBad, "%s", next("Recording").c_str());
+  ImGui::TextUnformatted(next(lh::i18n::Fmt(TR("Runtime: %s"), st.value(NOTR("steamvr"), false) ? NOTR("SteamVR") : st.value(NOTR("host"), std::string("?")).c_str())).c_str());
+  ImGui::TextUnformatted(next(lh::i18n::Fmt(TR("Driver: v%s"), client_.Version().empty() ? "?" : client_.Version().c_str())).c_str());
+  if (st.value("recording", false)) ImGui::TextColored(kBad, "%s", next(TR("Recording")).c_str());
   BasePowerSummary(next);
 
   // Devices: what each one is doing.
-  ImGui::SeparatorText("Devices");
+  ImGui::SeparatorText(TR("Devices"));
   const ImGuiTableFlags flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_SizingStretchProp;
-  if (s.devices.empty()) ImGui::TextDisabled("No devices");
+  if (s.devices.empty()) ImGui::TextDisabled(TR("No devices"));
   else if (ImGui::BeginTable("devices", 6, flags)) {
     std::vector<const Device*> ordered;
     for (const auto& d : s.devices) ordered.push_back(&d);
     std::stable_sort(ordered.begin(), ordered.end(), [](const Device* a, const Device* b) { return (a->role == "hmd") > (b->role == "hmd"); });
-    ImGui::TableSetupColumn("Device", 0, 2.2f);
-    ImGui::TableSetupColumn("Serial", 0, 1.6f);
-    ImGui::TableSetupColumn("State", 0, 1.2f);
-    ImGui::TableSetupColumn("Battery", 0, 1.6f);
-    ImGui::TableSetupColumn("Bases", 0, 0.8f);
-    ImGui::TableSetupColumn("Primary base", 0, 1.8f);
+    ImGui::TableSetupColumn(TR("Device"), 0, 2.2f);
+    ImGui::TableSetupColumn(TR("Serial"), 0, 1.6f);
+    ImGui::TableSetupColumn(TR("State"), 0, 1.2f);
+    ImGui::TableSetupColumn(TR("Battery"), 0, 1.6f);
+    ImGui::TableSetupColumn(TR("Bases"), 0, 0.8f);
+    ImGui::TableSetupColumn(TR("Primary base"), 0, 1.8f);
     ImGui::TableHeadersRow();
     for (const Device* dp : ordered) {
       const Device& d = *dp;
@@ -658,20 +665,20 @@ void Ui::Overview() {
   }
 
   // Base stations: placement and who sees them.
-  ImGui::SeparatorText("Base stations");
-  if (s.bases.empty()) ImGui::TextDisabled("No base stations");
+  ImGui::SeparatorText(TR("Base stations"));
+  if (s.bases.empty()) ImGui::TextDisabled(TR("No base stations"));
   else if (ImGui::BeginTable("bases", 5, flags)) {
-    ImGui::TableSetupColumn("Base station", 0, 1.6f);
-    ImGui::TableSetupColumn("Serial", 0, 1.6f);
-    ImGui::TableSetupColumn("Status", 0, 2.6f);
-    ImGui::TableSetupColumn("Seen by", 0, 0.9f);
-    ImGui::TableSetupColumn("Faults", 0, 0.8f);
+    ImGui::TableSetupColumn(TR("Base station"), 0, 1.6f);
+    ImGui::TableSetupColumn(TR("Serial"), 0, 1.6f);
+    ImGui::TableSetupColumn(TR("Status"), 0, 2.6f);
+    ImGui::TableSetupColumn(TR("Seen by"), 0, 0.9f);
+    ImGui::TableSetupColumn(TR("Faults"), 0, 0.8f);
     ImGui::TableHeadersRow();
     for (const auto& b : s.bases) {
       ImGui::PushID(b.serial.c_str());
       ImGui::TableNextRow();
       ImGui::TableNextColumn();
-      const std::string name = b.channel.empty() ? "Channel ?" : "Channel " + b.channel;
+      const std::string name = b.channel.empty() ? TR("Channel ?") : lh::i18n::Fmt(TR("Channel %s"), b.channel.c_str());
       if (ImGui::Selectable(name.c_str(), false, ImGuiSelectableFlags_SpanAllColumns)) {
         selectedBase_ = b.serial;
         page_ = Page::Bases;
@@ -691,7 +698,7 @@ void Ui::Overview() {
   }
 
   ImGui::Spacing();
-  if (BigButton("Copy vrserver logs")) CopyServerLog();
+  if (BigButton(TR("Copy vrserver logs"))) CopyServerLog();
 }
 
 void Ui::CancelTrackerName(uint64_t edit) {
@@ -703,26 +710,25 @@ void Ui::CommitTrackerName(std::string_view name, uint64_t edit) {
   const std::string serial = std::move(renameSerial_);
   renameSerial_.clear();
   if (!client_.Connected() || renameConnection_ != client_.ConnectionGeneration()) {
-    Toast("Tracker name not saved: driver connection changed", true);
+    Toast(TR("Tracker name not saved: driver connection changed"), true);
     return;
   }
   name = lh::telemetry::TrimTrackerName(name);
   if (name.size() > lh::telemetry::kTrackerNameMaxBytes) {
-    Toast("Tracker name is too long (" + std::to_string(lh::telemetry::kTrackerNameMaxBytes) +
-          " UTF-8 bytes maximum)", true);
+    Toast(lh::i18n::Fmt(TR("Tracker name is too long (%d bytes at most)"), int(lh::telemetry::kTrackerNameMaxBytes)), true);
     return;
   }
   try {
-    Send(json{{"cmd", "renameTracker"}, {"serial", serial}, {"name", name}}.dump(), "Tracker name");
+    Send(json{{"cmd", "renameTracker"}, {"serial", serial}, {"name", name}}.dump(), TR("Tracker name"));
   } catch (const json::type_error&) {
-    Toast("Tracker name is not valid UTF-8", true);
+    Toast(TR("Tracker name is not valid UTF-8"), true);
   }
 }
 
 void Ui::Devices() {
-  Title("Devices", lh::ui::Icon::Tracker);
+  Title(TR("Devices"), lh::ui::Icon::Tracker);
   const State& s = client_.Current();
-  if (s.devices.empty()) { ImGui::TextDisabled("No devices"); return; }
+  if (s.devices.empty()) { ImGui::TextDisabled(TR("No devices")); return; }
   const float listWidth = ImGui::GetFontSize() * 20;
   ImGui::BeginChild("device-list", ImVec2(listWidth, 0), ImGuiChildFlags_Borders);
   for (const auto& d : s.devices) {
@@ -739,7 +745,7 @@ void Ui::Devices() {
   ImGui::BeginChild("device", ImVec2(0, 0), ImGuiChildFlags_Borders);
   const Device* d = nullptr;
   for (const auto& x : s.devices) if (x.serial == selectedDevice_) d = &x;
-  if (!d) { ImGui::TextDisabled("No device selected"); ImGui::EndChild(); return; }
+  if (!d) { ImGui::TextDisabled(TR("No device selected")); ImGui::EndChild(); return; }
   ImGui::PushFont(nullptr, g_title->LegacySize);
   ImGui::TextUnformatted(DeviceName(*d).c_str());
   ImGui::PopFont();
@@ -748,86 +754,86 @@ void Ui::Devices() {
   if (BeginFacts("facts")) {
     ImGui::TableNextRow();
     ImGui::TableNextColumn();
-    ImGui::TextDisabled("State");
+    ImGui::TextDisabled(TR("State"));
     ImGui::TableNextColumn();
     ImGui::TextColored(DeviceColor(*d), "%s", DeviceStateText(*d));
-    if (d->battery) Row("Battery", "%d%%%s", *d->battery, d->charging ? " (charging)" : "");
-    else Row("Battery", "-");
-    Row("Primary base", "%s", d->primary.empty() ? "-" : BaseName(s, d->primary).c_str());
+    if (d->battery) Row(TR("Battery"), "%s", (d->charging ? lh::i18n::Fmt(TR("%d%% (charging)"), *d->battery) : lh::i18n::Fmt("%d%%", *d->battery)).c_str());
+    else Row(TR("Battery"), "-");
+    Row(TR("Primary base"), "%s", d->primary.empty() ? "-" : BaseName(s, d->primary).c_str());
     if (d->valid) {
-      Row("Position", "%.3f  %.3f  %.3f m", d->p[0], d->p[1], d->p[2]);
-      Row("Speed", "%.2f m/s", std::sqrt(d->v[0] * d->v[0] + d->v[1] * d->v[1] + d->v[2] * d->v[2]));
+      Row(TR("Position"), "%.3f  %.3f  %.3f m", d->p[0], d->p[1], d->p[2]);
+      Row(TR("Speed"), "%.2f m/s", std::sqrt(d->v[0] * d->v[0] + d->v[1] * d->v[1] + d->v[2] * d->v[2]));
     }
     ImGui::EndTable();
   }
   if (d->role == "tracker") {
-    if (BigButton("Rename tracker")) {
+    if (BigButton(TR("Rename tracker"))) {
       renameSerial_ = d->serial;
       renameConnection_ = client_.ConnectionGeneration();
       ++renameEdit_;
       if (nameKeyboard_) {
         if (!nameKeyboard_(d->name.c_str(), renameEdit_)) {
           renameSerial_.clear();
-          Toast("Couldn't open SteamVR keyboard", true);
+          Toast(TR("Couldn't open SteamVR keyboard"), true);
         }
       } else {
         std::snprintf(trackerName_.data(), trackerName_.size(), "%s", d->name.c_str());
-        ImGui::OpenPopup("Tracker name");
+        ImGui::OpenPopup(TR("Tracker name"));
       }
     }
     if (!d->name.empty()) {
       ImGui::SameLine();
-      if (BigButton("Clear name")) {
+      if (BigButton(TR("Clear name"))) {
         renameSerial_ = d->serial;
         renameConnection_ = client_.ConnectionGeneration();
         CommitTrackerName("", ++renameEdit_);
       }
     }
-    if (ImGui::BeginPopupModal("Tracker name", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+    if (ImGui::BeginPopupModal(TR("Tracker name"), nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
       if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
-      const bool enter = ImGui::InputText("Name", trackerName_.data(), trackerName_.size(), ImGuiInputTextFlags_EnterReturnsTrue);
-      if (BigButton("Save") || enter) {
+      const bool enter = ImGui::InputText(TR("Name"), trackerName_.data(), trackerName_.size(), ImGuiInputTextFlags_EnterReturnsTrue);
+      if (BigButton(TR("Save")) || enter) {
         CommitTrackerName(trackerName_.data(), renameEdit_);
         ImGui::CloseCurrentPopup();
       }
       ImGui::SameLine();
-      if (BigButton("Cancel")) {
+      if (BigButton(TR("Cancel"))) {
         CancelTrackerName(renameEdit_);
         ImGui::CloseCurrentPopup();
       }
       ImGui::EndPopup();
     }
   }
-  ImGui::SeparatorText("Actions");
+  ImGui::SeparatorText(TR("Actions"));
   const bool canBuzz = d->role != "hmd" && d->connected;
   ImGui::BeginDisabled(!canBuzz);
-  if (BigButton("Vibrate")) Send(json{{"cmd", "identify"}, {"serial", d->serial}}.dump(), "Identify " + d->serial);
+  if (BigButton(TR("Vibrate"))) Send(json{{"cmd", "identify"}, {"serial", d->serial}}.dump(), lh::i18n::Fmt(TR("Identify %s"), d->serial.c_str()));
   ImGui::SameLine();
-  if (DangerButton("Power off")) ImGui::OpenPopup("Power off?");
+  if (DangerButton(TR("Power off"))) ImGui::OpenPopup(TR("Power off?"));
   ImGui::EndDisabled();
-  if (Confirm("Power off?", ("Turn " + d->serial + " off?").c_str()))
-    Send(json{{"cmd", "powerOff"}, {"serial", d->serial}}.dump(), "Power off " + d->serial);
+  if (Confirm(TR("Power off?"), lh::i18n::Fmt(TR("Turn %s off?"), d->serial.c_str()).c_str()))
+    Send(json{{"cmd", "powerOff"}, {"serial", d->serial}}.dump(), lh::i18n::Fmt(TR("Power off %s"), d->serial.c_str()));
   ImGui::SameLine();
   bool enabled = d->enabled;
-  const bool changed = ImGui::Checkbox("Enabled", &enabled);
-  Tip("Not tracked while off");
+  const bool changed = ImGui::Checkbox(TR("Enabled"), &enabled);
+  Tip(TR("Not tracked while off"));
   if (changed)
-    Send(json{{"cmd", "enable"}, {"serial", d->serial}, {"enabled", enabled}}.dump(), (enabled ? "Enable " : "Disable ") + d->serial);
+    Send(json{{"cmd", "enable"}, {"serial", d->serial}, {"enabled", enabled}}.dump(), lh::i18n::Fmt(enabled ? TR("Enable %s") : TR("Disable %s"), d->serial.c_str()));
   if (d->role != "hmd") {   // a headset without its IMU would shake the view
     bool imuOff = d->imuDisabled;
-    if (ImGui::Checkbox("Disable IMU (optical only, use only if faulty IMU)", &imuOff))
-      Send(json{{"cmd", "imu"}, {"serial", d->serial}, {"enabled", !imuOff}}.dump(), (imuOff ? "IMU off " : "IMU on ") + d->serial);
-    Tip("For a device with a broken IMU");
+    if (ImGui::Checkbox(TR("Disable IMU (optical only, use only if faulty IMU)"), &imuOff))
+      Send(json{{"cmd", "imu"}, {"serial", d->serial}, {"enabled", !imuOff}}.dump(), lh::i18n::Fmt(imuOff ? TR("IMU off %s") : TR("IMU on %s"), d->serial.c_str()));
+    Tip(TR("For a device with a broken IMU"));
   }
-  ImGui::SeparatorText("Light");
-  if (d->coverage.empty()) ImGui::TextDisabled("None");
+  ImGui::SeparatorText(TR("Light"));
+  if (d->coverage.empty()) ImGui::TextDisabled(TR("None"));
   for (const auto& c : d->coverage) {
     const bool used = std::find(d->bases.begin(), d->bases.end(), c.base) != d->bases.end();
     char text[64];
-    std::snprintf(text, sizeof text, "%.1f sensors, %d sweeps", c.sensors, c.frames);
+    std::snprintf(text, sizeof text, TR("%.1f sensors, %d sweeps"), c.sensors, c.frames);
     ImGui::ProgressBar(float(std::min(c.sensors / 12.0, 1.0)), ImVec2(ImGui::GetFontSize() * 18, 0), text);
     ImGui::SameLine();
-    ImGui::Text("%s%s", BaseName(s, c.base).c_str(), used ? "" : " (unused)");
+    ImGui::TextUnformatted(used ? BaseName(s, c.base).c_str() : lh::i18n::Fmt(TR("%s (unused)"), BaseName(s, c.base).c_str()).c_str());
   }
   ImGui::EndChild();
 }
@@ -864,7 +870,7 @@ void Ui::PollBaseChannels() {
     if (!discovery.write) { CancelBaseChannelChange(discovery.error); return; }
     if (!sameSession || (automaticChannelChange_ && !autoChannels_) ||
         !CanChangeBaseChannel(state, channelChange_, automaticChannelChange_)) {
-      CancelBaseChannelChange("Channel change cancelled: station or live session changed");
+      CancelBaseChannelChange(TR("Channel change cancelled: station or live session changed"));
       return;
     }
     channelWrite_ = std::async(std::launch::async, [write = std::move(discovery.write)] {
@@ -878,20 +884,20 @@ void Ui::PollBaseChannels() {
     if (channelWrite_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
     const auto result = channelWrite_.get();
     if (!sameSession || !result.error.empty()) {
-      CancelBaseChannelChange(sameSession ? result.error : "Channel write not confirmed: live session changed");
+      CancelBaseChannelChange(sameSession ? result.error : TR("Channel write not confirmed: live session changed"));
       return;
     }
     channelConfirmationAfter_ = result.completedAt;
     channelConfirmationDeadline_ = now_ + 25;
   }
   if (channelConfirmationDeadline_) {
-    if (!sameSession) { CancelBaseChannelChange("Channel write not confirmed: live session changed"); return; }
+    if (!sameSession) { CancelBaseChannelChange(TR("Channel write not confirmed: live session changed")); return; }
     if (BaseChannelObserved(state, channelChange_, channelConfirmationAfter_)) {
       channelConfirmationDeadline_ = 0;
       channelLock_.reset();
-      Toast(channelChange_.serial + " now on channel " + std::to_string(channelChange_.to));
+      Toast(lh::i18n::Fmt(TR("%s is now on channel %d"), channelChange_.serial.c_str(), channelChange_.to));
     } else {
-      if (now_ >= channelConfirmationDeadline_) CancelBaseChannelChange("New channel not confirmed by the trackers");
+      if (now_ >= channelConfirmationDeadline_) CancelBaseChannelChange(TR("New channel not confirmed by the trackers"));
       return;
     }
   }
@@ -903,26 +909,26 @@ void Ui::PollBaseChannels() {
 void Ui::BaseChannelControls(const Base& base) {
   if (!base.lh2) return;
   const State& state = client_.Current();
-  ImGui::SeparatorText("Channel management");
+  ImGui::SeparatorText(TR("Channel management"));
   if (!haveChannelBackend_) {
-    ImGui::TextDisabled("Install the Lighthouse BLE library to change channels");
+    ImGui::TextDisabled(TR("Install the Lighthouse BLE library to change channels"));
     return;
   }
   const bool busy = channelDiscovery_.valid() || channelWrite_.valid() || channelConfirmationDeadline_;
-  if (busy) ImGui::Text("Changing %s to channel %d...", channelChange_.serial.c_str(), channelChange_.to);
+  if (busy) ImGui::Text(TR("Changing %s to channel %d..."), channelChange_.serial.c_str(), channelChange_.to);
   const bool live = client_.FreshState(HostClockSeconds()) && Settings(state).value("live", false);
   const auto free = FreeBaseChannels(state.bases);
   const int from = BaseChannel(base);
   const bool ready = !free.empty() && CanChangeBaseChannel(state, {base.serial, from, free.front()}, false);
   ImGui::BeginDisabled(!live || busy || !ready);
-  if (ImGui::BeginCombo("Change channel", base.channel.c_str())) {
+  if (ImGui::BeginCombo(TR("Change channel"), base.channel.c_str())) {
     for (int channel : free)
       if (ImGui::Selectable(std::to_string(channel).c_str())) SetBaseChannel({base.serial, from, channel});
     ImGui::EndCombo();
   }
   ImGui::EndDisabled();
   ImGui::BeginDisabled(!live);
-  if (ImGui::Checkbox("Automatically resolve channel conflicts", &autoChannels_) && autoChannels_)
+  if (ImGui::Checkbox(TR("Automatically resolve channel conflicts"), &autoChannels_) && autoChannels_)
     autoChannelConnection_ = client_.ConnectionGeneration();
   ImGui::EndDisabled();
 }
@@ -956,35 +962,35 @@ void Ui::BaseManagementBar() {
   const bool manage = bm.value("manage", false), adapter = bm.value("adapter", false);
   bool m = manage;
   ImGui::BeginDisabled(!adapter && !manage);
-  if (ImGui::Checkbox("Manage base stations", &m)) Send(json{{"cmd", "baseStations"}, {"manage", m}}.dump(), "Manage base stations");
+  if (ImGui::Checkbox(TR("Manage base stations"), &m)) Send(json{{"cmd", "baseStations"}, {"manage", m}}.dump(), TR("Manage base stations"));
   ImGui::EndDisabled();
   ImGui::SameLine();
   const std::string error = bm.value("error", std::string());
   if (!adapter) {
-    ImGui::TextColored(manage ? kWarn : kOff, "%s", error.empty() ? "No Bluetooth adapter found" : error.c_str());
+    ImGui::TextColored(manage ? kWarn : kOff, "%s", error.empty() ? TR("No Bluetooth adapter found") : error.c_str());
     return;
   }
-  if (!manage) { ImGui::TextDisabled("Power and channels over Bluetooth"); return; }
-  if (bm.value("scanning", false)) ImGui::TextDisabled("Scanning...");
+  if (!manage) { ImGui::TextDisabled(TR("Power and channels over Bluetooth")); return; }
+  if (bm.value("scanning", false)) ImGui::TextDisabled(TR("Scanning..."));
   else if (!error.empty()) ImGui::TextColored(kWarn, "%s", error.c_str());
   else {
     int found = 0, linked = 0;
     if (const auto st = bm.find("stations"); st != bm.end() && st->is_array())
       for (const auto& x : *st) { ++found; linked += !x.value("serial", std::string()).empty(); }
-    ImGui::TextDisabled("%d found, %d in this room", found, linked);
+    ImGui::TextDisabled(TR("%d found, %d in this room"), found, linked);
   }
   bool power = bm.value("autoPower", false);
-  if (ImGui::Checkbox("Turn on and off with openhouse", &power))
-    Send(json{{"cmd", "baseStations"}, {"autoPower", power}}.dump(), "Base station power with openhouse");
+  if (ImGui::Checkbox(TR("Turn on and off with openhouse"), &power))
+    Send(json{{"cmd", "baseStations"}, {"autoPower", power}}.dump(), TR("Base station power with openhouse"));
   if (power) {
     ImGui::SameLine();
-    ImGui::TextDisabled("2.0 stations:");
+    ImGui::TextDisabled(TR("2.0 stations:"));
     ImGui::SameLine();
     const bool off = bm.value("sleep", std::string("standby")) == "off";
-    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7);
-    if (ImGui::BeginCombo("##sleep", off ? "Off" : "Standby")) {
-      if (ImGui::Selectable("Standby", !off)) Send(json{{"cmd", "baseStations"}, {"sleep", "standby"}}.dump(), "2.0 stations to standby");
-      if (ImGui::Selectable("Off", off)) Send(json{{"cmd", "baseStations"}, {"sleep", "off"}}.dump(), "2.0 stations off");
+    ImGui::SetNextItemWidth(std::max(ImGui::CalcTextSize(TR("Standby")).x, ImGui::CalcTextSize(TR("Off")).x) + ImGui::GetFrameHeight() + ImGui::GetStyle().FramePadding.x * 2);
+    if (ImGui::BeginCombo("##sleep", off ? TR("Off") : TR("Standby"))) {
+      if (ImGui::Selectable(TR("Standby"), !off)) Send(json{{"cmd", "baseStations"}, {"sleep", "standby"}}.dump(), TR("2.0 stations to standby"));
+      if (ImGui::Selectable(TR("Off"), off)) Send(json{{"cmd", "baseStations"}, {"sleep", "off"}}.dump(), TR("2.0 stations off"));
       ImGui::EndCombo();
     }
   }
@@ -992,11 +998,11 @@ void Ui::BaseManagementBar() {
     for (const auto& b : s.bases)
       if (!BleStation(bm, b.serial).empty()) Send(json{{"cmd", "basePower"}, {"serial", b.serial}, {"state", state}}.dump(), what);
   };
-  if (ImGui::Button("All on")) all("on", "Base stations on");
+  if (ImGui::Button(TR("All on"))) all("on", TR("Base stations on"));
   ImGui::SameLine();
-  if (ImGui::Button("All off")) all("off", "Base stations off");
+  if (ImGui::Button(TR("All off"))) all("off", TR("Base stations off"));
   ImGui::SameLine();
-  if (ImGui::Button("Scan again")) Send(R"({"cmd":"baseScan"})", "Base station scan");
+  if (ImGui::Button(TR("Scan again"))) Send(R"({"cmd":"baseScan"})", "Base station scan");
   ImGui::Spacing();
 }
 
@@ -1005,22 +1011,23 @@ void Ui::BasePowerSummary(const std::function<std::string(const std::string&)>& 
   const State& s = client_.Current();
   const json bm = BaseManagement(s);
   if (!bm.is_object() || !bm.value("manage", false)) return;
-  if (!bm.value("adapter", false)) { ImGui::TextColored(kWarn, "%s", next("Base stations: no Bluetooth adapter").c_str()); return; }
+  if (!bm.value("adapter", false)) { ImGui::TextColored(kWarn, "%s", next(TR("Base stations: no Bluetooth adapter")).c_str()); return; }
   bool first = true;
   for (const auto& b : s.bases) {
     const json x = BleStation(bm, b.serial);
     const bool lit = BaseLit(s, b.serial);
     std::string state;
     ImVec4 c = kOff;
-    if (x.empty()) state = lit ? "on" : "not found";
+    bool on = false;
+    if (x.empty()) state = lit ? TR("on") : TR("not found"), on = lit;
     else if (x.value("busy", false)) {
       const std::string a = x.value("action", std::string());
-      state = a == "turned on" ? "turning on..." : a == "turned off" ? "turning off..." : a == "put in standby" ? "going to standby..." : a + "...";
+      state = a == "turned on" ? TR("turning on...") : a == "turned off" ? TR("turning off...") : a == "put in standby" ? TR("going to standby...") : a + "...";
       c = kInfo;
-    } else if (!x.value("ok", true)) state = "failed", c = kBad;
-    else state = lit ? "on" : "dark";
-    if (state == "on") c = kGood;
-    const std::string text = std::string(first ? "Base stations: " : "") + Short(b.serial) + " " + state;
+    } else if (!x.value("ok", true)) state = TR("failed"), c = kBad;
+    else state = lit ? TR("on") : TR("dark"), on = lit;
+    if (on) c = kGood;
+    const std::string text = first ? lh::i18n::Fmt(TR("Base stations: %s %s"), Short(b.serial).c_str(), state.c_str()) : Short(b.serial) + " " + state;
     ImGui::TextColored(c, "%s", next(text).c_str());
     first = false;
   }
@@ -1030,37 +1037,37 @@ void Ui::BasePowerControls(const Base& base) {
   const State& s = client_.Current();
   const json bm = BaseManagement(s);
   if (!bm.is_object() || !bm.value("manage", false)) return;
-  ImGui::SeparatorText("Power");
+  ImGui::SeparatorText(TR("Power"));
   const json st = BleStation(bm, base.serial);
   const bool lit = BaseLit(s, base.serial);
   if (st.empty()) {
-    ImGui::TextColored(lit ? kGood : kOff, "%s", lit ? "On" : "Off or out of reach");
-    ImGui::TextDisabled("%s", bm.value("scanned", false) ? "Not found over Bluetooth" : "Looking for it over Bluetooth...");
+    ImGui::TextColored(lit ? kGood : kOff, "%s", lit ? TR("On") : TR("Off or out of reach"));
+    ImGui::TextDisabled("%s", bm.value(NOTR("scanned"), false) ? TR("Not found over Bluetooth") : TR("Looking for it over Bluetooth..."));
     return;
   }
   const bool busy = st.value("busy", false), ok = st.value("ok", true);
   const std::string action = st.value("action", std::string()), err = st.value("error", std::string());
-  ImGui::TextColored(lit ? kGood : kOff, "%s", lit ? "On" : "Dark");
+  ImGui::TextColored(lit ? kGood : kOff, "%s", lit ? TR("On") : TR("Dark"));
   ImGui::SameLine();
-  ImGui::TextDisabled("Bluetooth: %s", st.value("name", std::string()).c_str());
-  if (busy) ImGui::TextColored(kInfo, "Sending: %s...", action.c_str());
-  else if (!ok) ImGui::TextColored(kBad, "%s failed: %s", action.c_str(), err.c_str());
-  else if (!action.empty()) ImGui::TextDisabled("Last: %s", action.c_str());
+  ImGui::TextDisabled(TR("Bluetooth: %s"), st.value(NOTR("name"), std::string()).c_str());
+  if (busy) ImGui::TextColored(kInfo, TR("Sending: %s..."), action.c_str());
+  else if (!ok) ImGui::TextColored(kBad, TR("%s failed: %s"), action.c_str(), err.c_str());
+  else if (!action.empty()) ImGui::TextDisabled(TR("Last: %s"), action.c_str());
   const auto power = [&](const char* label, const char* state) {
     if (ImGui::Button(label)) Send(json{{"cmd", "basePower"}, {"serial", base.serial}, {"state", state}}.dump(), std::string(label) + " " + base.serial);
   };
   ImGui::BeginDisabled(busy);
-  power("On", "on");
+  power(TR("On"), "on");
   ImGui::SameLine();
-  if (base.lh2) { power("Standby", "standby"); ImGui::SameLine(); }
-  power("Off", "off");
+  if (base.lh2) { power(TR("Standby"), "standby"); ImGui::SameLine(); }
+  power(TR("Off"), "off");
   if (base.lh2) {
     ImGui::SameLine();
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
-    if (ImGui::BeginCombo("Channel", base.channel.empty() ? "?" : base.channel.c_str())) {
+    if (ImGui::BeginCombo(TR("Channel"), base.channel.empty() ? "?" : base.channel.c_str())) {
       for (int ch = 1; ch <= 16; ++ch)
         if (ImGui::Selectable(std::to_string(ch).c_str(), base.channel == std::to_string(ch)))
-          Send(json{{"cmd", "baseChannel"}, {"serial", base.serial}, {"channel", ch}}.dump(), "Channel " + std::to_string(ch) + " " + base.serial);
+          Send(json{{"cmd", "baseChannel"}, {"serial", base.serial}, {"channel", ch}}.dump(), lh::i18n::Fmt(TR("Channel %d %s"), ch, base.serial.c_str()));
       ImGui::EndCombo();
     }
   }
@@ -1068,10 +1075,10 @@ void Ui::BasePowerControls(const Base& base) {
 }
 
 void Ui::Bases() {
-  Title("Base stations", lh::ui::Icon::BaseStation);
+  Title(TR("Base stations"), lh::ui::Icon::BaseStation);
   BaseManagementBar();
   const State& s = client_.Current();
-  if (s.bases.empty()) { ImGui::TextDisabled("No base stations"); return; }
+  if (s.bases.empty()) { ImGui::TextDisabled(TR("No base stations")); return; }
   const float listWidth = ImGui::GetFontSize() * 20;
   ImGui::BeginChild("base-list", ImVec2(listWidth, 0), ImGuiChildFlags_Borders);
   for (const auto& b : s.bases) {
@@ -1079,7 +1086,7 @@ void Ui::Bases() {
     ImGui::PushID(b.serial.c_str());
     Dot(BaseColor(b));
     char label[96];
-    std::snprintf(label, sizeof label, "%s\n%s  %s", b.channel.empty() ? "Channel ?" : ("Channel " + b.channel).c_str(),
+    std::snprintf(label, sizeof label, "%s\n%s  %s", b.channel.empty() ? TR("Channel ?") : lh::i18n::Fmt(TR("Channel %s"), b.channel.c_str()).c_str(),
                   b.serial.c_str(), IsLh2(b) ? "2.0" : "1.0");
     if (ImGui::Selectable(label, selectedBase_ == b.serial, ImGuiSelectableFlags_None, ImVec2(0, ImGui::GetTextLineHeight() * 2.2f)))
       selectedBase_ = b.serial;
@@ -1090,40 +1097,40 @@ void Ui::Bases() {
   ImGui::BeginChild("base", ImVec2(0, 0), ImGuiChildFlags_Borders);
   const Base* b = nullptr;
   for (const auto& x : s.bases) if (x.serial == selectedBase_) b = &x;
-  if (!b) { ImGui::TextDisabled("No base station selected"); ImGui::EndChild(); return; }
+  if (!b) { ImGui::TextDisabled(TR("No base station selected")); ImGui::EndChild(); return; }
   ImGui::PushFont(g_title);
   ImGui::TextUnformatted(BaseName(s, b->serial).c_str());
   ImGui::PopFont();
-  ImGui::TextDisabled("%s, Lighthouse %s", b->serial.c_str(), IsLh2(*b) ? "2.0" : "1.0");
+  ImGui::TextDisabled(TR("%s, Lighthouse %s"), b->serial.c_str(), IsLh2(*b) ? "2.0" : "1.0");
   ImGui::Spacing();
   if (BeginFacts("facts")) {
     ImGui::TableNextRow();
     ImGui::TableNextColumn();
-    ImGui::TextDisabled("Placement");
+    ImGui::TextDisabled(TR("Placement"));
     ImGui::TableNextColumn();
     ImGui::TextColored(BaseColor(*b), "%s", BaseStatus(*b, s.room.settleSigma).c_str());
-    Row("Seen", "%s", b->seen ? "Yes" : "No");
-    Row("Uncertainty", "%.1f mm", b->sigma * 1000);
-    Row("Keyframes", "%d", b->observations);
-    if (b->placed) Row("Position", "%.3f  %.3f  %.3f m", b->p[0], b->p[1], b->p[2]);
-    Row("Mode", "%d", b->mode);
-    if (b->faults) Row("Faults", "0x%02x", b->faults);
-    else Row("Faults", "None");
+    Row(TR("Seen"), "%s", b->seen ? TR("Yes") : TR("No"));
+    Row(TR("Uncertainty"), TR("%.1f mm"), b->sigma * 1000);
+    Row(TR("Keyframes"), "%d", b->observations);
+    if (b->placed) Row(TR("Position"), "%.3f  %.3f  %.3f m", b->p[0], b->p[1], b->p[2]);
+    Row(TR("Mode"), "%d", b->mode);
+    if (b->faults) Row(TR("Faults"), "0x%02x", b->faults);
+    else Row(TR("Faults"), TR("None"));
     ImGui::EndTable();
   }
   BasePowerControls(*b);
   // Managed: the channel goes through the driver's helper (above), not the overlay's own Bluetooth.
   if (!BaseManagement(s).value("manage", false)) BaseChannelControls(*b);
-  ImGui::SeparatorText("Seen by");
+  ImGui::SeparatorText(TR("Seen by"));
   bool any = false;
   for (const auto& d : s.devices)
     for (const auto& c : d.coverage)
       if (c.base == b->serial && c.frames > 0) {
         any = true;
         Dot(DeviceColor(d), 4);
-        ImGui::Text("%s %s: %.1f sensors, %d sweeps", DeviceName(d).c_str(), Short(d.serial).c_str(), c.sensors, c.frames);
+        ImGui::Text(TR("%s %s: %.1f sensors, %d sweeps"), DeviceName(d).c_str(), Short(d.serial).c_str(), c.sensors, c.frames);
       }
-  if (!any) ImGui::TextDisabled("None");
+  if (!any) ImGui::TextDisabled(TR("None"));
   ImGui::EndChild();
 }
 
@@ -1158,11 +1165,11 @@ void InlineIcon(lh::ui::Icon icon, const ImVec4& color) {
 }
 const char* BoardName(int board) {
   switch (board) {
-    case 0: return "Pro Micro";
-    case 1: return "Holyiot";
-    case 2: return "PCA10059";
-    case 3: return "Kuroshin";
-    default: return "Dongle";
+    case 0: return TR("Pro Micro");
+    case 1: return TR("Holyiot");
+    case 2: return TR("PCA10059");
+    case 3: return TR("Kuroshin");
+    default: return TR("Dongle");
   }
 }
 // "OHDG-1B0DBC9CC3294DA2" -> "1B0DBC9C"
@@ -1207,7 +1214,7 @@ std::vector<Ui::RepeaterView> Ui::Repeaters(const State& s) const {
         out.push_back({});
         v = &out.back();
         v->key = p.serial.empty() ? serial + "/" + std::to_string(p.id) : p.serial;
-        v->name = p.serial.empty() ? "Repeater " + std::to_string(p.id + 1) : DongleName(p.board, p.serial);
+        v->name = p.serial.empty() ? lh::i18n::Fmt(TR("Repeater %d"), p.id + 1) : DongleName(p.board, p.serial);
         v->wired = false;
         v->hearsMain = p.hearsMainRssi;
         v->state = p.wireless ? p.state : -1;
@@ -1236,29 +1243,29 @@ void Ui::RepeaterLine(const RepeaterView& v) {
   InlineIcon(v.wired ? lh::ui::Icon::Wire : lh::ui::Icon::Wireless, kOff);
   ImGui::TextUnformatted(v.name.c_str());
   ImGui::TableNextColumn();
-  if (v.main.empty()) ImGui::TextDisabled("-"); else ImGui::TextDisabled("for %s", v.main.c_str());
+  if (v.main.empty()) ImGui::TextDisabled("-"); else ImGui::TextDisabled(TR("for %s"), v.main.c_str());
   ImGui::TableNextColumn();
   ImVec4 c = kInfo;
-  std::string word = "Standby";
-  if (v.state == 0) { c = kWarn; word = "Looking for a dongle"; }
-  else if (v.notAnswering) { c = kBad; word = "Not answering"; }
-  else if (v.weak) { c = kWarn; word = "Weak signal, move it closer"; }
-  else if (v.useless) { c = kWarn; word = "Not helping here"; }
-  else if (v.state == 2 || v.relaying) { c = kGood; word = "Relaying"; }
+  std::string word = TR("Standby");
+  if (v.state == 0) { c = kWarn; word = TR("Looking for a dongle"); }
+  else if (v.notAnswering) { c = kBad; word = TR("Not answering"); }
+  else if (v.weak) { c = kWarn; word = TR("Weak signal, move it closer"); }
+  else if (v.useless) { c = kWarn; word = TR("Not helping here"); }
+  else if (v.state == 2 || v.relaying) { c = kGood; word = TR("Relaying"); }
   Dot(c, em * 0.28f);
   ImGui::TextColored(c, "%s", word.c_str());
   if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) {
-    std::string t = v.wired ? "Plugged in here" : "Wireless";
-    if (!v.main.empty()) t += ", for " + v.main;
-    if (v.hearsMain) t += "\nHears the dongle at " + std::to_string(v.hearsMain) + " dBm";
-    if (v.heard) t += "\nHeard by the dongle at " + std::to_string(v.heard) + " dBm";
+    std::string t = v.wired ? TR("Plugged in here") : TR("Wireless");
+    if (!v.main.empty()) t += lh::i18n::Fmt(TR(", for %s"), v.main.c_str());
+    if (v.hearsMain) t += "\n" + lh::i18n::Fmt(TR("Hears the dongle at %d dBm"), v.hearsMain);
+    if (v.heard) t += "\n" + lh::i18n::Fmt(TR("Heard by the dongle at %d dBm"), v.heard);
     if (v.relaying) {
       char b[80];
-      std::snprintf(b, sizeof b, "\n%.0f answers/s back", v.answersPerSec);
+      std::snprintf(b, sizeof b, TR("\n%.0f answers/s back"), v.answersPerSec);
       t += b;
-      if (v.answeredShare >= 0) { std::snprintf(b, sizeof b, ", answers %.0f%% of what it's asked", 100 * v.answeredShare); t += b; }
+      if (v.answeredShare >= 0) { std::snprintf(b, sizeof b, TR(", answers %.0f%% of what it's asked"), 100 * v.answeredShare); t += b; }
     }
-    else t += "\nStandby: the devices lose nothing, so it isn't needed";
+    else t += TR("\nStandby: the devices lose nothing, so it isn't needed");
     ImGui::SetTooltip("%s", t.c_str());
   }
   ImGui::TableNextColumn();
@@ -1277,7 +1284,7 @@ void Ui::CheckRepeaters(const State& s) {
     const auto told = weakTold_.find(v.key);
     if (now_ - since >= 5 && (told == weakTold_.end() || now_ - told->second > 600)) {
       weakTold_[v.key] = now_;
-      alerts_.push_back(v.main + " and " + v.name + " have low signal, bring them closer");
+      alerts_.push_back(lh::i18n::Fmt(TR("%s and %s have low signal, bring them closer"), v.main.c_str(), v.name.c_str()));
     }
   }
 }
@@ -1292,7 +1299,7 @@ void Ui::CheckBaseWaking(const State& s) {
   if (bm.is_object())
     if (const auto st = bm.find("stations"); st != bm.end() && st->is_array())
       for (const auto& x : *st) waking |= x.value("busy", false) && x.value("action", std::string()) == "turned on";
-  if (waking && !baseWaking_) alerts_.push_back("Base stations waking up...");
+  if (waking && !baseWaking_) alerts_.push_back(TR("Base stations waking up..."));
   baseWaking_ = waking;
 }
 
@@ -1317,8 +1324,7 @@ void Ui::CheckInterference(const State& s) {
     lossSeen_[dongle] = now_;
     if (c.strong >= 1 && avg >= kLoss && now_ - interferenceTold_ >= kEvery) {
       interferenceTold_ = now_;
-      alerts_.push_back("Doorman Dongle " + dongle.substr(5, 4) + " is getting interference. Move it away from Wi-Fi routers, "
-                        "speakers and other wireless devices.");
+      alerts_.push_back(lh::i18n::Fmt(TR("Doorman Dongle %s has interference. Move it away from Wi-Fi routers and other wireless devices"), dongle.substr(5, 4).c_str()));
     }
   }
   for (auto it = lossAvg_.begin(); it != lossAvg_.end();)   // unplugged or nothing connected: start over
@@ -1326,29 +1332,29 @@ void Ui::CheckInterference(const State& s) {
 }
 
 void Ui::Dongles() {
-  Title("Dongles", lh::ui::Icon::Dongle);
+  Title(TR("Dongles"), lh::ui::Icon::Dongle);
   const State& s = client_.Current();
-  if (s.receivers.empty()) { ImGui::TextDisabled("No dongles"); return; }
+  if (s.receivers.empty()) { ImGui::TextDisabled(TR("No dongles")); return; }
   const float em = ImGui::GetFontSize();
   auto deviceName = [&](const std::string& serial) {
     for (const auto& d : s.devices) if (d.serial == serial) return DeviceName(d) + "  " + Short(serial);
     return serial;
   };
   auto pairButton = [&](const Receiver& r) {
-    if (ImGui::SmallButton("Pair")) Send(json{{"cmd", "pair"}, {"receiver", r.serial}, {"seconds", 30}}.dump(), "Pairing on " + r.serial);
-    Tip("Hold the device's power button until it blinks");
+    if (ImGui::SmallButton(TR("Pair"))) Send(json{{"cmd", "pair"}, {"receiver", r.serial}, {"seconds", 30}}.dump(), lh::i18n::Fmt(TR("Pairing on %s"), r.serial.c_str()));
+    Tip(TR("Hold the device's power button until it blinks"));
   };
   ImGui::BeginChild("dongles", ImVec2(0, 0));
 
   const auto reps = Repeaters(s);
   if (!reps.empty()) {
-    ImGui::SeparatorText("Repeaters");
+    ImGui::SeparatorText(TR("Repeaters"));
     if (ImGui::BeginTable("repeaters", 4, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_PadOuterX)) {
       const float line = ImGui::GetTextLineHeight() + ImGui::GetStyle().ItemSpacing.x;   // the icon before the name
-      ImGui::TableSetupColumn("Repeater", ImGuiTableColumnFlags_WidthFixed, line + ImGui::CalcTextSize("PCA10059 00000000").x + em);
-      ImGui::TableSetupColumn("For", ImGuiTableColumnFlags_WidthFixed, ImGui::CalcTextSize("for PCA10059 00000000").x + em);
-      ImGui::TableSetupColumn("Status", ImGuiTableColumnFlags_WidthStretch);
-      ImGui::TableSetupColumn("Signal", ImGuiTableColumnFlags_WidthFixed, em * 2.5f);
+      ImGui::TableSetupColumn(TR("Repeater"), ImGuiTableColumnFlags_WidthFixed, line + ImGui::CalcTextSize(TR("PCA10059 00000000")).x + em);
+      ImGui::TableSetupColumn(TR("For"), ImGuiTableColumnFlags_WidthFixed, ImGui::CalcTextSize(TR("for PCA10059 00000000")).x + em);
+      ImGui::TableSetupColumn(TR("Status"), ImGuiTableColumnFlags_WidthStretch);
+      ImGui::TableSetupColumn(TR("Signal"), ImGuiTableColumnFlags_WidthFixed, em * 2.5f);
       for (const auto& v : reps) { ImGui::PushID(v.key.c_str()); RepeaterLine(v); ImGui::PopID(); }
       ImGui::EndTable();
     }
@@ -1376,15 +1382,15 @@ void Ui::Dongles() {
     ImGui::PushID(dongle.c_str());
     char head[160];
     const std::string name = DongleName(info ? info->board : -1, dongle);
-    if (repeating) std::snprintf(head, sizeof head, "%s   repeater###card", name.c_str());
-    else if (linked) std::snprintf(head, sizeof head, "%s   %d connected, %.1f kB/s###card", name.c_str(), linked, kbps);
-    else std::snprintf(head, sizeof head, "%s   none connected###card", name.c_str());
+    if (repeating) std::snprintf(head, sizeof head, TR("%s   repeater###card"), name.c_str());
+    else if (linked) std::snprintf(head, sizeof head, TR("%s   %d connected, %.1f kB/s###card"), name.c_str(), linked, kbps);
+    else std::snprintf(head, sizeof head, TR("%s   none connected###card"), name.c_str());
     const bool open = ImGui::CollapsingHeader(head, ImGuiTreeNodeFlags_DefaultOpen);
     if (open && repeating) {
       // In use as a repeater (shown above too): how to have it back as a dongle.
       Dot(kInfo, em * 0.28f);
-      if (info->autoRole) ImGui::TextColored(kInfo, "Acting as a repeater right now. Pair a device or turn on a paired one to use it as a dongle.");
-      else ImGui::TextColored(kInfo, "Set up as a repeater.");
+      if (info->autoRole) ImGui::TextColored(kInfo, TR("Working as a repeater. Turn on a paired device to use it as a dongle"));
+      else ImGui::TextColored(kInfo, TR("Set up as a repeater."));
       if (info->autoRole && empty) {
         ImGui::PushID("empty");
         pairButton(*empty);
@@ -1393,25 +1399,25 @@ void Ui::Dongles() {
     } else if (open) {
       const ImGuiTableFlags flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_PadOuterX;
       if (paired && ImGui::BeginTable("slots", 4, flags)) {
-        ImGui::TableSetupColumn("Device", ImGuiTableColumnFlags_WidthStretch);
-        ImGui::TableSetupColumn("Signal", ImGuiTableColumnFlags_WidthFixed, em * 2.5f);
-        ImGui::TableSetupColumn("Loss", ImGuiTableColumnFlags_WidthFixed, em * 3.5f);
+        ImGui::TableSetupColumn(TR("Device"), ImGuiTableColumnFlags_WidthStretch);
+        ImGui::TableSetupColumn(TR("Signal"), ImGuiTableColumnFlags_WidthFixed, em * 2.5f);
+        ImGui::TableSetupColumn(TR("Loss"), ImGuiTableColumnFlags_WidthFixed, em * 3.5f);
         ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, em * 3.2f);
         for (const Receiver* r : slots) {
           if (!r->paired) continue;
           ImGui::PushID(r->slot);
           ImGui::TableNextRow();
           ImGui::TableNextColumn();
-          if (!r->linked) { Dot(kOff, em * 0.28f); ImGui::TextDisabled("%s", r->connected.empty() ? "Off" : deviceName(r->connected).c_str()); }
-          else { Dot(kGood, em * 0.28f); ImGui::TextUnformatted(r->connected.empty() ? "Connecting" : deviceName(r->connected).c_str()); }
+          if (!r->linked) { Dot(kOff, em * 0.28f); ImGui::TextDisabled("%s", r->connected.empty() ? TR("Off") : deviceName(r->connected).c_str()); }
+          else { Dot(kGood, em * 0.28f); ImGui::TextUnformatted(r->connected.empty() ? TR("Connecting") : deviceName(r->connected).c_str()); }
           if (r->linked && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) {
             char t[320];
-            int k = std::snprintf(t, sizeof t, "Slot %d\n%d dBm at the dongle, %d at the device\n%.1f kB/s", r->slot + 1, r->rssiDongle,
+            int k = std::snprintf(t, sizeof t, TR("Slot %d\n%d dBm at the dongle, %d at the device\n%.1f kB/s"), r->slot + 1, r->rssiDongle,
                                   r->rssiDevice, r->kBytesPerSec);
-            if (r->drops >= 0.05) k += std::snprintf(t + k, sizeof t - size_t(k), "\n%.1f drops/s", r->drops);
-            if (r->viaRepeater >= 0.5) k += std::snprintf(t + k, sizeof t - size_t(k), "\n%.0f answers/s from a repeater (%.0f%%)", r->viaRepeater, r->viaRepeaterShare);
-            if (r->lossAlone >= 0) k += std::snprintf(t + k, sizeof t - size_t(k), "\nLoss without repeaters %.1f%%", r->lossAlone);
-            if (r->radio) std::snprintf(t + k, sizeof t - size_t(k), "\nRadio %08X%s", r->radio, r->radioOld ? ", needs an update" : "");
+            if (r->drops >= 0.05) k += std::snprintf(t + k, sizeof t - size_t(k), TR("\n%.1f drops/s"), r->drops);
+            if (r->viaRepeater >= 0.5) k += std::snprintf(t + k, sizeof t - size_t(k), TR("\n%.0f answers/s from a repeater (%.0f%%)"), r->viaRepeater, r->viaRepeaterShare);
+            if (r->lossAlone >= 0) k += std::snprintf(t + k, sizeof t - size_t(k), TR("\nLoss without repeaters %.1f%%"), r->lossAlone);
+            if (r->radio) std::snprintf(t + k, sizeof t - size_t(k), TR("\nRadio %08X%s"), r->radio, r->radioOld ? TR(", needs an update") : "");
             ImGui::SetTooltip("%s", t);
           }
           ImGui::TableNextColumn();
@@ -1427,19 +1433,19 @@ void Ui::Dongles() {
         ImGui::EndTable();
       }
       if (empty) {
-        ImGui::TextDisabled("%d empty", int(slots.size()) - paired);
+        ImGui::TextDisabled(TR("%d empty"), int(slots.size()) - paired);
         ImGui::SameLine();
         ImGui::PushID("empty");
         pairButton(*empty);
         ImGui::PopID();
       }
-      if (const int fw = slots.front()->firmware; fw && slots.front()->firmwareOld) ImGui::TextColored(kWarn, "Firmware %04X, needs an update", fw);
+      if (const int fw = slots.front()->firmware; fw && slots.front()->firmwareOld) ImGui::TextColored(kWarn, TR("Firmware %04X, needs an update"), fw);
     }
     ImGui::PopID();
   }
 
   if (!watchman.empty()) {
-    if (ImGui::CollapsingHeader("Valve and HTC dongles", ImGuiTreeNodeFlags_DefaultOpen)) {
+    if (ImGui::CollapsingHeader(TR("Valve and HTC dongles"), ImGuiTreeNodeFlags_DefaultOpen)) {
       for (const Receiver* r : watchman) {
         ImGui::PushID(r->serial.c_str());
         ImGui::TextUnformatted(r->connected.empty() ? Short(r->serial).c_str() : deviceName(r->connected).c_str());
@@ -1453,7 +1459,7 @@ void Ui::Dongles() {
 }
 
 void Ui::Map() {
-  Title("Room map", lh::ui::Icon::Map);
+  Title(TR("Room map"), lh::ui::Icon::Map);
   const State& s = client_.Current();
   const json st = Settings(s);
   const float bar = ImGui::GetFrameHeight() * 1.25f + ImGui::GetStyle().ItemSpacing.y;
@@ -1467,9 +1473,9 @@ void Ui::Map() {
   const float buttonWidth = ImGui::GetFontSize() * 12;
   const float progressWidth = ImGui::GetContentRegionAvail().x - buttonWidth - ImGui::GetStyle().ItemSpacing.x;
   char text[96];
-  if (!client_.Connected()) std::snprintf(text, sizeof text, "Not connected");
-  else if (seen == 0) std::snprintf(text, sizeof text, "No base stations seen");
-  else std::snprintf(text, sizeof text, "%s: %d / %d base stations placed", s.room.settled ? "Ready" : "Learning", placed, seen);
+  if (!client_.Connected()) std::snprintf(text, sizeof text, TR("Not connected"));
+  else if (seen == 0) std::snprintf(text, sizeof text, TR("No base stations seen"));
+  else std::snprintf(text, sizeof text, TR("%s: %d / %d base stations placed"), s.room.settled ? TR("Ready") : TR("Learning"), placed, seen);
   const ImVec4 color = client_.Connected() && seen && s.room.settled ? kGood : kWarn;
   ImGui::PushStyleColor(ImGuiCol_PlotHistogram, color);
   ImGui::ProgressBar(seen ? float(placed) / float(seen) : 0.f, ImVec2(progressWidth, ImGui::GetFrameHeight() * 1.25f), text);
@@ -1479,28 +1485,28 @@ void Ui::Map() {
   const bool steamvr = st.value("steamvr", false);
   const bool available = client_.Connected() && st.value("calibration", json::object()).value("available", false);
   ImGui::BeginDisabled(!available || floorAt_ > 0);
-  if (BigButton("Calibrate floor", buttonWidth)) {
+  if (BigButton(TR("Calibrate floor"), buttonWidth)) {
     floorAt_ = now_ + 7;
-    ImGui::OpenPopup("Calibrate floor");
+    ImGui::OpenPopup(TR("Calibrate floor"));
   }
   ImGui::EndDisabled();
   if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) && !available) {
-    if (steamvr) ImGui::SetTooltip("Use SteamVR's Room Setup instead");
-    else if (client_.Connected()) ImGui::SetTooltip("The room isn't ready yet");
+    if (steamvr) ImGui::SetTooltip(TR("Use SteamVR's Room Setup instead"));
+    else if (client_.Connected()) ImGui::SetTooltip(TR("The room isn't ready yet"));
   }
   FloorCalibration();
 }
 
 void Ui::FloorCalibration() {
   if (floorAt_ <= 0) return;
-  if (!ImGui::IsPopupOpen("Calibrate floor")) ImGui::OpenPopup("Calibrate floor");
-  if (ImGui::BeginPopupModal("Calibrate floor", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove)) {
+  if (!ImGui::IsPopupOpen(TR("Calibrate floor"))) ImGui::OpenPopup(TR("Calibrate floor"));
+  if (ImGui::BeginPopupModal(TR("Calibrate floor"), nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove)) {
     const int left = std::max(0, int(std::ceil(floorAt_ - now_)));
-    ImGui::TextUnformatted("Put your controllers on the floor");
+    ImGui::TextUnformatted(TR("Put your controllers on the floor"));
     ImGui::PushFont(g_huge);
     ImGui::Text("%d", left);
     ImGui::PopFont();
-    if (BigButton("Cancel", ImGui::GetFontSize() * 10)) {
+    if (BigButton(TR("Cancel"), ImGui::GetFontSize() * 10)) {
       floorAt_ = 0;
       ImGui::CloseCurrentPopup();
     } else if (now_ >= floorAt_) {
@@ -1513,8 +1519,8 @@ void Ui::FloorCalibration() {
 }
 
 void Ui::SettingsPage() {
-  Title("Settings", lh::ui::Icon::Settings);
-  if (!client_.Connected() || !client_.HaveState()) { ImGui::TextDisabled("Not connected"); return; }
+  Title(TR("Settings"), lh::ui::Icon::Settings);
+  if (!client_.Connected() || !client_.HaveState()) { ImGui::TextDisabled(TR("Not connected")); return; }
   const json st = Settings(client_.Current());
   const bool steamvr = st.value("steamvr", false);
   auto set = [&](const char* key, const json& value, const std::string& what) {
@@ -1529,82 +1535,83 @@ void Ui::SettingsPage() {
     static std::map<std::string, float> editing;
     float v = editing.count(key) ? editing[key] : st.value(key, 60.f);
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 20);
-    if (ImGui::SliderFloat(label, &v, 0, 150, "%.0f ms")) editing[key] = std::round(v / 5) * 5;
+    if (ImGui::SliderFloat(label, &v, 0, 150, TR("%.0f ms"))) editing[key] = std::round(v / 5) * 5;
     Tip(help);
     if (ImGui::IsItemDeactivatedAfterEdit()) { set(key, editing[key], label); editing.erase(key); }
   };
-  ImGui::SeparatorText("Output");
-  slider("positionSmoothingMs", "Position smoothing", "Higher is steadier, lower reacts faster");
-  slider("rotationSmoothingMs", "Rotation smoothing", "Higher is steadier, lower reacts faster");
-  toggle("predictWithAcceleration", "Acceleration prediction", "Less lag on fast moves");
-  ImGui::SeparatorText("Mixed basestations (experimental)");
-  toggle("mixedLight", "Enabled");
+  ImGui::SeparatorText(TR("Output"));
+  slider("positionSmoothingMs", TR("Position smoothing"), TR("Higher is steadier, lower reacts faster"));
+  slider("rotationSmoothingMs", TR("Rotation smoothing"), TR("Higher is steadier, lower reacts faster"));
+  toggle("predictWithAcceleration", TR("Acceleration prediction"), TR("Less lag on fast moves"));
+  ImGui::SeparatorText(TR("Mixed basestations (experimental)"));
+  toggle("mixedLight", TR("Enabled"));
   ImGui::BeginDisabled(!st.value("mixedLight", false));
   ImGui::Indent();
-  toggle("mixedLightControllers", "Controllers use both kinds");
-  toggle("mixedLightTrackers", "Trackers use both kinds");
-  toggle("mixedLightScout", "Headset times the 2.0 stations", "Fewer blips");
-  toggle("mixedLightRotorReference", "Rotor reference", "The headset measures the 2.0 rotor wobble for the other devices");
-  toggle("mixedLightPreferLh2", "1.0 as fallback only", "Use 1.0 light only when 2.0 doesn't see a device well");
+  toggle("mixedLightControllers", TR("Controllers use both kinds"));
+  toggle("mixedLightTrackers", TR("Trackers use both kinds"));
+  toggle("mixedLightScout", TR("Headset times the 2.0 stations"), TR("Fewer blips"));
+  toggle("mixedLightRotorReference", TR("Rotor reference"), TR("The headset measures the 2.0 rotor wobble for the other devices"));
+  toggle("mixedLightPreferLh2", TR("1.0 as fallback only"), TR("Use 1.0 light only when 2.0 doesn't see a device well"));
   ImGui::Unindent();
   ImGui::EndDisabled();
-  ImGui::SeparatorText("Room");
+  ImGui::SeparatorText(TR("Room"));
   ImGui::BeginDisabled(!steamvr);
-  toggle("useSteamVRRooms", "Use SteamVR's rooms", "Restart SteamVR after changing it");
+  toggle("useSteamVRRooms", TR("Use SteamVR's rooms"), TR("Restart SteamVR after changing it"));
   ImGui::EndDisabled();
 }
 
 void Ui::Debug() {
-  Title("Debug", lh::ui::Icon::Debug);
+  Title(TR("Debug"), lh::ui::Icon::Debug);
   bool advanced = detail_ == viewer::Detail::Advanced;
-  if (ImGui::Checkbox("Advanced", &advanced)) detail_ = advanced ? viewer::Detail::Advanced : viewer::Detail::Basic;
+  if (ImGui::Checkbox(NOTR("Advanced"), &advanced)) detail_ = advanced ? viewer::Detail::Advanced : viewer::Detail::Basic;
   ImGui::SameLine();
-  ImGui::Checkbox("Debug logs", &logs_.Filter().debug);
+  ImGui::Checkbox(NOTR("Debug logs"), &logs_.Filter().debug);
   ImGui::SameLine();
-  ImGui::Checkbox("Hide multi", &logs_.Filter().hideMulti);
+  ImGui::Checkbox(NOTR("Hide multi"), &logs_.Filter().hideMulti);
   ImGui::SameLine();
-  ImGui::Checkbox("Hide 2.0", &logs_.Filter().hideLh2);
+  ImGui::Checkbox(NOTR("Hide 2.0"), &logs_.Filter().hideLh2);
   const State& s = client_.Current();
   const float top = ImGui::GetContentRegionAvail().y * 0.45f;
   ImGui::BeginChild("tables", ImVec2(0, top), ImGuiChildFlags_Borders);
-  if (ImGui::CollapsingHeader("Devices", ImGuiTreeNodeFlags_DefaultOpen)) viewer::DrawDevices(s, detail_);
-  if (ImGui::CollapsingHeader("Base stations", ImGuiTreeNodeFlags_DefaultOpen)) viewer::DrawBases(s, detail_);
-  if (ImGui::CollapsingHeader("Room")) {
-    ImGui::Text("%s, epoch %llu, %s, %llu resets this session", s.room.id.c_str(), s.room.epoch, s.room.settled ? "settled" : "settling",
+  if (ImGui::CollapsingHeader(NOTR("Devices"), ImGuiTreeNodeFlags_DefaultOpen)) viewer::DrawDevices(s, detail_);
+  if (ImGui::CollapsingHeader(NOTR("Base stations"), ImGuiTreeNodeFlags_DefaultOpen)) viewer::DrawBases(s, detail_);
+  if (ImGui::CollapsingHeader(NOTR("Room"))) {
+    ImGui::Text(NOTR("%s, epoch %llu, %s, %llu resets this session"), s.room.id.c_str(), s.room.epoch, s.room.settled ? NOTR("settled") : NOTR("settling"),
                 s.room.resets);
   }
-  if (ImGui::CollapsingHeader("Settings (raw)")) ImGui::TextWrapped("%s", Settings(s).dump(2).c_str());
+  if (ImGui::CollapsingHeader(NOTR("Settings (raw)"))) ImGui::TextWrapped("%s", Settings(s).dump(2).c_str());
   ImGui::EndChild();
-  ImGui::SeparatorText("Log");
+  ImGui::SeparatorText(NOTR("Log"));
   logs_.Draw(client_);
 }
 
 void Ui::About() {
-  Title("About", lh::ui::Icon::About);
-  ImGui::SeparatorText("openhouse");
-  ImGui::Text("Version: v%s", lh::kVersion);
-  ImGui::Text("Driver: %s", client_.Connected() ? (client_.Version().empty() ? "?" : ("v" + client_.Version()).c_str()) : "Not connected");
-  ImGui::SeparatorText("Updates");
-  if (update_.Disabled()) ImGui::TextDisabled("Disabled (OPENHOUSE_NO_UPDATE_CHECK)");
-  else if (update_.Busy()) ImGui::TextDisabled("Checking...");
-  else if (update_.Done() && update_.Latest().empty()) ImGui::TextColored(kWarn, "Couldn't check");
-  else if (update_.Done() && update_.Newer()) ImGui::TextColored(kAccent, "Update available: %s", update_.Latest().c_str());
-  else if (update_.Done() && update_.Unknown()) ImGui::TextColored(kWarn, "Can't compare this build with %s", update_.Latest().c_str());
-  else if (update_.Done()) ImGui::TextColored(kGood, "Up to date");
+  Title(TR("About"), lh::ui::Icon::About);
+  ImGui::SeparatorText(NOTR("openhouse"));
+  ImGui::Text(TR("Version: v%s"), lh::kVersion);
+  ImGui::Text(TR("Driver: %s"), client_.Connected() ? (client_.Version().empty() ? "?" : ("v" + client_.Version()).c_str()) : TR("Not connected"));
+  lh::ui::LanguagePicker();
+  ImGui::SeparatorText(TR("Updates"));
+  if (update_.Disabled()) ImGui::TextDisabled(TR("Disabled (OPENHOUSE_NO_UPDATE_CHECK)"));
+  else if (update_.Busy()) ImGui::TextDisabled(TR("Checking..."));
+  else if (update_.Done() && update_.Latest().empty()) ImGui::TextColored(kWarn, TR("Couldn't check"));
+  else if (update_.Done() && update_.Newer()) ImGui::TextColored(kAccent, TR("Update available: %s"), update_.Latest().c_str());
+  else if (update_.Done() && update_.Unknown()) ImGui::TextColored(kWarn, TR("Can't compare this build with %s"), update_.Latest().c_str());
+  else if (update_.Done()) ImGui::TextColored(kGood, TR("Up to date"));
   if (!update_.Disabled()) {
     ImGui::BeginDisabled(update_.Busy());
-    if (BigButton("Check")) update_.Start();
+    if (BigButton(TR("Check"))) update_.Start();
     ImGui::EndDisabled();
     ImGui::SameLine();
   }
   if (update_.Done() && update_.Unknown()) {
-    if (BigButton("Reinstall")) update_.OpenLatestRelease();
+    if (BigButton(TR("Reinstall"))) update_.OpenLatestRelease();
     ImGui::SameLine();
   }
-  if (BigButton("Open GitHub Releases")) UpdateCheck::OpenReleasesPage();
+  if (BigButton(TR("Open GitHub Releases"))) UpdateCheck::OpenReleasesPage();
   if (!inVR_) {
     ImGui::Spacing();
-    if (BigButton("Quit")) quit_ = true;
+    if (BigButton(TR("Quit"))) quit_ = true;
   }
 }
 

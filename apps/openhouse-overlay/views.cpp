@@ -1,3 +1,4 @@
+#include "common/i18n.hpp"
 #include "views.hpp"
 
 #include <algorithm>
@@ -341,7 +342,7 @@ void DrawMap(const State& s) {
   }
   draw->PopClipRect();
   draw->AddText({cam.origin.x + 8, cam.origin.y + 6}, IM_COL32(140, 146, 154, 255),
-                "Drag: orbit   Right-drag: pan   Scroll: zoom   Double-click: fit   (1 m grid)");
+                TR("Drag: orbit   Right-drag: pan   Scroll: zoom   Double-click: fit   (1 m grid)"));
 }
 
 }  // namespace openhouse::viewer

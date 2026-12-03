@@ -145,7 +145,7 @@ class Ui {
   bool RuntimesClosed();
   bool DeviceAccess();  // Linux: draws the udev notice; true when this user can open devices  // draws the "close SteamVR" notice; true when nothing is running
   void Back(Page to);
-  bool BackButton(const char* label = "< Back");  // Back's button, for a step back within a page
+  bool BackButton(const char* label = nullptr);  // Back's button, for a step back within a page
 
   void Home();
   void InstallPage(bool install);

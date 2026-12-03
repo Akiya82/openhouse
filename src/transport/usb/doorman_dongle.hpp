@@ -394,10 +394,18 @@ class DoormanDongle {
   bool repInWindow_ = false;
   // In step with other dongles (cmd 0x44, firmware 0x0035+): read once a second, changes logged, so a report shows
   // whether loss on every slot at once lines up with the dongles losing step.
-  void OnSyncStatus(const uint8_t* d);
+  void OnSyncStatus(double now, const uint8_t* d);
   int syncSeq_ = -1, syncMode_ = -1;
-  double nextSync_ = 0;
-  uint32_t syncLost_ = 0, syncBehind_ = 0, syncRoot_ = 0;
+  double nextSync_ = 0, nextSyncLog_ = 0;
+  struct SyncCounts { uint32_t windows = 0, heard = 0, lost = 0, behind = 0; };
+  SyncCounts syncCounts_, syncLogBase_;   // latest reply and the baseline for the 30 s line
+  struct SyncTiming {
+    uint8_t latest = 0, low = 0, high = 0;   // in 8 us units
+    unsigned changes = 0;
+    void Observe(uint8_t value);
+  };
+  SyncTiming syncSlot_, syncReserve_;
+  uint32_t syncRoot_ = 0;
   bool haveSync_ = false;
 };
 

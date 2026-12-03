@@ -813,7 +813,7 @@ void DoormanDongle::OnReport(double t, const uint8_t* r, int n, bool last) {
     }
   } else if (r[0] == kCmdSync && syncSeq_ >= 0 && r[1] == (syncSeq_ & 0xff)) {
     syncSeq_ = -1;
-    if (r[2] == 0 && n >= 3 + 34) OnSyncStatus(d);
+    if (r[2] == 0 && n >= 3 + 34) OnSyncStatus(t, d);
   } else if (r[0] == kCmdStats && r[2] == 0 && n >= 63 && statsSeq_ >= 0 && r[1] == (statsSeq_ & 0xff)) {
     Slot& s = slots_[statsSeq_ >> 8];
     statsSeq_ = -1;
@@ -1107,21 +1107,30 @@ void DoormanDongle::LogRepeaters(double now) {
   repLogNext_ = now + 30;
 }
 
-// cmd 0x44: [mode 0 alone / 1 leading / 2 following][rank][cycle][slot/8][count][error s16][corrections u32]
-// [leader lost u32][leader base u32][beacon lag][heard][windows u32][leader heard u32][cycle restarts u32][room/8]
-void DoormanDongle::OnSyncStatus(const uint8_t* d) {
+void DoormanDongle::SyncTiming::Observe(uint8_t value) {
+  changes += value != latest;
+  latest = value;
+  low = std::min(low, value);
+  high = std::max(high, value);
+}
+
+// cmd 0x44 (doorman/dongle-fw/src/link.c): [mode 0 alone / 1 leading / 2 following][rank][cycle]
+// [slot/8 us][count][error s16][corrections u32][leader lost u32][leader base u32][beacon lag][heard]
+// [listen windows u32][windows with an accepted leader beacon u32][cycle restarts u32][repeater reserve/8 us]
+void DoormanDongle::OnSyncStatus(double now, const uint8_t* d) {
   const int mode = d[0];
   int16_t err;
   std::memcpy(&err, d + 5, 2);
-  const uint32_t lost = Rd32(d + 11), root = Rd32(d + 15), behind = Rd32(d + 29);
+  const uint32_t root = Rd32(d + 15);
+  const SyncCounts counts{Rd32(d + 21), Rd32(d + 25), Rd32(d + 11), Rd32(d + 29)};
   const std::string who = "Doorman Dongle " + serial_;
   if (haveSync_) {
-    if (lost > syncLost_)
-      log_(LogLevel::Warn, who + ": lost the leading dongle's timing" + (lost - syncLost_ > 1 ? " (" + std::to_string(lost - syncLost_) + " times)" : std::string()) +
+    if (counts.lost > syncCounts_.lost)
+      log_(LogLevel::Warn, who + ": lost the leading dongle's timing" + (counts.lost - syncCounts_.lost > 1 ? " (" + std::to_string(counts.lost - syncCounts_.lost) + " times)" : std::string()) +
                                ", on its own until it hears it again");
-    if (behind > syncBehind_)
+    if (counts.behind > syncCounts_.behind)
       log_(LogLevel::Warn, who + ": its cycle fell behind and restarted" +
-                               (behind - syncBehind_ > 1 ? " (" + std::to_string(behind - syncBehind_) + " times)" : std::string()) + " while in step");
+                               (counts.behind - syncCounts_.behind > 1 ? " (" + std::to_string(counts.behind - syncCounts_.behind) + " times)" : std::string()) + " while in step");
   }
   if (!haveSync_ || mode != syncMode_ || (mode == 2 && root != syncRoot_)) {
     char b[160];
@@ -1132,7 +1141,44 @@ void DoormanDongle::OnSyncStatus(const uint8_t* d) {
     else std::snprintf(b, sizeof b, ": on its own (no other dongle in step)");
     if (haveSync_ || mode != 0) log_(LogLevel::Info, who + b);
   }
-  haveSync_ = true; syncMode_ = mode; syncLost_ = lost; syncBehind_ = behind; syncRoot_ = root;
+  const bool reset = !haveSync_ || counts.windows < syncCounts_.windows || counts.heard < syncCounts_.heard ||
+                     counts.lost < syncCounts_.lost || counts.behind < syncCounts_.behind;
+  const uint8_t slot = d[3], reserve = d[33];   // applied by the leader, last accepted beacon on the follower
+  if (!reset) {
+    // Polling at 1 Hz undercounts timing changes that happen between replies.
+    syncSlot_.Observe(slot);
+    syncReserve_.Observe(reserve);
+  }
+  const bool logDue = !reset && now >= nextSyncLog_;
+  if (logDue) {
+    if (mode == 1 || mode == 2) {
+      char windows[96] = "";
+      if (mode == 2)
+        std::snprintf(windows, sizeof windows, ", %u listen windows, %u with leader beacon",
+                      unsigned(counts.windows - syncLogBase_.windows), unsigned(counts.heard - syncLogBase_.heard));
+      const auto timingSuffix = [](const SyncTiming& timing) -> std::string {
+        if (!timing.changes) return {};
+        char details[48];
+        std::snprintf(details, sizeof details, " (%u-%u us, %u change%s)", unsigned(timing.low) * 8u,
+                      unsigned(timing.high) * 8u, timing.changes, timing.changes == 1 ? "" : "s");
+        return details;
+      };
+      char b[320];
+      std::snprintf(b, sizeof b, " sync (30 s): %s%s, %u sync losses, %u cycle restarts,"
+                                " shared slot %u us x %u%s, repeater reserve %u us%s",
+                    mode == 2 ? "following" : "leading", windows, unsigned(counts.lost - syncLogBase_.lost),
+                    unsigned(counts.behind - syncLogBase_.behind), unsigned(slot) * 8u, unsigned(d[4]),
+                    timingSuffix(syncSlot_).c_str(), unsigned(reserve) * 8u, timingSuffix(syncReserve_).c_str());
+      log_(LogLevel::Info, who + b);
+    }
+  }
+  if (reset || (logDue && (mode == 1 || mode == 2))) {   // out of step at the mark: the interval runs on to the next line
+    syncLogBase_ = counts;
+    syncSlot_ = {slot, slot, slot};
+    syncReserve_ = {reserve, reserve, reserve};
+    nextSyncLog_ = now + 30;
+  }
+  haveSync_ = true; syncMode_ = mode; syncCounts_ = counts; syncRoot_ = root;
 }
 
 void DoormanDongle::OnFrame(int slot, double t, const uint8_t* f, int n, bool last) {

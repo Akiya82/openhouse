@@ -1873,6 +1873,62 @@ TEST_F(Doorman, SingleDongleLogs30sChannelSummaryAlongsideLinkStats) {
   EXPECT_EQ(sink.CountContaining("channels (30 s): home FFFF, mask FFFC (14/16 on), avg loss%: 2404=off 2409=off 2414=4"), 1u);
 }
 
+TEST_F(Doorman, The30sSyncLineReportsWindowDeltasOnlyWhenFollowing) {
+  Plug("A", L"TESTA");
+  Step();
+  Queue("A0", Info(0x0035));
+  Step();
+  const double t0 = t + 1;
+  const auto status = [&](double at, uint8_t mode, uint32_t windows, uint32_t heard, uint32_t lost, uint32_t restarts,
+                          uint8_t slot, uint8_t reserve) {
+    t = t0 + at;
+    Access::Pump(*transport, t);
+    const uint8_t seq = LastSeq("A0", 0x44);
+    ASSERT_NE(seq, 0);
+    std::vector<uint8_t> r(37, 0);
+    r[0] = 0x44; r[1] = seq;
+    uint8_t* d = r.data() + 3;
+    d[0] = mode; d[3] = slot; d[4] = 5; d[33] = reserve;
+    std::memcpy(d + 11, &lost, 4);
+    std::memcpy(d + 21, &windows, 4);
+    std::memcpy(d + 25, &heard, 4);
+    std::memcpy(d + 29, &restarts, 4);
+    t += 0.01;
+    Queue("A0", std::move(r));
+    Access::Pump(*transport, t);
+  };
+  const std::string prefix = "Doorman Dongle OHDG-TESTA sync (30 s): ";
+  status(0, 2, 1000, 900, 5, 6, 103, 0);
+  status(1.1, 2, 1020, 919, 5, 6, 97, 0);
+  status(2.2, 2, 1040, 938, 5, 6, 97, 50);
+  status(3.3, 2, 1060, 957, 5, 6, 103, 50);
+  status(4.4, 2, 1080, 976, 5, 6, 103, 0);
+  status(29, 0, 1700, 1570, 7, 8, 97, 0);
+  EXPECT_EQ(sink.CountContaining(prefix), 0u);
+  status(30.1, 2, 1720, 1583, 7, 9, 103, 50);
+  EXPECT_EQ(sink.Count(prefix + "following, 720 listen windows, 683 with leader beacon, 2 sync losses, 3 cycle restarts"
+                                ", shared slot 824 us x 5 (776-824 us, 4 changes), repeater reserve 400 us (0-400 us, 3 changes)"), 1u);
+
+  status(31.2, 1, 1720, 1583, 7, 9, 103, 50);
+  status(32.3, 1, 1720, 1583, 7, 9, 103, 25);
+  status(33.4, 1, 1720, 1583, 7, 9, 100, 25);
+  status(61, 1, 1720, 1583, 8, 11, 100, 50);
+  EXPECT_EQ(sink.Count(prefix + "leading, 1 sync losses, 2 cycle restarts"
+                                ", shared slot 800 us x 5 (800-824 us, 1 change), repeater reserve 400 us (200-400 us, 2 changes)"), 1u);
+  status(92, 0, 1720, 1583, 9, 11, 100, 50);   // out of step at the mark: no line, the interval runs on
+  EXPECT_EQ(sink.CountContaining(prefix), 2u);
+  status(122.1, 1, 1720, 1583, 9, 11, 100, 50);
+  EXPECT_EQ(sink.Count(prefix + "leading, 1 sync losses, 0 cycle restarts, shared slot 800 us x 5, repeater reserve 400 us"), 1u);
+
+  status(124, 2, 1725, 1588, 9, 11, 80, 0);
+  status(125.1, 2, 2, 1, 0, 0, 103, 20);   // the dongle reset its totals and timing baseline
+  status(128, 2, 45, 40, 0, 0, 103, 20);
+  EXPECT_EQ(sink.CountContaining(prefix), 3u);
+  status(156, 2, 602, 581, 0, 0, 103, 20);
+  EXPECT_EQ(sink.Count(prefix + "following, 600 listen windows, 580 with leader beacon, 0 sync losses, 0 cycle restarts"
+                                ", shared slot 824 us x 5, repeater reserve 160 us"), 1u);
+}
+
 // ---- device radio updates over the air ----
 namespace {
 // A VIVE Tracker 1.0 style radio image (app at 0x400): small, so a test sends it in a few dozen blocks.

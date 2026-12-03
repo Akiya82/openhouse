@@ -581,10 +581,15 @@ void Ui::StatusBar() {
     ImGui::AlignTextToFramePadding();
     ImGui::TextUnformatted("");
   }
-  if (!inVR_ && drawScale_) {
-    const float w = lh::ui::ScaleComboWidth();
+  if (!inVR_) {
+    const float gap = ImGui::GetStyle().ItemSpacing.x;
+    const float w = lh::ui::LanguageComboWidth() + (drawScale_ ? gap + lh::ui::ScaleComboWidth() : 0);
     ImGui::SameLine(std::max(ImGui::GetCursorPosX(), ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x - w));
-    drawScale_();
+    lh::ui::LanguageCombo();
+    if (drawScale_) {
+      ImGui::SameLine(0, gap);
+      drawScale_();
+    }
   }
 }
 
@@ -1057,10 +1062,10 @@ void Ui::BasePowerControls(const Base& base) {
     if (ImGui::Button(label)) Send(json{{"cmd", "basePower"}, {"serial", base.serial}, {"state", state}}.dump(), std::string(label) + " " + base.serial);
   };
   ImGui::BeginDisabled(busy);
-  power(TR("On"), "on");
+  power(TRC("button", "On"), "on");
   ImGui::SameLine();
   if (base.lh2) { power(TR("Standby"), "standby"); ImGui::SameLine(); }
-  power(TR("Off"), "off");
+  power(TRC("button", "Off"), "off");
   if (base.lh2) {
     ImGui::SameLine();
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
@@ -1589,8 +1594,8 @@ void Ui::About() {
   Title(TR("About"), lh::ui::Icon::About);
   ImGui::SeparatorText(NOTR("openhouse"));
   ImGui::Text(TR("Version: v%s"), lh::kVersion);
+  if (inVR_) lh::ui::LanguagePicker();   // no top bar in VR
   ImGui::Text(TR("Driver: %s"), client_.Connected() ? (client_.Version().empty() ? "?" : ("v" + client_.Version()).c_str()) : TR("Not connected"));
-  lh::ui::LanguagePicker();
   ImGui::SeparatorText(TR("Updates"));
   if (update_.Disabled()) ImGui::TextDisabled(TR("Disabled (OPENHOUSE_NO_UPDATE_CHECK)"));
   else if (update_.Busy()) ImGui::TextDisabled(TR("Checking..."));

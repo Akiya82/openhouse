@@ -604,10 +604,15 @@ void Ui::StatusBar() {
   ImGui::AlignTextToFramePadding();
   if (!toast_.empty() && now_ < toastUntil_) ImGui::TextColored(toastError_ ? kBad : kGood, "%s", toast_.c_str());
   else ImGui::TextDisabled(TR("openhouse %s"), lh::kVersion);
-  if (drawScale_) {
-    const float w = lh::ui::ScaleComboWidth();
+  {
+    const float gap = ImGui::GetStyle().ItemSpacing.x;
+    const float w = lh::ui::LanguageComboWidth() + (drawScale_ ? gap + lh::ui::ScaleComboWidth() : 0);
     ImGui::SameLine(std::max(ImGui::GetCursorPosX(), ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x - w));
-    drawScale_();
+    lh::ui::LanguageCombo();
+    if (drawScale_) {
+      ImGui::SameLine(0, gap);
+      drawScale_();
+    }
   }
 }
 
@@ -803,7 +808,7 @@ void Ui::SlotCard(const DongleState& d, int i, float width) {
   }
   ImGui::TextUnformatted(DeviceLabel(s).c_str());
   if (!s.nickname.empty() && !s.id.serial.empty()) ImGui::TextDisabled("%s %s", s.id.model.c_str(), s.id.serial.c_str());
-  else ImGui::TextDisabled(TR("radio id %s%s"), s.pairId.c_str(), s.id.source.empty() ? "" : ("  (" + s.id.source + ")").c_str());
+  else ImGui::TextDisabled(TR("radio id %s%s"), s.pairId.c_str(), s.id.source.empty() ? "" : ("  (" + std::string(s.id.source == NOTR("remembered") ? TR("remembered") : s.id.source == NOTR("driver") ? TR("from driver") : s.id.source.c_str()) + ")").c_str());
   if (s.active) {
     SignalBars(s.rssiDongle);
     ImGui::SameLine();
@@ -1234,8 +1239,8 @@ void Ui::Channels(const DongleState& d) {
         } else {
           const int dropped = lh::doorman_channels::Popcount16(allowedMask) - lh::doorman_channels::Popcount16(next);
           char note[96];
-          std::snprintf(note, sizeof note, TR("Blocked %d high-loss channel%s (%d/%d allowed)"), dropped,
-                        dropped == 1 ? "" : "s", lh::doorman_channels::Popcount16(next), kHops);
+          std::snprintf(note, sizeof note, TRN("Blocked %d high-loss channel (%d/%d allowed)", "Blocked %d high-loss channels (%d/%d allowed)", dropped), dropped,
+                        lh::doorman_channels::Popcount16(next), kHops);
           setAllowedMask(next, note);
         }
       }
@@ -2247,7 +2252,7 @@ void Ui::RepeaterModals() {
       if (can) ImGui::Text(TR("%s becomes %s of %s."), Short4(f.serial).c_str(), RName(linkId_).c_str(), Short4(m.serial).c_str());
       else ImGui::TextColored(kWarn, TR("Main is full"));
       if (f.paired)
-        ImGui::TextColored(kBad, TR("Its %d paired device%s stop working with it."), f.paired, f.paired == 1 ? "" : "s");
+        ImGui::TextColored(kBad, TRN("Its %d paired device stops working with it.", "Its %d paired devices stop working with it.", f.paired), f.paired);
     };
     if (Confirm(TR("Link as repeater"), nullptr, TR("Link"), body, can)) StartLink(linkFrom_, linkTo_, linkId_);
   }
@@ -3542,8 +3547,7 @@ void Ui::About() {
   ImGui::Spacing();
   ImGui::TextDisabled(TR("openhouse %s"), lh::kVersion);
   if (ImGui::Button(TR("Release page"))) overlay::UpdateCheck::OpenReleasesPage();
-  ImGui::Spacing();
-  lh::ui::LanguagePicker();
+
 }
 
 }  // namespace openhouse::dongle

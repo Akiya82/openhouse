@@ -1044,10 +1044,15 @@ void Ui::Header() {
   ImGui::PopFont();
   ImGui::TextColored(kMuted, TR("Installer v%s"), lh::kVersion);
   ImGui::EndGroup();
-  if (drawScale_) {
-    const float w = lh::ui::ScaleComboWidth();
+  {
+    const float gap = ImGui::GetStyle().ItemSpacing.x;
+    const float w = lh::ui::LanguageComboWidth() + (drawScale_ ? gap + lh::ui::ScaleComboWidth() : 0);
     ImGui::SameLine(std::max(ImGui::GetCursorPosX(), ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x - w));
-    drawScale_();
+    lh::ui::LanguageCombo();
+    if (drawScale_) {
+      ImGui::SameLine(0, gap);
+      drawScale_();
+    }
   }
 }
 
@@ -1286,8 +1291,6 @@ void Ui::ToolsPage() {
     case 1: Go(Page::DeviceType); break;
     default: break;
   }
-  ImGui::Spacing();
-  lh::ui::LanguagePicker();
   Back(Page::Home);
 }
 

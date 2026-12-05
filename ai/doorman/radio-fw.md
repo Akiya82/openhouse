@@ -48,6 +48,8 @@ seen >100 / >200 us late, answers skipped, codec frames and us, max lateness, ma
 captured by PPI channel 26 into TIMER0 CC[1]), `X` info, `Y` open, `Z [off u32][block]`,
 `[ sig`, `R` radio reset, `D` trace (DIAG). Used by `tools/air_update.py`.
 `Z` answers `[status][staging offset u32]`: 0 taken, 2 nothing open (the radio restarted), 3 not its offset.
+`[` answers 0 again to a resend with the signature it committed while the install marker is there (its first answer
+can be lost on the way back); any other `[` after the first is refused, and so is one after a new `Y`.
 The driver's update (`DoormanDongle`) continues after a drop instead of starting over: it waits for the device
 (up to 5 times), sends its next block, and on 3 goes on from the radio's offset (on 2, from a new `Y`). A Tracker
 1.0 with a weak radio dropped every 10-20 s and never got a whole image through before. It also sends nothing

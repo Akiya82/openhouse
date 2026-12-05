@@ -12,12 +12,12 @@ msgid "the dongle didn't answer"
 msgstr "Dongle cevap vermedi"
 
 #: apps/doorman-dongle-manager/dongle.cpp:1398
-#: apps/openhouse-installer/radio.cpp:844
+#: apps/openhouse-installer/radio.cpp:884
 msgid "the dongle didn't start the update"
 msgstr "Dongle güncellemeyi başlatmadı"
 
 #: apps/doorman-dongle-manager/dongle.cpp:1405
-#: apps/openhouse-installer/radio.cpp:851
+#: apps/openhouse-installer/radio.cpp:891
 msgid "the new firmware didn't check out"
 msgstr "Yeni firmware doğrulanamadı"
 

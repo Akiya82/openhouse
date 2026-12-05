@@ -67,7 +67,7 @@ msgstr "写入失败"
 msgid "Done: the dongle restarts with the new firmware"
 msgstr "更新完成，接收器将使用新固件重启"
 
-#: apps/doorman-dongle-manager/dongle.cpp:1436
+#: apps/doorman-dongle-manager/dongle.cpp:1438
 msgid "the device didn't answer (is it on?)"
 msgstr "设备未响应，请确认电源已开启"
 

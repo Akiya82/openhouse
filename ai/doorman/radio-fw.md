@@ -53,6 +53,10 @@ The driver's update (`DoormanDongle`) continues after a drop instead of starting
 1.0 with a weak radio dropped every 10-20 s and never got a whole image through before. It also sends nothing
 when the image is what the radio already runs (the Firmware Updater can ask from the version the dongle
 remembers, before the device has said its own).
+When the answer to `[` is lost (a 1 only after a resend, no answer at all, or in the driver the device gone before
+it), the driver, the Firmware Updater and the installer can't tell whether it committed: a 2.0 device is restarted
+as after a commit (an image without the install marker never installs) and its version decides; back on its old
+radio with staging closed and empty means it hadn't committed. A 1.0 device fails as before.
 
 ## Safety design (why it can't lock itself out)
 

@@ -320,12 +320,15 @@ class DoormanDongle {
 };
 
 // The air updater (radio-fw main.c air_update): downlink op 0xF0, then 'X' info, 'Y' open,
-// 'Z' [offset u32][block], '[' [signature] commit.
+// 'Z' [offset u32][block], '[' [signature] commit. `sends`: how often it went out (an answer to a resend can't
+// tell which one it answers).
 std::string AirRequest(DoormanDongle& d, int slot, char sub, const std::string& payload,
-                       const std::function<bool(const std::string&)>& want = nullptr) {
+                       const std::function<bool(const std::string&)>& want = nullptr, int tries = 4, int* sends = nullptr) {
   std::string f = std::string("\xF0", 1) + sub + payload;
-  for (int attempt = 0; attempt < 4 && !ScanStopping(); ++attempt) {
+  if (sends) *sends = 0;
+  for (int attempt = 0; attempt < tries && !ScanStopping(); ++attempt) {
     if (!d.Send(slot, reinterpret_cast<const uint8_t*>(f.data()), f.size())) { Sleep(20); continue; }
+    if (sends) ++*sends;
     const std::string r = d.Await(slot, [&](const std::string& fr) {
       return fr.size() >= 3 && uint8_t(fr[0]) == 0xF0 && fr[1] == sub && (!want || want(fr));
     }, 1.5);
@@ -360,6 +363,24 @@ std::string Signature(const std::string& img) {
   return sig;
 }
 
+// After a '[' that doesn't say whether it committed: a 2.0 device restarts (host reboot 0x95, as the updater does
+// after a commit), which installs a committed radio and nothing else, and says its version. 1 = it runs `version`,
+// 0 = it restarted on its old radio (staging closed and empty again: ver open off[4]), -1 = no telling.
+int RestartAndAsk(DoormanDongle& d, int slot, uint32_t version) {
+  const uint8_t reboot[] = {'P', 0x95, 0};
+  d.Send(slot, reboot, sizeof reboot);
+  double again = Now() + 5;
+  const double until = Now() + 20;
+  while (Now() < until && !ScanStopping()) {
+    if (Now() > again) { d.Send(slot, reboot, sizeof reboot); again = Now() + 5; }   // a lost downlink
+    const std::string x = AirRequest(d, slot, 'X', "", nullptr, 1);
+    const auto* p = reinterpret_cast<const uint8_t*>(x.data());
+    if (x.size() >= 6 && Rd32(p + 2) == version) return 1;
+    if (x.size() >= 11 && p[6] == 0 && Rd32(p + 7) == 0) return 0;   // (the length staged, until it restarts)
+  }
+  return -1;
+}
+
 bool FlashDoorman(const WirelessDevice& device, const RadioImage& image, const Progress& progress, std::string* error) {
   DoormanDongle d(device.donglePath);
   if (!d.Ok()) { *error = TR("couldn't open the Doorman Dongle (close SteamVR and doorman-dongle-manager)"); return false; }
@@ -382,8 +403,27 @@ bool FlashDoorman(const WirelessDevice& device, const RadioImage& image, const P
     progress(float(off + block.size()) / float(pad.size()), "Sending the firmware");
   }
   progress(1, "Checking it on the device");
-  r = AirRequest(d, slot, '[', Signature(image.data));
-  if (r.empty() || r[2]) { *error = TR("the device's check of the firmware failed; its current radio firmware stays"); return false; }
+  int sends = 0;
+  r = AirRequest(d, slot, '[', Signature(image.data), nullptr, 4, &sends);
+  // A '[' sent more than once doesn't say whether it committed: its answer can be lost on the way back, and an
+  // older radio answers the resend of the '[' that committed with 1. No answer at all says nothing either. A 2.0
+  // device is restarted then and judged by its version. (A 1.0 device fails as before.)
+  const bool unsure = image.family != RadioFamily::Tracker10 && sends > 0 && (r.empty() || (r[2] && sends > 1));
+  if (!unsure && (r.empty() || r[2])) { *error = TR("the device's check of the firmware failed; its current radio firmware stays"); return false; }
+  if (unsure) {
+    progress(1, "Restarting it to see whether it took the firmware");
+    const int took = RestartAndAsk(d, slot, image.version);
+    if (took == 0) { *error = TR("it restarted on its old radio: the firmware didn't check out; its current radio firmware stays"); return false; }
+    if (took < 0) {
+      // A stock radio never answers a Doorman Dongle: after a restore, silence is what it does when it took it.
+      *error = IsDoormanRadio(image.version)
+                   ? TR("the answer to the firmware check was lost and it didn't restart; turn it off and on and scan "
+                        "again, its radio version tells whether it took the update")
+                   : TR("the answer to the firmware check was lost; if the device no longer connects to this dongle, it "
+                        "runs its original firmware now");
+      return false;
+    }
+  }
   // It's turned off now and can't say its new version: the dongle is told (firmware 0x002D+).
   uint8_t set[5] = {uint8_t(slot)};
   std::memcpy(set + 1, &image.version, 4);

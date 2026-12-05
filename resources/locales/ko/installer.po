@@ -60,74 +60,86 @@ msgstr "동글 드라이브에 쓸 수 없습니다"
 msgid "the UF2 drive stopped accepting firmware blocks"
 msgstr "UF2 드라이브에 펌웨어를 쓸 수 없습니다"
 
-#: apps/openhouse-installer/radio.cpp:365
+#: apps/openhouse-installer/radio.cpp:386
 msgid "couldn't open the Doorman Dongle (close SteamVR and doorman-dongle-manager)"
 msgstr "Doorman 동글을 열 수 없습니다(SteamVR과 doorman-dongle-manager를 종료하세요)"
 
-#: apps/openhouse-installer/radio.cpp:369
+#: apps/openhouse-installer/radio.cpp:390
 msgid "the device didn't answer (is it on and connected?)"
 msgstr "기기가 응답하지 않습니다(켜져 있고 연결되어 있나요?)"
 
-#: apps/openhouse-installer/radio.cpp:381
+#: apps/openhouse-installer/radio.cpp:402
 #, c-format
 msgid "sending the firmware failed at byte %zu (the device's signal may be weak)"
 msgstr "%zu바이트에서 펌웨어 전송에 실패했습니다(기기의 신호가 약할 수 있습니다)"
 
-#: apps/openhouse-installer/radio.cpp:386
+#: apps/openhouse-installer/radio.cpp:412
 msgid "the device's check of the firmware failed; its current radio firmware stays"
 msgstr "기기의 펌웨어 검증에 실패했습니다. 현재 무선 펌웨어가 유지됩니다"
 
-#: apps/openhouse-installer/radio.cpp:402
+#: apps/openhouse-installer/radio.cpp:416
+msgid "it restarted on its old radio: the firmware didn't check out; its current radio firmware stays"
+msgstr ""
+
+#: apps/openhouse-installer/radio.cpp:420
+msgid "the answer to the firmware check was lost and it didn't restart; turn it off and on and scan again, its radio version tells whether it took the update"
+msgstr ""
+
+#: apps/openhouse-installer/radio.cpp:422
+msgid "the answer to the firmware check was lost; if the device no longer connects to this dongle, it runs its original firmware now"
+msgstr ""
+
+#: apps/openhouse-installer/radio.cpp:442
 msgid "couldn't open the dongle (close SteamVR first)"
 msgstr "동글을 열 수 없습니다(먼저 SteamVR을 종료하세요)"
 
-#: apps/openhouse-installer/radio.cpp:431
+#: apps/openhouse-installer/radio.cpp:471
 msgid "the device didn't confirm the firmware; its current radio firmware stays"
 msgstr "기기가 펌웨어를 확인하지 않았습니다. 현재 무선 펌웨어가 유지됩니다"
 
-#: apps/openhouse-installer/radio.cpp:583
+#: apps/openhouse-installer/radio.cpp:623
 #, c-format
 msgid "the firmware file is missing (%s)"
 msgstr "펌웨어 파일이 없습니다(%s)"
 
-#: apps/openhouse-installer/radio.cpp:598
+#: apps/openhouse-installer/radio.cpp:638
 #, c-format
 msgid "%s isn't a radio firmware image"
 msgstr "%s은(는) 무선 펌웨어 이미지가 아닙니다"
 
-#: apps/openhouse-installer/radio.cpp:651
+#: apps/openhouse-installer/radio.cpp:691
 #, c-format
 msgid "SteamVR's firmware updater isn't there (%s)"
 msgstr "SteamVR 펌웨어 업데이터가 없습니다(%s)"
 
-#: apps/openhouse-installer/radio.cpp:669
+#: apps/openhouse-installer/radio.cpp:709
 msgid "the controller didn't restart into its bootloader; unplug it, plug it back in and try again"
 msgstr "컨트롤러가 부트로더로 재시작하지 않았습니다. 분리했다가 다시 꽂은 뒤 다시 시도하세요"
 
-#: apps/openhouse-installer/radio.cpp:680
+#: apps/openhouse-installer/radio.cpp:720
 msgid "this device's radio can't be flashed here"
 msgstr "이 기기의 무선 모듈은 여기서 플래시할 수 없습니다"
 
-#: apps/openhouse-installer/radio.cpp:698
+#: apps/openhouse-installer/radio.cpp:738
 msgid "couldn't start SteamVR's firmware updater"
 msgstr "SteamVR 펌웨어 업데이터를 시작할 수 없습니다"
 
-#: apps/openhouse-installer/radio.cpp:698
+#: apps/openhouse-installer/radio.cpp:738
 #, c-format
 msgid "SteamVR's firmware updater failed: %s"
 msgstr "SteamVR 펌웨어 업데이터 실패: %s"
 
-#: apps/openhouse-installer/radio.cpp:807
+#: apps/openhouse-installer/radio.cpp:847
 msgid "this firmware is for another kind of device"
 msgstr "이 펌웨어는 다른 종류의 기기용입니다"
 
-#: apps/openhouse-installer/radio.cpp:839
+#: apps/openhouse-installer/radio.cpp:879
 #: apps/openhouse-installer/ui.cpp:828
 #: apps/openhouse-installer/ui.cpp:2626
 msgid "couldn't open the dongle, close SteamVR and doorman-dongle-manager"
 msgstr "동글을 열 수 없습니다. SteamVR과 doorman-dongle-manager를 종료하세요"
 
-#: apps/openhouse-installer/radio.cpp:848
+#: apps/openhouse-installer/radio.cpp:888
 msgid "writing the firmware failed"
 msgstr "펌웨어 쓰기에 실패했습니다"
 

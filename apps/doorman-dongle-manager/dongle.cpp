@@ -1408,10 +1408,11 @@ void Dongle::BankUpdate(std::vector<uint8_t> image, std::function<void(float)> p
 }
 
 std::vector<uint8_t> Dongle::AirRequest(int slot, char sub, const std::string& payload,
-                                        std::function<bool(const std::vector<uint8_t>&)> want, int tries) {
+                                        std::function<bool(const std::vector<uint8_t>&)> want, int tries, int* sends) {
   std::string f = std::string("\xF0", 1) + sub + payload;
   uint8_t args[62] = {uint8_t(slot), uint8_t(std::min<size_t>(f.size(), 60))};
   std::memcpy(args + 2, f.data(), args[1]);
+  if (sends) *sends = 0;
   // A refused kDown is the dongle still sending the frame before (it resends until acked, longer with loss):
   // waited out, not counted as a try. Counted, the tries went in ~80 ms and an update failed at the first loss.
   const double giveUp = Now() + 1.5 * tries + 3.0;
@@ -1419,6 +1420,7 @@ std::vector<uint8_t> Dongle::AirRequest(int slot, char sub, const std::string& p
     airSlot_ = slot; airSub_ = sub; airWant_ = want; airDone_ = false;
     if (!Command(kDown, args, 2u + args[1], nullptr)) { ReadPending(20); continue; }
     ++attempt;
+    if (sends) *sends = attempt;
     const double until = Now() + 1.5;
     while (!airDone_ && Now() < until && alive_ && !stop_) ReadPending(5);
     if (airDone_) break;
@@ -1446,8 +1448,15 @@ void Dongle::UpdateRadio(int slot, std::string image, uint32_t version, std::fun
       if (r.size() < 3 || r[2]) { if (done) done(false, "sending failed at byte " + std::to_string(off) + " (weak signal?); its radio is unchanged"); return; }
       if (progress) progress(float(end) / float(image.size()));
     }
-    r = AirRequest(slot, '[', sig);
-    if (r.size() < 3 || r[2]) { if (done) done(false, "the radio's check of the firmware failed; its radio is unchanged"); return; }
+    int sends = 0;
+    r = AirRequest(slot, '[', sig, nullptr, 4, &sends);
+    // A '[' sent more than once doesn't say whether it committed: its answer can be lost on the way back, and an
+    // older radio answers the resend of the '[' that committed with 1. No answer at all says nothing either. A 2.0
+    // device is restarted as below then, which is safe (an image that isn't committed never installs): its version
+    // tells. (A 1.0 device fails as before.)
+    const bool unsure = lh::radio::FamilyOf(version) == lh::radio::Family::Newer && sends > 0 &&
+                        (r.size() < 3 || (r[2] && sends > 1));
+    if (!unsure && (r.size() < 3 || r[2])) { if (done) done(false, "the radio's check of the firmware failed; its radio is unchanged"); return; }
     // The dongle remembers it (firmware 0x002D+) only once the radio runs it: a staged image that never got
     // installed read as updated, and the device, still on its old radio, couldn't be used.
     const auto remember = [&] {
@@ -1473,8 +1482,14 @@ void Dongle::UpdateRadio(int slot, std::string image, uint32_t version, std::fun
           if (done) done(true, "restarting");
           return;
         }
+        // Restarted on its old radio (staging closed and empty again, ver open off[4]): it hadn't committed.
+        if (unsure && r.size() >= 11 && r[6] == 0 && Rd32(r.data() + 7) == 0) {
+          if (done) done(false, "it restarted on its old radio: the firmware didn't check out; its radio is unchanged");
+          return;
+        }
       }
-      if (done) done(false, "it didn't restart into the new radio; turn it off and on");
+      if (done) done(false, unsure ? "the answer to the firmware check was lost and it didn't restart; turn it off and on"
+                                   : "it didn't restart into the new radio; turn it off and on");
       return;
     }
     const uint8_t off[] = {uint8_t(slot), 7, 'P', 0x9f, 4, 'o', 'f', 'f', '!'};

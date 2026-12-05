@@ -52,74 +52,86 @@ msgstr "ドングルの USB ドライブに書き込めません"
 msgid "the UF2 drive stopped accepting firmware blocks"
 msgstr "UF2 ドライブがファームウェアのデータブロックを受け付けなくなりました"
 
-#: apps/openhouse-installer/radio.cpp:365
+#: apps/openhouse-installer/radio.cpp:386
 msgid "couldn't open the Doorman Dongle (close SteamVR and doorman-dongle-manager)"
 msgstr "Doorman ドングルを開けません（SteamVR と doorman-dongle-manager を終了してください）"
 
-#: apps/openhouse-installer/radio.cpp:369
+#: apps/openhouse-installer/radio.cpp:390
 msgid "the device didn't answer (is it on and connected?)"
 msgstr "デバイスが応答しません（電源が入っていて接続されていますか？）"
 
-#: apps/openhouse-installer/radio.cpp:381
+#: apps/openhouse-installer/radio.cpp:402
 #, c-format
 msgid "sending the firmware failed at byte %zu (the device's signal may be weak)"
 msgstr "%zu バイト目でファームウェアの送信に失敗しました（デバイスの電波が弱い可能性があります）"
 
-#: apps/openhouse-installer/radio.cpp:386
+#: apps/openhouse-installer/radio.cpp:412
 msgid "the device's check of the firmware failed; its current radio firmware stays"
 msgstr "デバイスでのファームウェア検証に失敗しました。現在の無線ファームウェアはそのままです"
 
-#: apps/openhouse-installer/radio.cpp:402
+#: apps/openhouse-installer/radio.cpp:416
+msgid "it restarted on its old radio: the firmware didn't check out; its current radio firmware stays"
+msgstr ""
+
+#: apps/openhouse-installer/radio.cpp:420
+msgid "the answer to the firmware check was lost and it didn't restart; turn it off and on and scan again, its radio version tells whether it took the update"
+msgstr ""
+
+#: apps/openhouse-installer/radio.cpp:422
+msgid "the answer to the firmware check was lost; if the device no longer connects to this dongle, it runs its original firmware now"
+msgstr ""
+
+#: apps/openhouse-installer/radio.cpp:442
 msgid "couldn't open the dongle (close SteamVR first)"
 msgstr "ドングルを開けません（先に SteamVR を終了してください）"
 
-#: apps/openhouse-installer/radio.cpp:431
+#: apps/openhouse-installer/radio.cpp:471
 msgid "the device didn't confirm the firmware; its current radio firmware stays"
 msgstr "デバイスがファームウェアを確認しませんでした。現在の無線ファームウェアはそのままです"
 
-#: apps/openhouse-installer/radio.cpp:583
+#: apps/openhouse-installer/radio.cpp:623
 #, c-format
 msgid "the firmware file is missing (%s)"
 msgstr "ファームウェアファイルがありません（%s）"
 
-#: apps/openhouse-installer/radio.cpp:598
+#: apps/openhouse-installer/radio.cpp:638
 #, c-format
 msgid "%s isn't a radio firmware image"
 msgstr "%s は無線ファームウェアのイメージではありません"
 
-#: apps/openhouse-installer/radio.cpp:651
+#: apps/openhouse-installer/radio.cpp:691
 #, c-format
 msgid "SteamVR's firmware updater isn't there (%s)"
 msgstr "SteamVR のファームウェア更新ツールが見つかりません（%s）"
 
-#: apps/openhouse-installer/radio.cpp:669
+#: apps/openhouse-installer/radio.cpp:709
 msgid "the controller didn't restart into its bootloader; unplug it, plug it back in and try again"
 msgstr "コントローラーがブートローダーで再起動しませんでした。一度抜いてから差し直し、もう一度お試しください"
 
-#: apps/openhouse-installer/radio.cpp:680
+#: apps/openhouse-installer/radio.cpp:720
 msgid "this device's radio can't be flashed here"
 msgstr "このデバイスの無線モジュールはここでは書き込めません"
 
-#: apps/openhouse-installer/radio.cpp:698
+#: apps/openhouse-installer/radio.cpp:738
 msgid "couldn't start SteamVR's firmware updater"
 msgstr "SteamVR のファームウェア更新ツールを起動できません"
 
-#: apps/openhouse-installer/radio.cpp:698
+#: apps/openhouse-installer/radio.cpp:738
 #, c-format
 msgid "SteamVR's firmware updater failed: %s"
 msgstr "SteamVR のファームウェア更新ツールが失敗しました：%s"
 
-#: apps/openhouse-installer/radio.cpp:807
+#: apps/openhouse-installer/radio.cpp:847
 msgid "this firmware is for another kind of device"
 msgstr "このファームウェアは別の種類のデバイス用です"
 
-#: apps/openhouse-installer/radio.cpp:839
+#: apps/openhouse-installer/radio.cpp:879
 #: apps/openhouse-installer/ui.cpp:828
 #: apps/openhouse-installer/ui.cpp:2626
 msgid "couldn't open the dongle, close SteamVR and doorman-dongle-manager"
 msgstr "ドングルを開けません。SteamVR と doorman-dongle-manager を終了してください"
 
-#: apps/openhouse-installer/radio.cpp:848
+#: apps/openhouse-installer/radio.cpp:888
 msgid "writing the firmware failed"
 msgstr "ファームウェアの書き込みに失敗しました"
 

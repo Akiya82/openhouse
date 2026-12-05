@@ -67,7 +67,7 @@ msgstr "ошибка записи"
 msgid "Done: the dongle restarts with the new firmware"
 msgstr "Готово: донгл перезапустится с новой прошивкой"
 
-#: apps/doorman-dongle-manager/dongle.cpp:1436
+#: apps/doorman-dongle-manager/dongle.cpp:1438
 msgid "the device didn't answer (is it on?)"
 msgstr "устройство не ответило (оно включено?)"
 

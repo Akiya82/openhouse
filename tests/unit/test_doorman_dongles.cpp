@@ -2015,15 +2015,30 @@ std::string TestRadioImage(uint32_t version) {
   for (size_t i = 0x40; i < img.size(); ++i) img[i] = char(i * 7);
   return img;
 }
+// A Valve nRF52 style radio image (app at 0x1000), what the 2.0 devices take.
+std::string TestWm3Image(uint32_t version) {
+  std::string img(0x1040, '\0');
+  auto put = [&](size_t at, uint32_t v) { for (int b = 0; b < 4; ++b) img[at + size_t(b)] = char(v >> (8 * b)); };
+  put(0x00, 0x20008000);   // stack
+  put(0x04, 0x00001001);   // reset, in the app
+  put(0x1C, 0x1040);       // length
+  put(0x24, version);
+  for (size_t i = 0x40; i < img.size(); ++i) img[i] = char(i * 7);
+  return img;
+}
 // The radio's updater (radio-fw air_update) and its 'X' version, for one slot of dongle "A".
 struct FakeRadio {
   int slot = 1;
   uint32_t version = 0;
   bool answersRestart = true;   // 'R' (radios without it are turned off instead)
+  bool badSignature = false;    // its check of what was staged fails
+  int commitAnswersLost = 0;    // '[' answers lost on the way back, the first ones
   std::string staged, committedSig;
+  uint32_t offset = 0;          // where staging is ('X' says it: the length staged, 0 again after a restart)
   bool open = false, committed = false, restartAsked = false, poweredOff = false;
   bool silent = false;   // out of reach: answers nothing
   int opens = 0;         // 'Y' taken
+  int commitsHeard = 0, reboots = 0;
   void Reply(const std::vector<uint8_t>& frame) {
     fake::Handle* h = fake::Open("A" + std::to_string(slot % 4));
     if (h) h->input.push_back(Stream(slot, frame));
@@ -2032,21 +2047,37 @@ struct FakeRadio {
     if (h.path != "A0" || w.size() < 6 || w[1] != 0x21 || w[3] != slot) return;
     const std::vector<uint8_t> f(w.begin() + 5, w.begin() + 5 + w[4]);
     if (f.size() >= 3 && f[0] == 'P' && f[1] == 0x9f) { poweredOff = true; return; }
+    if (f.size() >= 2 && f[0] == 'P' && f[1] == 0x95 && !silent) {   // the device restarts: a committed radio installs
+      ++reboots;
+      lh::radio::Image img;
+      if (committed && lh::radio::Parse(staged, &img, nullptr)) version = img.version;
+      open = false; offset = 0;
+      return;
+    }
     if (f.size() < 2 || f[0] != 0xF0 || silent) return;
     std::vector<uint8_t> r = {0xF0, f[1], 0};
     switch (f[1]) {
-      case 'X': r = {0xF0, 'X', uint8_t(version), uint8_t(version >> 8), uint8_t(version >> 16), uint8_t(version >> 24)}; break;
-      case 'Y': open = true; staged.clear(); ++opens; break;
+      case 'X':   // ver[4] open off[4]
+        r = {0xF0, 'X', uint8_t(version), uint8_t(version >> 8), uint8_t(version >> 16), uint8_t(version >> 24), uint8_t(open)};
+        for (int b = 0; b < 4; ++b) r.push_back(uint8_t(offset >> (8 * b)));
+        break;
+      case 'Y': open = true; staged.clear(); offset = 0; ++opens; break;
       case 'Z': {
         uint32_t off = 0;
         std::memcpy(&off, f.data() + 2, 4);
         if (!open || off != staged.size()) r[2] = 3;
         else staged.append(f.begin() + 6, f.end());
-        const uint32_t at = uint32_t(staged.size());
+        const uint32_t at = offset = uint32_t(staged.size());
         for (int b = 0; b < 4; ++b) r.push_back(uint8_t(at >> (8 * b)));
         break;
       }
-      case '[': committedSig.assign(f.begin() + 2, f.end()); committed = true; break;
+      case '[':   // as radios without the resend fix: the first '[' closes staging, so a resend is refused
+        ++commitsHeard;
+        if (!open || badSignature) r[2] = 1;
+        else { committedSig.assign(f.begin() + 2, f.end()); committed = true; }
+        open = false;
+        if (commitAnswersLost > 0) { --commitAnswersLost; return; }
+        break;
       case 'R': if (!answersRestart) return; restartAsked = true; break;
       default: return;
     }
@@ -2064,6 +2095,24 @@ class DoormanRadioUpdate : public Doorman {
     images = configs / "radio";
     fs::create_directories(images);
     std::ofstream(images / "doorman-radio-neo.bin", std::ios::binary) << TestRadioImage(DML_VERSION_HTC);
+    std::ofstream(images / "doorman-radio-wm3.fw", std::ios::binary) << TestWm3Image(DML_VERSION_IDX);
+  }
+  // A 2.0 device on a radio too old to track with, so its update starts on its own; until the update ends.
+  // `rejoins`: its restart is long enough for the dongle to see it gone and back.
+  void UpdateWm3(bool rejoins = false) {
+    radio.version = DML_RADIO_MIN_IDX - 1;
+    Restart(true);
+    Plug("A", L"TESTA");
+    Step();
+    Connect("A", 1, kA1, 0b10);
+    const auto ended = [&] { return Slot1().update == "done" || Slot1().update == "failed"; };
+    StepUntil([&] { return radio.reboots > 0 || ended(); }, 2000);
+    if (rejoins && radio.reboots > 0) {
+      Queue("A0", Live(0));
+      Step(); Step();
+      Connect("A", 1, kA1, 0b10);
+    }
+    StepUntil(ended, 200);
   }
   void Restart(bool autoUpdate) {
     transport->Stop();
@@ -2197,6 +2246,84 @@ TEST_F(DoormanRadioUpdate, AnUpdateToWhatItRunsSendsNothing) {
   EXPECT_EQ(Slot1().update, "done");
   EXPECT_EQ(radio.opens, 0);
   EXPECT_FALSE(radio.committed);
+}
+
+TEST_F(DoormanRadioUpdate, A2Point0RadioIsRestartedIntoItsUpdate) {
+  UpdateWm3(/*rejoins=*/true);
+  EXPECT_EQ(Slot1().update, "done") << Slot1().updateError;
+  EXPECT_EQ(radio.commitsHeard, 1);
+  EXPECT_EQ(radio.committedSig, lh::radio::Signature(TestWm3Image(DML_VERSION_IDX)));
+  EXPECT_GE(radio.reboots, 1);
+  EXPECT_FALSE(radio.restartAsked);   // the whole device restarts, not the radio alone
+  EXPECT_EQ(radio.version, DML_VERSION_IDX);
+}
+
+// The answer to '[' lost on the way back: its resend is refused by a radio that committed already. The device is
+// restarted as after a commit, and the version it says then tells: it took it.
+TEST_F(DoormanRadioUpdate, ACommitWhoseAnswerWasLostIsJudgedByTheVersionAfterARestart) {
+  radio.commitAnswersLost = 1;
+  UpdateWm3();
+  EXPECT_EQ(radio.commitsHeard, 2);
+  EXPECT_TRUE(radio.committed);
+  EXPECT_GE(radio.reboots, 1);
+  EXPECT_EQ(Slot1().update, "done") << Slot1().updateError;
+  EXPECT_EQ(radio.version, DML_VERSION_IDX);
+  EXPECT_EQ(sink.CountContaining("restarting it to see whether it took the update"), 1u);
+}
+
+// No answer to '[' at all: the same.
+TEST_F(DoormanRadioUpdate, ACommitNeverAnsweredIsJudgedByTheVersionAfterARestart) {
+  radio.commitAnswersLost = 100;
+  UpdateWm3();
+  EXPECT_GT(radio.commitsHeard, 2);
+  EXPECT_GE(radio.reboots, 1);
+  EXPECT_EQ(Slot1().update, "done") << Slot1().updateError;
+  EXPECT_EQ(radio.version, DML_VERSION_IDX);
+}
+
+// The first '[' failed its check and that answer was lost: restarted, it comes back on its old radio and says so.
+TEST_F(DoormanRadioUpdate, ARefusedCommitWhoseAnswerWasLostEndsOnTheOldRadio) {
+  radio.badSignature = true;
+  radio.commitAnswersLost = 1;
+  UpdateWm3();
+  EXPECT_FALSE(radio.committed);
+  EXPECT_GE(radio.reboots, 1);
+  EXPECT_EQ(Slot1().update, "failed");
+  EXPECT_NE(Slot1().updateError.find("restarted on its old radio"), std::string::npos) << Slot1().updateError;
+  EXPECT_EQ(radio.version, DML_RADIO_MIN_IDX - 1);
+}
+
+// Refused at the first try: the check failed, nothing is restarted.
+TEST_F(DoormanRadioUpdate, ACommitRefusedAtOnceFailsWithoutARestart) {
+  radio.badSignature = true;
+  UpdateWm3();
+  EXPECT_EQ(radio.commitsHeard, 1);
+  EXPECT_EQ(radio.reboots, 0);
+  EXPECT_EQ(Slot1().update, "failed");
+  EXPECT_NE(Slot1().updateError.find("check of the firmware failed"), std::string::npos) << Slot1().updateError;
+}
+
+// The link drops between '[' and its answer (the radio drops its queued answers when it rejoins): once it's back
+// it's restarted, and its version tells.
+TEST_F(DoormanRadioUpdate, ADropWhileCheckingIsJudgedByTheVersionAfterARestart) {
+  radio.version = DML_RADIO_MIN_IDX - 1;
+  radio.commitAnswersLost = 1;
+  Restart(true);
+  Plug("A", L"TESTA");
+  Step();
+  Connect("A", 1, kA1, 0b10);
+  StepUntil([&] { return radio.commitsHeard > 0; }, 2000);
+  ASSERT_TRUE(radio.committed);
+  radio.silent = true;                 // out of reach, then gone
+  Queue("A0", Live(0));
+  for (int k = 0; k < 4; ++k) Step();
+  EXPECT_EQ(sink.CountContaining("radio update failed"), 0u);
+  radio.silent = false;                // back
+  Connect("A", 1, kA1, 0b10);
+  StepUntil([&] { return Slot1().update == "done"; }, 200);
+  EXPECT_EQ(Slot1().update, "done") << Slot1().updateError;
+  EXPECT_EQ(radio.version, DML_VERSION_IDX);
+  EXPECT_EQ(radio.opens, 1);           // not sent again
 }
 
 TEST_F(DoormanRadioUpdate, WithoutAnImageItFailsAndSaysWhy) {

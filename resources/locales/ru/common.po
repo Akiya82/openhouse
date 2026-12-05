@@ -13,12 +13,12 @@ msgid "the dongle didn't answer"
 msgstr "донгл не ответил"
 
 #: apps/doorman-dongle-manager/dongle.cpp:1398
-#: apps/openhouse-installer/radio.cpp:844
+#: apps/openhouse-installer/radio.cpp:884
 msgid "the dongle didn't start the update"
 msgstr "донгл не начал обновление"
 
 #: apps/doorman-dongle-manager/dongle.cpp:1405
-#: apps/openhouse-installer/radio.cpp:851
+#: apps/openhouse-installer/radio.cpp:891
 msgid "the new firmware didn't check out"
 msgstr "новая прошивка не прошла проверку"
 

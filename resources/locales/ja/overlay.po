@@ -1082,11 +1082,11 @@ msgstr "素早い動きでの遅延を減らします"
 
 #: apps/openhouse-overlay/ui.cpp:1708
 msgid "Keep covered trackers"
-msgstr ""
+msgstr "隠れたトラッカーを保持"
 
 #: apps/openhouse-overlay/ui.cpp:1708
 msgid "A tracker under a blanket stays in place and keeps turning"
-msgstr ""
+msgstr "毛布などで隠れたトラッカーをその場に保持し、回転は引き続き反映します"
 
 #: apps/openhouse-overlay/ui.cpp:1710
 msgid "Hide lost controllers and trackers"

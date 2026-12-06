@@ -1082,11 +1082,11 @@ msgstr "快速移动时更跟手"
 
 #: apps/openhouse-overlay/ui.cpp:1708
 msgid "Keep covered trackers"
-msgstr ""
+msgstr "保持被遮挡的追踪器"
 
 #: apps/openhouse-overlay/ui.cpp:1708
 msgid "A tracker under a blanket stays in place and keeps turning"
-msgstr ""
+msgstr "被毯子盖住的追踪器会停在原位，并继续跟随转动"
 
 #: apps/openhouse-overlay/ui.cpp:1710
 msgid "Hide lost controllers and trackers"

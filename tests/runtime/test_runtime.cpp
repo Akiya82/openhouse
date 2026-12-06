@@ -174,6 +174,7 @@ struct DeviceTrackerTestAccess {
   static LighthouseDirect& Core(DeviceTracker& d) { return *d.filter_; }
   static direct::DirectFilter& Filter(DeviceTracker& d) { return d.filter_->FilterForTest(); }
   static bool HasCarry(const DeviceTracker& d) { return d.carry_.has_value(); }
+  static bool HoldingDark(const DeviceTracker& d) { return d.darkPose_.has_value(); }
   static void SetHeldPose(DeviceTracker& d, const Eigen::Isometry3d& pose) { d.heldPose_ = pose; }
   static bool HasHeldPose(const DeviceTracker& d) { return d.heldPose_.has_value(); }
   static void UpdateOutput(DeviceTracker& d) { d.UpdateOutput(); }
@@ -936,6 +937,151 @@ TEST(DeviceRecovery, OcclusionCoastsForTheStockTimeoutAndKeepsCalibration) {
   bool epoch = false;
   for (const auto& line : tracker.TakeLogs()) epoch |= line.find("no forward light") != std::string::npos;
   EXPECT_TRUE(epoch);
+}
+
+// A tracker under a blanket (#219): with holdCoveredTrackers, the 2 s no-light reset keeps its output
+// valid, held in place and turned by its gyro with the carried calibration, until the cap, an IMU gap,
+// a clipped gyro sample or the IMU turned off; light coming back glides from the held pose.
+TEST(DeviceRecovery, CoveredTrackerHoldsOnItsGyro) {
+  using A = DeviceTrackerTestAccess;
+  TrackedObjectModel model;
+  model.points = {{{-0.08, -0.07, -0.02}}, {{0.08, -0.07, 0.02}}, {{-0.08, 0.07, 0.03}},
+                  {{0.08, 0.07, -0.03}}, {{0, 0, 0.08}}, {{0.04, 0.01, -0.06}}};
+  model.normals.assign(6, {0, 0, 1});
+  for (int i = 0; i < 6; ++i) model.channelToIndex[i] = i;
+  RoomMap room;
+  room.OnBaseSeen(Config(1), {});
+  ASSERT_TRUE(room.EstablishOrigin(1, {0.0, 0.0}, 1e-6));
+  constexpr double kRate = 0.5 * M_PI / 180, kBias = 0.01;  // rad/s: the turn, and the gyro's bias
+  // Tracked until 10 s, dark since: the stock timeout resets it at 12.1 s.
+  auto covered = [&](bool hold, bool calibrated) {
+    auto t = std::make_unique<DeviceTracker>("LHR-COVERED", model, &room);
+    t->OnBaseConfig(Config(1), {});
+    t->SetHoldDark(hold, 10);
+    LighthouseDirect::Seed seed;
+    seed.base = 1; seed.calibrated = calibrated; seed.time = 10.0;
+    seed.baseFromImu.translation() = Eigen::Vector3d(0, 0, -2);
+    EXPECT_TRUE(A::Core(*t).SeedPose(seed));
+    A::Filter(*t).x[19] = kBias;  // carried with the calibration
+    A::Check(*t, 11.9);
+    A::UpdateOutput(*t);
+    EXPECT_TRUE(t->Output().valid);
+    // dark ~2 s, coasting before the reset: reported as tracking only with the hold on
+    EXPECT_EQ(t->Output().result, hold ? TrackingResult::RunningOk : TrackingResult::RunningOutOfRange);
+    A::Check(*t, 12.1);
+    EXPECT_FALSE(A::Core(*t).Bootstrapped());
+    return t;
+  };
+  // 1 kHz, turning about the IMU's z at kRate; the output updated every 10 ms.
+  auto imu = [&](DeviceTracker& t, double from, double to, uint32_t saturated = 0) {
+    for (int k = 1; from + 0.001 * k <= to + 1e-9; ++k) {
+      ImuSample s;
+      s.time = from + 0.001 * k;
+      s.gyro = {kBias, 0, kRate};
+      s.accel = {0, 9.81, 0};
+      s.saturated = saturated;
+      t.OnImu(s);
+      if (k % 10 == 0) A::UpdateOutput(t);
+    }
+    A::UpdateOutput(t);
+  };
+  auto logged = [](DeviceTracker& t, const char* text) {
+    bool found = false;
+    for (const auto& line : t.TakeLogs()) found |= line.find(text) != std::string::npos;
+    return found;
+  };
+  auto angle = [](const Eigen::Isometry3d& a, const Eigen::Matrix3d& b) {
+    return Eigen::AngleAxisd(Eigen::Quaterniond(a.rotation()).conjugate() * Eigen::Quaterniond(b)).angle();
+  };
+
+  {  // the whole turn shows; valid, coasting, in place, deviceTime advancing; ends at the 10 s cap
+    auto t = covered(true, true);
+    ASSERT_TRUE(A::HoldingDark(*t));
+    EXPECT_TRUE(logged(*t, "covered: holding the pose on the gyro"));
+    A::UpdateOutput(*t);
+    const Eigen::Isometry3d start = t->Output().worldFromImu;
+    imu(*t, 12.1, 20.1);
+    const TrackerOutput o = t->Output();
+    EXPECT_TRUE(o.valid);
+    EXPECT_EQ(o.state, TrackingState::Coasting);
+    EXPECT_EQ(o.result, TrackingResult::RunningOk);  // VRChat freezes out-of-range trackers
+    EXPECT_NEAR(o.deviceTime, 20.1, 1e-6);
+    EXPECT_LT((o.worldFromImu.translation() - start.translation()).norm(), 1e-9);
+    EXPECT_TRUE(o.velocity.isZero() && o.angularVelocity.isZero() && o.coverage.empty());
+    const Eigen::Matrix3d turned = start.rotation() * Eigen::AngleAxisd(8 * kRate, Eigen::Vector3d::UnitZ()).toRotationMatrix();
+    EXPECT_LT(angle(o.worldFromImu, turned), 1e-4) << "turned " << angle(o.worldFromImu, start.rotation()) * 180 / M_PI << " deg";
+    imu(*t, 20.1, 22.05);
+    EXPECT_TRUE(A::HoldingDark(*t));
+    imu(*t, 22.05, 22.2);
+    EXPECT_FALSE(A::HoldingDark(*t));
+    EXPECT_FALSE(t->Output().valid);
+    EXPECT_TRUE(logged(*t, "hold ended (time limit)"));
+  }
+  {  // a 0.2 s IMU gap is turned across
+    auto t = covered(true, true);
+    A::UpdateOutput(*t);
+    const Eigen::Isometry3d start = t->Output().worldFromImu;
+    imu(*t, 12.1, 13.0);
+    imu(*t, 13.2, 14.0);
+    ASSERT_TRUE(A::HoldingDark(*t));
+    const Eigen::Matrix3d turned = start.rotation() * Eigen::AngleAxisd(1.9 * kRate, Eigen::Vector3d::UnitZ()).toRotationMatrix();
+    EXPECT_LT(angle(t->Output().worldFromImu, turned), 1e-4);
+  }
+  {  // a 0.3 s IMU gap ends it
+    auto t = covered(true, true);
+    imu(*t, 12.1, 13.0);
+    ASSERT_TRUE(A::HoldingDark(*t));
+    imu(*t, 13.299, 13.3);
+    EXPECT_FALSE(A::HoldingDark(*t));
+    EXPECT_FALSE(t->Output().valid);
+    EXPECT_TRUE(logged(*t, "hold ended (IMU gap)"));
+  }
+  {  // a clipped gyro sample ends it
+    auto t = covered(true, true);
+    imu(*t, 12.1, 12.5);
+    ASSERT_TRUE(A::HoldingDark(*t));
+    imu(*t, 12.5, 12.501, 0x20);
+    EXPECT_FALSE(A::HoldingDark(*t));
+    EXPECT_FALSE(t->Output().valid);
+    EXPECT_TRUE(logged(*t, "hold ended (gyro clipped)"));
+  }
+  {  // no carried calibration: no hold
+    auto t = covered(true, false);
+    EXPECT_FALSE(A::HasCarry(*t));
+    EXPECT_FALSE(A::HoldingDark(*t));
+    imu(*t, 12.1, 12.2);
+    EXPECT_FALSE(t->Output().valid);
+  }
+  {  // the setting off: as before
+    auto t = covered(false, true);
+    EXPECT_TRUE(A::HasCarry(*t));
+    EXPECT_FALSE(A::HoldingDark(*t));
+    imu(*t, 12.1, 12.2);
+    EXPECT_FALSE(t->Output().valid);
+  }
+  {  // the IMU turned off ends it
+    auto t = covered(true, true);
+    imu(*t, 12.1, 12.5);
+    t->SetImuDisabled(true);
+    EXPECT_FALSE(A::HoldingDark(*t));
+    EXPECT_TRUE(logged(*t, "hold ended (IMU disabled)"));
+  }
+  {  // light back: the output starts at the held pose
+    auto t = covered(true, true);
+    imu(*t, 12.1, 14.1);
+    const Eigen::Isometry3d held = t->Output().worldFromImu;
+    LighthouseDirect::Seed seed;
+    seed.base = 1; seed.calibrated = true; seed.time = 14.1;
+    seed.baseFromImu.translation() = Eigen::Vector3d(0.05, 0, -2);
+    ASSERT_TRUE(A::Core(*t).SeedPose(seed));
+    A::UpdateOutput(*t);
+    EXPECT_FALSE(A::HoldingDark(*t));
+    EXPECT_TRUE(logged(*t, "hold ended (light back, correction 5.0 cm 1.0 deg)"));
+    const TrackerOutput o = t->Output();
+    EXPECT_TRUE(o.valid);
+    EXPECT_LT((o.worldFromImu.translation() - held.translation()).norm(), 1e-9);
+    EXPECT_LT(angle(o.worldFromImu, held.rotation()), 1e-9);
+  }
 }
 
 // A sweep can arrive too late or provide no usable measurements after sensor filtering.

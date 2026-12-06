@@ -70,6 +70,13 @@ class DeviceTracker {
     allowHold_ = on;
     if (!on) heldPose_.reset();
   }
+  // Whether a covered device (the filter reset after 2 s without light) keeps a valid output, held in
+  // place and turned by the gyro with the carried calibration, for up to maxSeconds (opt-in, trackers).
+  void SetHoldDark(bool on, double maxSeconds) {
+    holdDark_ = on;
+    holdDarkFor_ = maxSeconds;
+    if (!on) EndHoldDark("turned off");
+  }
   void SetSmoothing(double position, double rotation) {
     smoothPosition_ = std::max(0.0, position);
     smoothRotation_ = std::max(0.0, rotation);
@@ -137,6 +144,7 @@ class DeviceTracker {
   void DropForeignSweeps(OpticalFrame* frame);
   double Now() const;
   void Log(std::string text) { logs_.push_back(id_ + ": " + text); }
+  void EndHoldDark(const std::string& why);
 
   std::string id_;
   TrackedObjectModel model_;
@@ -269,6 +277,10 @@ class DeviceTracker {
   Eigen::Vector3d accelMean_ = Eigen::Vector3d::Zero();
   std::optional<double> quietSince_;
   std::optional<Eigen::Isometry3d> heldPose_;
+  bool holdDark_ = false;     // SetHoldDark
+  double holdDarkFor_ = 10;   // s
+  std::optional<Eigen::Isometry3d> darkPose_;  // the covered device's held pose (SetHoldDark)
+  double darkSince_ = 0, darkTurn_ = 0;  // Now() at its start, turn (rad)
 };
 
 }  // namespace lh::runtime

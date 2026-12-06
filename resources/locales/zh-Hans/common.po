@@ -13,12 +13,12 @@ msgid "the dongle didn't answer"
 msgstr "接收器未响应"
 
 #: apps/doorman-dongle-manager/dongle.cpp:1413
-#: apps/openhouse-installer/radio.cpp:884
+#: apps/openhouse-installer/radio.cpp:927
 msgid "the dongle didn't start the update"
 msgstr "接收器未开始更新"
 
 #: apps/doorman-dongle-manager/dongle.cpp:1420
-#: apps/openhouse-installer/radio.cpp:891
+#: apps/openhouse-installer/radio.cpp:934
 msgid "the new firmware didn't check out"
 msgstr "新固件校验失败"
 
@@ -90,7 +90,7 @@ msgstr "中继器"
 #: apps/doorman-dongle-manager/ui.cpp:622
 #: apps/doorman-dongle-manager/ui.cpp:4201
 #: apps/openhouse-overlay/ui.cpp:323
-#: apps/openhouse-overlay/ui.cpp:1760
+#: apps/openhouse-overlay/ui.cpp:1761
 msgid "About"
 msgstr "关于"
 
@@ -310,7 +310,7 @@ msgid "Up to date"
 msgstr "已是最新"
 
 #: apps/openhouse-installer/ui.cpp:1533
-#: apps/openhouse-overlay/ui.cpp:1780
+#: apps/openhouse-overlay/ui.cpp:1781
 msgid "Reinstall"
 msgstr "重新安装"
 

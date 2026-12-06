@@ -1705,6 +1705,7 @@ void Ui::SettingsPage() {
   slider("positionSmoothingMs", TR("Position smoothing"), TR("Higher is steadier, lower reacts faster"), 150, 60);
   slider("rotationSmoothingMs", TR("Rotation smoothing"), TR("Higher is steadier, lower reacts faster"), 150, 60);
   toggle("predictWithAcceleration", TR("Acceleration prediction"), TR("Less lag on fast moves"));
+  toggle("holdCoveredTrackers", TR("Keep covered trackers"), TR("A tracker under a blanket stays in place and keeps turning"));
   ImGui::BeginDisabled(!steamvr);  // only SteamVR hides a lost device
   toggle("hideLostDevices", TR("Hide lost controllers and trackers"), TR("Off keeps them where they were last seen"));
   ImGui::BeginDisabled(!st.value("hideLostDevices", false));

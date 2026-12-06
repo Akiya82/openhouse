@@ -429,6 +429,7 @@ class SessionImpl final : public Session, public InputSinkBase {
   std::set<std::string> scaleRoots_;
   void SaveSettings();
   void SetOutputTuning(double positionSmoothing, double rotationSmoothing, bool reportAcceleration) override;
+  void SetHoldCovered(bool trackers, double seconds) override;
   void SetMixedLight(const MixedLightOptions& options) override;
   MixedLightOptions MixedLight() const override {
     std::lock_guard lock(mutex_);
@@ -477,6 +478,8 @@ class SessionImpl final : public Session, public InputSinkBase {
   std::set<std::string> disableImuDevices_;
   double smoothPosition_ = DeviceTracker::kDefaultSmoothing, smoothRotation_ = DeviceTracker::kDefaultSmoothing;
   bool reportAcceleration_ = true;
+  bool holdCoveredTrackers_ = false;  // SetHoldCovered
+  double holdCoveredSeconds_ = 10;
   std::map<std::string, std::string> roles_;  // settings.json "roles": serial -> tracked_controller_role
   bool persist_ = false;
   MixedLightOptions mixed_;  // SetMixedLight
@@ -858,6 +861,7 @@ bool SessionImpl::SetUpDevice(const DeviceId& id, const std::string& config) {
     d.tracker->SetReportAcceleration(reportAcceleration_);
     d.tracker->SetHoldStill(d.info.role != DeviceRole::Hmd);  // a still head must not freeze the view
     d.tracker->SetImpactStops(d.info.role == DeviceRole::Tracker);
+    d.tracker->SetHoldDark(d.info.role == DeviceRole::Tracker && holdCoveredTrackers_, holdCoveredSeconds_);
     if (disableImuDevices_.count(id)) {
       d.tracker->SetImuDisabled(true);
       Emit(SessionEventType::Log, id, id + ": IMU disabled (optical-only mode via disableImuDevices)", LogLevel::Info);
@@ -2041,6 +2045,14 @@ void SessionImpl::LoadSettings() {
   }
 }
 
+void SessionImpl::SetHoldCovered(bool trackers, double seconds) {
+  std::lock_guard lock(mutex_);
+  holdCoveredTrackers_ = trackers;
+  holdCoveredSeconds_ = seconds;
+  for (auto& [id, d] : devices_)
+    if (d.tracker) d.tracker->SetHoldDark(d.info.role == DeviceRole::Tracker && trackers, seconds);
+}
+
 void SessionImpl::SetOutputTuning(double positionSmoothing, double rotationSmoothing, bool reportAcceleration) {
   std::lock_guard lock(mutex_);
   const double position = std::clamp(positionSmoothing, 0.0, 1.0), rotation = std::clamp(rotationSmoothing, 0.0, 1.0);
@@ -2218,6 +2230,7 @@ void SessionImpl::SetDeviceEnabled(const std::string& serial, bool enabled) {
       d.tracker->SetSmoothing(smoothPosition_, smoothRotation_);
       d.tracker->SetReportAcceleration(reportAcceleration_);
       d.tracker->SetHoldStill(d.info.role != DeviceRole::Hmd);  // a still head must not freeze the view
+      d.tracker->SetHoldDark(d.info.role == DeviceRole::Tracker && holdCoveredTrackers_, holdCoveredSeconds_);
       if (disableImuDevices_.count(serial)) {
         d.tracker->SetImuDisabled(true);
         Emit(SessionEventType::Log, serial, serial + ": IMU disabled (optical-only mode via disableImuDevices)", LogLevel::Info);
@@ -2260,6 +2273,7 @@ void SessionImpl::ResetRoomLocked(const std::string& why) {
     d.tracker->SetSmoothing(smoothPosition_, smoothRotation_);
     d.tracker->SetReportAcceleration(reportAcceleration_);
     d.tracker->SetHoldStill(d.info.role != DeviceRole::Hmd);  // a still head must not freeze the view
+    d.tracker->SetHoldDark(d.info.role == DeviceRole::Tracker && holdCoveredTrackers_, holdCoveredSeconds_);
     if (disableImuDevices_.count(id)) {
       d.tracker->SetImuDisabled(true);
       Emit(SessionEventType::Log, id, id + ": IMU disabled (optical-only mode via disableImuDevices)", LogLevel::Info);

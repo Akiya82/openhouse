@@ -21,12 +21,12 @@ msgid "the dongle didn't answer"
 msgstr "동글이 응답하지 않았습니다"
 
 #: apps/doorman-dongle-manager/dongle.cpp:1413
-#: apps/openhouse-installer/radio.cpp:884
+#: apps/openhouse-installer/radio.cpp:927
 msgid "the dongle didn't start the update"
 msgstr "동글이 업데이트를 시작하지 않았습니다"
 
 #: apps/doorman-dongle-manager/dongle.cpp:1420
-#: apps/openhouse-installer/radio.cpp:891
+#: apps/openhouse-installer/radio.cpp:934
 msgid "the new firmware didn't check out"
 msgstr "새 펌웨어 검증에 실패했습니다"
 
@@ -98,7 +98,7 @@ msgstr "리피터"
 #: apps/doorman-dongle-manager/ui.cpp:622
 #: apps/doorman-dongle-manager/ui.cpp:4201
 #: apps/openhouse-overlay/ui.cpp:323
-#: apps/openhouse-overlay/ui.cpp:1760
+#: apps/openhouse-overlay/ui.cpp:1761
 msgid "About"
 msgstr "정보"
 
@@ -318,7 +318,7 @@ msgid "Up to date"
 msgstr "최신 버전"
 
 #: apps/openhouse-installer/ui.cpp:1533
-#: apps/openhouse-overlay/ui.cpp:1780
+#: apps/openhouse-overlay/ui.cpp:1781
 msgid "Reinstall"
 msgstr "다시 설치"
 

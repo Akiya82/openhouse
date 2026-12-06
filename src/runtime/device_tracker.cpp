@@ -83,6 +83,7 @@ void DeviceTracker::SetImuDisabled(bool on) {
     still_ = false;
     quietSince_.reset();
     heldPose_.reset();
+    EndHoldDark("IMU disabled");
   }
 }
 
@@ -150,6 +151,15 @@ int DeviceTracker::FittingBasesBesides(uint32_t base) const {
   return fitting;
 }
 
+void DeviceTracker::EndHoldDark(const std::string& why) {
+  if (!darkPose_) return;
+  char text[192];
+  std::snprintf(text, sizeof text, "covered: hold ended (%s) after %.1f s, turned %.1f deg", why.c_str(), Now() - darkSince_,
+                darkTurn_ * 57.29577951308232);
+  Log(text);
+  darkPose_.reset();
+}
+
 void DeviceTracker::ResetFilter() {
   opticalSupport_.clear();
   supportPrimary_ = {};
@@ -187,8 +197,25 @@ void DeviceTracker::OnBaseConfig(const BaseConfig& config, const BaseDynamicStat
 
 void DeviceTracker::OnImu(const ImuSample& sample) {
   if (latestImu_ && sample.time < *latestImu_) return;
+  const double dt = sample.time - latestImu_.value_or(sample.time);
   latestImu_ = sample.time;
   if (!imuDisabled_) TrackStillness(sample);
+  if (darkPose_) {
+    if (dt > 0.25) EndHoldDark("IMU gap");  // nothing else fills a gap in: integrate up to the filter's own limit
+    else if (sample.time - darkSince_ > holdDarkFor_) EndHoldDark("time limit");
+    else if (sample.saturated & 0x38) EndHoldDark("gyro clipped");
+    else if (!carry_) EndHoldDark("calibration dropped");
+    else {
+      // PredictNow's body rate: the gyro less its bias, IMU frame -> body (x[28..30]).
+      const auto& x = carry_->x;
+      const Eigen::Vector3d aa(x[28], x[29], x[30]);
+      const Eigen::Matrix3d imuRot = aa.norm() > 1e-12 ? Eigen::AngleAxisd(aa.norm(), aa.normalized()).toRotationMatrix()
+                                                       : Eigen::Matrix3d::Identity();
+      const Eigen::Vector3d w = imuRot.transpose() * (Eigen::Vector3d(sample.gyro[0], sample.gyro[1], sample.gyro[2]) - Eigen::Vector3d(x[19], x[20], x[21]));
+      if (w.norm() > 0) darkPose_->rotate(Eigen::AngleAxisd(w.norm() * dt, w.normalized()));
+      darkTurn_ += w.norm() * dt;
+    }
+  }
   source_.OnImu(sample);
 }
 
@@ -996,6 +1023,15 @@ void DeviceTracker::CheckHealth() {
       }
     }
   }
+  if (holdDark_ && !darkPose_ && !imuDisabled_ && output_.valid && carry_ && reason.find("no optical samples") != std::string::npos) {
+    darkPose_ = output_.worldFromImu;
+    darkSince_ = Now();
+    darkTurn_ = 0;
+    char text[192];
+    std::snprintf(text, sizeof text, "covered: holding the pose on the gyro for up to %.0f s (gyro bias %.5f %.5f %.5f rad/s)",
+                  holdDarkFor_, carry_->x[19], carry_->x[20], carry_->x[21]);
+    Log(text);
+  }
   ResetFilter();
 }
 
@@ -1078,6 +1114,7 @@ void DeviceTracker::UpdateOutput() {
   if (!smoothOutput_ || !raw.valid) {
     haveSmooth_ = false;
     coastAnchor_.reset();
+    if (raw.valid) EndHoldDark("light back");
     if (!raw.valid) {
       // A held pose belongs to the old valid track. If the device was moved while
       // lost, keeping it makes the first valid output after reacquisition reuse the
@@ -1085,6 +1122,13 @@ void DeviceTracker::UpdateOutput() {
       heldPose_.reset();
     }
     output_ = raw;
+    if (darkPose_) {  // covered (SetHoldDark): the held pose, valid and coasting; deviceTime advances so the driver republishes
+      output_.worldFromImu = *darkPose_;
+      output_.valid = true;
+      output_.state = TrackingState::Coasting;
+      output_.result = TrackingResult::RunningOutOfRange;
+      output_.deviceTime = Now();
+    }
     return;
   }
   constexpr double kCoastTau = 0.12, kCoastAfter = 0.06, kHandoverGlide = 0.25, kHandoverGlideFor = 0.5;
@@ -1094,6 +1138,14 @@ void DeviceTracker::UpdateOutput() {
     haveSmooth_ = true;
     offsetP_.setZero();
     offsetQ_.setIdentity();
+    if (darkPose_) {  // light back after a covered hold: glide from the held pose
+      offsetP_ = darkPose_->translation() - p;
+      offsetQ_ = (Eigen::Quaterniond(darkPose_->rotation()) * q.conjugate()).normalized();
+      char text[96];
+      std::snprintf(text, sizeof text, "light back, correction %.1f cm %.1f deg", offsetP_.norm() * 100,
+                    Eigen::AngleAxisd(offsetQ_).angle() * 57.29577951308232);
+      EndHoldDark(text);
+    }
   } else {
     const double dt = raw.deviceTime - lastRaw_.deviceTime;
     if (dt > 0 && dt < 0.25) {
@@ -1191,7 +1243,12 @@ void DeviceTracker::UpdateOutput() {
   output_ = out;
 }
 
-TrackerOutput DeviceTracker::Output() const { return output_; }
+TrackerOutput DeviceTracker::Output() const {
+  TrackerOutput out = output_;
+  // VRChat freezes any tracker reported out of range, so with the hold on, coasting shows as tracking.
+  if (holdDark_ && out.valid && out.result == TrackingResult::RunningOutOfRange) out.result = TrackingResult::RunningOk;
+  return out;
+}
 
 // Physically still (lying on a bed or a desk, standing in a charger): the gyro, less
 // the filter's bias, below ~0.9 deg/s and the accelerometer within 0.04 m/s^2 of its

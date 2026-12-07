@@ -154,10 +154,13 @@ int DeviceTracker::FittingBasesBesides(uint32_t base) const {
 void DeviceTracker::EndHoldDark(const std::string& why) {
   if (!darkPose_) return;
   char text[192];
-  std::snprintf(text, sizeof text, "covered: hold ended (%s) after %.1f s, turned %.1f deg", why.c_str(), Now() - darkSince_,
-                darkTurn_ * 57.29577951308232);
+  std::snprintf(text, sizeof text, "covered: hold ended (%s) after %.1f s, turned %.1f deg, bias moved %.2f deg/s", why.c_str(),
+                Now() - darkSince_, darkTurn_ * 57.29577951308232, (darkBias_ - darkBias0_).norm() * 57.29577951308232);
   Log(text);
   darkPose_.reset();
+  // Rest found while holding mustn't pin the held pose once light is back.
+  still_ = false;
+  quietSince_.reset();
 }
 
 void DeviceTracker::ResetFilter() {
@@ -199,24 +202,51 @@ void DeviceTracker::OnImu(const ImuSample& sample) {
   if (latestImu_ && sample.time < *latestImu_) return;
   const double dt = sample.time - latestImu_.value_or(sample.time);
   latestImu_ = sample.time;
+  const Eigen::Vector3d gyro(sample.gyro[0], sample.gyro[1], sample.gyro[2]);
+  if (darkPose_) {
+    if (!darkRate_) darkRate_ = gyro - darkBias_;
+    *darkRate_ += std::min(1.0, dt / 0.5) * (gyro - darkBias_ - *darkRate_);
+  }
   if (!imuDisabled_) TrackStillness(sample);
   if (darkPose_) {
     if (dt > 0.25) EndHoldDark("IMU gap");  // nothing else fills a gap in: integrate up to the filter's own limit
     else if (sample.time - darkSince_ > holdDarkFor_) EndHoldDark("time limit");
     else if (sample.saturated & 0x38) EndHoldDark("gyro clipped");
     else if (!carry_) EndHoldDark("calibration dropped");
-    else {
-      // PredictNow's body rate: the gyro less its bias, IMU frame -> body (x[28..30]).
-      const auto& x = carry_->x;
-      const Eigen::Vector3d aa(x[28], x[29], x[30]);
-      const Eigen::Matrix3d imuRot = aa.norm() > 1e-12 ? Eigen::AngleAxisd(aa.norm(), aa.normalized()).toRotationMatrix()
-                                                       : Eigen::Matrix3d::Identity();
-      const Eigen::Vector3d w = imuRot.transpose() * (Eigen::Vector3d(sample.gyro[0], sample.gyro[1], sample.gyro[2]) - Eigen::Vector3d(x[19], x[20], x[21]));
-      if (w.norm() > 0) darkPose_->rotate(Eigen::AngleAxisd(w.norm() * dt, w.normalized()));
-      darkTurn_ += w.norm() * dt;
-    }
+    else HoldDarkStep(sample, dt, gyro);
   }
   source_.OnImu(sample);
+}
+
+// One IMU sample of a covered hold (SetHoldDark): turned by the gyro, or at rest learning its bias and levelled.
+void DeviceTracker::HoldDarkStep(const ImuSample& sample, double dt, const Eigen::Vector3d& gyro) {
+  const auto& x = carry_->x;
+  const Eigen::Vector3d aa(x[28], x[29], x[30]);
+  const Eigen::Matrix3d imuRot = aa.norm() > 1e-12 ? Eigen::AngleAxisd(aa.norm(), aa.normalized()).toRotationMatrix()
+                                                   : Eigen::Matrix3d::Identity();
+  if (still_) {
+    // At rest the gyro reads only its bias: learn it (10 s), within 0.2 deg/s of the carried one.
+    constexpr double kBiasMove = 0.2 * 0.017453292519943295;
+    darkBias_ += std::min(1.0, dt / 10) * (gyro - darkBias_);
+    const Eigen::Vector3d moved = darkBias_ - darkBias0_;
+    if (moved.norm() > kBiasMove) darkBias_ = darkBias0_ + moved.normalized() * kBiasMove;
+    // And the accelerometer reads only gravity: level the held pose to it (3 s), about a horizontal
+    // axis so the heading stays. The filter's accelerometer model (LighthouseDirect's PredictNow).
+    if (room_->LevelSettled()) {
+      const Eigen::Vector3d f = imuRot.transpose() * Eigen::Vector3d((sample.accel[0] - x[22]) * x[25], (sample.accel[1] - x[23]) * x[26],
+                                                                     (sample.accel[2] - x[24]) * x[27]);
+      const Eigen::Vector3d up = darkPose_->linear() * f.normalized(), axis = up.cross(Eigen::Vector3d::UnitY());
+      if (std::abs(f.norm() - x[18]) < 0.05 * 9.80665 && axis.norm() > 1e-12) {
+        const double angle = std::atan2(axis.norm(), up.y());
+        darkPose_->linear() = Eigen::AngleAxisd(std::min(1.0, dt / 3) * angle, axis.normalized()).toRotationMatrix() * darkPose_->linear();
+      }
+    }
+  } else {
+    // PredictNow's body rate: the gyro less its bias, IMU frame -> body (x[28..30]).
+    const Eigen::Vector3d w = imuRot.transpose() * (gyro - darkBias_);
+    if (w.norm() > 0) darkPose_->rotate(Eigen::AngleAxisd(w.norm() * dt, w.normalized()));
+    darkTurn_ += w.norm() * dt;
+  }
 }
 
 void DeviceTracker::OnPulse(const LightPulse& pulse) {
@@ -1027,6 +1057,8 @@ void DeviceTracker::CheckHealth() {
     darkPose_ = output_.worldFromImu;
     darkSince_ = Now();
     darkTurn_ = 0;
+    darkBias0_ = darkBias_ = Eigen::Vector3d(carry_->x[19], carry_->x[20], carry_->x[21]);
+    darkRate_.reset();
     char text[192];
     std::snprintf(text, sizeof text, "covered: holding the pose on the gyro for up to %.0f s (gyro bias %.5f %.5f %.5f rad/s)",
                   holdDarkFor_, carry_->x[19], carry_->x[20], carry_->x[21]);
@@ -1254,18 +1286,22 @@ TrackerOutput DeviceTracker::Output() const {
 // the filter's bias, below ~0.9 deg/s and the accelerometer within 0.04 m/s^2 of its
 // running mean, for 0.5 s. A hand held in the air doesn't get there; any motion
 // leaves at once (2x the thresholds).
+// Covered (SetHoldDark): the reset filter knows nothing, so the hold's bias; and a mean rate over 0.3
+// deg/s is a slow turn, not rest. One slower reads as rest: the known floor.
 void DeviceTracker::TrackStillness(const ImuSample& s) {
-  constexpr double kGyro = 0.015, kAccel = 0.04, kSettle = 0.5;
+  constexpr double kGyro = 0.015, kAccel = 0.04, kSettle = 0.5, kHeldTurn = 0.3 * 0.017453292519943295;
   const auto& x = filter_->Filter().x;
-  const bool calibrated = filter_->Bootstrapped() && filter_->Filter().updateCount > 200;
-  const Eigen::Vector3d bias = calibrated ? Eigen::Vector3d(x[19], x[20], x[21]) : Eigen::Vector3d::Zero();
+  const bool holding = darkPose_ && carry_;
+  const bool calibrated = holding || (filter_->Bootstrapped() && filter_->Filter().updateCount > 200);
+  const Eigen::Vector3d bias = holding ? darkBias_ : calibrated ? Eigen::Vector3d(x[19], x[20], x[21]) : Eigen::Vector3d::Zero();
+  const bool turning = holding && darkRate_ && darkRate_->norm() > kHeldTurn;
   const double gyro = (Eigen::Vector3d(s.gyro[0], s.gyro[1], s.gyro[2]) - bias).norm();
   const Eigen::Vector3d a(s.accel[0], s.accel[1], s.accel[2]);
   if (!haveAccelMean_) { accelMean_ = a; haveAccelMean_ = true; }
   const double accel = (a - accelMean_).norm();
   accelMean_ += 0.05 * (a - accelMean_);
-  const bool quiet = calibrated && !s.saturated && gyro < kGyro && accel < kAccel;
-  const bool moving = !calibrated || s.saturated || gyro > 2 * kGyro || accel > 2 * kAccel;
+  const bool quiet = calibrated && !s.saturated && gyro < kGyro && accel < kAccel && !turning;
+  const bool moving = !calibrated || s.saturated || gyro > 2 * kGyro || accel > 2 * kAccel || turning;
   if (moving) { quietSince_.reset(); still_ = false; }
   else if (quiet && !quietSince_) quietSince_ = s.time;
   if (quietSince_ && s.time - *quietSince_ > kSettle) still_ = true;

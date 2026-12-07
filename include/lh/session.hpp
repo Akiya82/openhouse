@@ -319,10 +319,11 @@ class Session {
   // (glide time constants, s; 0 = at once) and whether poses carry the acceleration for
   // the host to predict with. Defaults 0.06 s, 0.06 s, true.
   virtual void SetOutputTuning(double positionSmoothing, double rotationSmoothing, bool reportAcceleration) = 0;
-  // settings.json "holdCoveredTrackers"/"holdCoveredSeconds": a tracker that loses all light keeps a valid
-  // pose, held in place and turned by its gyro, for up to that long, and is reported as tracking (Running_OK)
-  // while it coasts and holds, since VRChat freezes a tracker reported out of range. Off, 10 s by default.
-  virtual void SetHoldCovered(bool trackers, double seconds) { (void)trackers; (void)seconds; }
+  // settings.json "holdCoveredTrackers"/"holdCoveredControllers"/"holdCoveredSeconds": a tracker (or controller)
+  // that loses all light keeps a valid pose, held in place and turned by its gyro, for up to that long, and is
+  // reported as tracking (Running_OK) while it coasts and holds, since VRChat freezes a tracker reported out
+  // of range. Off, 10 s by default.
+  virtual void SetHoldCovered(bool trackers, bool controllers, double seconds) { (void)trackers; (void)controllers; (void)seconds; }
   // Applied at once: devices that stop reading both kinds of base station go back to the
   // usual choice of light mode, and those that start go to LH2 mode to time the 2.0 stations.
   virtual void SetMixedLight(const MixedLightOptions& options) = 0;

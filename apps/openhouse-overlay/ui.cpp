@@ -1693,23 +1693,28 @@ void Ui::SettingsPage() {
     if (ImGui::Checkbox(label, &v)) set(key, v, label);
     if (help) Tip(help);
   };
-  auto slider = [&](const char* key, const char* label, const char* help, float max, float fallback) {
+  auto slider = [&](const char* key, const char* label, const char* help, float min = 0, float max = 150, float step = 5,
+                    const char* format = nullptr, float fallback = 60) {
     static std::map<std::string, float> editing;
     float v = editing.count(key) ? editing[key] : st.value(key, fallback);
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 20);
-    if (ImGui::SliderFloat(label, &v, 0, max, TR("%.0f ms"))) editing[key] = std::round(v / 5) * 5;
+    if (ImGui::SliderFloat(label, &v, min, max, format ? format : TR("%.0f ms"))) editing[key] = std::round(v / step) * step;
     Tip(help);
     if (ImGui::IsItemDeactivatedAfterEdit()) { set(key, editing[key], label); editing.erase(key); }
   };
   ImGui::SeparatorText(TR("Output"));
-  slider("positionSmoothingMs", TR("Position smoothing"), TR("Higher is steadier, lower reacts faster"), 150, 60);
-  slider("rotationSmoothingMs", TR("Rotation smoothing"), TR("Higher is steadier, lower reacts faster"), 150, 60);
+  slider("positionSmoothingMs", TR("Position smoothing"), TR("Higher is steadier, lower reacts faster"));
+  slider("rotationSmoothingMs", TR("Rotation smoothing"), TR("Higher is steadier, lower reacts faster"));
   toggle("predictWithAcceleration", TR("Acceleration prediction"), TR("Less lag on fast moves"));
   toggle("holdCoveredTrackers", TR("Keep covered trackers"), TR("A tracker under a blanket stays in place and keeps turning"));
+  toggle("holdCoveredControllers", TR("Keep covered controllers"), TR("A controller under a blanket stays in place and keeps turning"));
+  ImGui::BeginDisabled(!st.value("holdCoveredTrackers", false) && !st.value("holdCoveredControllers", false));
+  slider("holdCoveredSeconds", TR("Keep them for"), TR("Longer covers drift more"), 5, 300, 5, TR("%.0f s"), 10);
+  ImGui::EndDisabled();
   ImGui::BeginDisabled(!steamvr);  // only SteamVR hides a lost device
   toggle("hideLostDevices", TR("Hide lost controllers and trackers"), TR("Off keeps them where they were last seen"));
   ImGui::BeginDisabled(!st.value("hideLostDevices", false));
-  slider("lostGraceMs", TR("Hide after"), TR("Short dropouts don't make them blink out"), 500, 0);
+  slider("lostGraceMs", TR("Hide after"), TR("Short dropouts don't make them blink out"), 0, 500, 5, nullptr, 0);
   ImGui::EndDisabled();
   toggle("showRepeatersInSteamVR", TR("Show repeaters in SteamVR"), TR("Restart SteamVR after changing it"));
   ImGui::EndDisabled();

@@ -145,6 +145,7 @@ class DeviceTracker {
   double Now() const;
   void Log(std::string text) { logs_.push_back(id_ + ": " + text); }
   void EndHoldDark(const std::string& why);
+  void HoldDarkStep(const ImuSample& sample, double dt, const Eigen::Vector3d& gyro);
 
   std::string id_;
   TrackedObjectModel model_;
@@ -281,6 +282,8 @@ class DeviceTracker {
   double holdDarkFor_ = 10;   // s
   std::optional<Eigen::Isometry3d> darkPose_;  // the covered device's held pose (SetHoldDark)
   double darkSince_ = 0, darkTurn_ = 0;  // Now() at its start, turn (rad)
+  Eigen::Vector3d darkBias0_ = Eigen::Vector3d::Zero(), darkBias_ = Eigen::Vector3d::Zero();  // carried gyro bias, and as learnt at rest
+  std::optional<Eigen::Vector3d> darkRate_;  // the held gyro's mean rate less darkBias_ (0.5 s)
 };
 
 }  // namespace lh::runtime

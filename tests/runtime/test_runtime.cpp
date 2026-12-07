@@ -954,10 +954,10 @@ TEST(DeviceRecovery, CoveredTrackerHoldsOnItsGyro) {
   ASSERT_TRUE(room.EstablishOrigin(1, {0.0, 0.0}, 1e-6));
   constexpr double kRate = 0.5 * M_PI / 180, kBias = 0.01;  // rad/s: the turn, and the gyro's bias
   // Tracked until 10 s, dark since: the stock timeout resets it at 12.1 s.
-  auto covered = [&](bool hold, bool calibrated) {
+  auto covered = [&](bool hold, bool calibrated, double cap = 10) {
     auto t = std::make_unique<DeviceTracker>("LHR-COVERED", model, &room);
     t->OnBaseConfig(Config(1), {});
-    t->SetHoldDark(hold, 10);
+    t->SetHoldDark(hold, cap);
     LighthouseDirect::Seed seed;
     seed.base = 1; seed.calibrated = calibrated; seed.time = 10.0;
     seed.baseFromImu.translation() = Eigen::Vector3d(0, 0, -2);
@@ -972,13 +972,15 @@ TEST(DeviceRecovery, CoveredTrackerHoldsOnItsGyro) {
     EXPECT_FALSE(A::Core(*t).Bootstrapped());
     return t;
   };
-  // 1 kHz, turning about the IMU's z at kRate; the output updated every 10 ms.
-  auto imu = [&](DeviceTracker& t, double from, double to, uint32_t saturated = 0) {
+  // 1 kHz, turning about the IMU's z at `rate`, the accelerometer reading `up` (shaken +-`shake` in x); the
+  // output updated every 10 ms.
+  auto imu = [&](DeviceTracker& t, double from, double to, uint32_t saturated = 0, double rate = 0.5 * M_PI / 180 /* kRate */, double shake = 0,
+                 Eigen::Vector3d up = {0, 9.81, 0}) {
     for (int k = 1; from + 0.001 * k <= to + 1e-9; ++k) {
       ImuSample s;
       s.time = from + 0.001 * k;
-      s.gyro = {kBias, 0, kRate};
-      s.accel = {0, 9.81, 0};
+      s.gyro = {kBias, 0, rate};
+      s.accel = {up.x() + (k % 2 ? shake : -shake), up.y(), up.z()};
       s.saturated = saturated;
       t.OnImu(s);
       if (k % 10 == 0) A::UpdateOutput(t);
@@ -1081,6 +1083,68 @@ TEST(DeviceRecovery, CoveredTrackerHoldsOnItsGyro) {
     EXPECT_TRUE(o.valid);
     EXPECT_LT((o.worldFromImu.translation() - held.translation()).norm(), 1e-9);
     EXPECT_LT(angle(o.worldFromImu, held.rotation()), 1e-9);
+  }
+  {  // light back 20 cm away while it lies at rest: the stillness of the hold doesn't pin the old pose
+    auto t = covered(true, true);
+    imu(*t, 12.1, 14.1, 0, 0);  // at rest past the 0.5 s settle
+    const Eigen::Isometry3d held = t->Output().worldFromImu;
+    for (int k = 0; k < 200; ++k) {  // 2 s of light (each reseed is light at that time), still
+      LighthouseDirect::Seed seed;
+      seed.base = 1; seed.calibrated = true; seed.time = 14.1 + 0.01 * k;
+      seed.baseFromImu.translation() = Eigen::Vector3d(0.2, 0, -2);
+      ASSERT_TRUE(A::Core(*t).SeedPose(seed));
+      imu(*t, seed.time, seed.time + 0.01, 0, 0);
+    }
+    EXPECT_TRUE(logged(*t, "hold ended (light back, correction 20.0 cm"));
+    EXPECT_GT((t->Output().worldFromImu.translation() - held.translation()).norm(), 0.15);
+  }
+  // At rest (Phase 2): the rotation stops, the gyro's bias is learnt, the pose is levelled.
+  constexpr double kDeg = M_PI / 180;
+  {  // 0.1 deg/s off the carried bias: learnt in 30 s at rest; then shaken (not at rest) it barely turns
+    auto t = covered(true, true, 60);
+    A::UpdateOutput(*t);
+    const Eigen::Isometry3d start = t->Output().worldFromImu;
+    imu(*t, 12.1, 42.1, 0, 0.1 * kDeg);
+    const Eigen::Isometry3d rested = t->Output().worldFromImu;
+    EXPECT_LT(angle(rested, start.rotation()), 0.1 * kDeg);
+    imu(*t, 42.1, 52.1, 0, 0.1 * kDeg, 0.5);
+    EXPECT_LT(angle(t->Output().worldFromImu, rested.rotation()), 0.1 * kDeg);  // 1 deg unlearnt
+  }
+  {  // 0.28 deg/s off: learnt only up to 0.2 deg/s
+    auto t = covered(true, true, 60);
+    imu(*t, 12.1, 42.1, 0, 0.28 * kDeg);
+    const Eigen::Isometry3d rested = t->Output().worldFromImu;
+    imu(*t, 42.1, 52.1, 0, 0.28 * kDeg, 0.5);
+    EXPECT_NEAR(angle(t->Output().worldFromImu, rested.rotation()), 0.8 * kDeg, 0.05 * kDeg);
+    t->SetHoldDark(false, 0);
+    EXPECT_TRUE(logged(*t, "bias moved 0.20 deg/s"));
+  }
+  {  // the floor: a steady 0.2 deg/s turn reads as rest (2 deg in 10 s, hardly any shown)
+    auto t = covered(true, true, 60);
+    A::UpdateOutput(*t);
+    const Eigen::Isometry3d start = t->Output().worldFromImu;
+    imu(*t, 12.1, 22.1, 0, 0.2 * kDeg);
+    EXPECT_LT(angle(t->Output().worldFromImu, start.rotation()), 0.2 * kDeg);
+  }
+  {  // a 0.5 deg/s turn after rest leaves it: most of the 4 deg shows
+    auto t = covered(true, true, 60);
+    imu(*t, 12.1, 17.1, 0, 0);
+    const Eigen::Isometry3d rested = t->Output().worldFromImu;
+    imu(*t, 17.1, 25.1);
+    EXPECT_NEAR(angle(t->Output().worldFromImu, rested.rotation()), 4 * kDeg, 0.5 * kDeg);
+  }
+  {  // 5 deg off level at rest: levelled to the accelerometer within 15 s, the heading kept (once the room's level is settled)
+    for (double r = 100; r < 175; r += 0.01) { room.Advance(r); room.RefineOriginTilt(1, {0.0, 0.0}, 1e-6, r); }
+    ASSERT_TRUE(room.LevelSettled());
+    auto t = covered(true, true, 60);
+    A::UpdateOutput(*t);
+    const Eigen::Matrix3d start = t->Output().worldFromImu.rotation();
+    const Eigen::Vector3d up = start.transpose() * (Eigen::AngleAxisd(5 * kDeg, Eigen::Vector3d::UnitX()) * Eigen::Vector3d::UnitY());
+    imu(*t, 12.1, 27.1, 0, 0, 0, 9.81 * up);
+    const Eigen::Matrix3d end = t->Output().worldFromImu.rotation();
+    EXPECT_LT(std::acos(std::min(1.0, (end * up).y())), 0.5 * kDeg);
+    const Eigen::Quaterniond change(end * start.transpose());
+    EXPECT_LT(2 * std::abs(std::atan2(change.y(), change.w())), 0.01 * kDeg);  // no turn about world up
   }
 }
 

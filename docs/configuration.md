@@ -23,7 +23,7 @@ Settings are in `~/.config/lh/` on Linux and `%APPDATA%\lh\` on Windows.
 If you used the openhouse page in SteamVR's settings in an older version, your settings there are moved into `settings.json` the first time the new version starts.
 
 ## settings.json
-openhouse-overlay's Settings page changes it for you, but you can also edit it by hand. Smoothing, prediction and the mixed options apply within a second, the rest after a restart.
+openhouse-overlay's Settings page changes it for you, but you can also edit it by hand. Smoothing, prediction, the covered-device options and the mixed options apply within a second, the rest after a restart.
 
 ```json
 {
@@ -34,6 +34,9 @@ openhouse-overlay's Settings page changes it for you, but you can also edit it b
   "positionSmoothingMs": 60,
   "rotationSmoothingMs": 60,
   "predictWithAcceleration": true,
+  "holdCoveredTrackers": false,
+  "holdCoveredControllers": false,
+  "holdCoveredSeconds": 10,
   "useSteamVRRooms": true,
   "showRepeatersInSteamVR": true,
   "ignoreUpdates": false,
@@ -52,6 +55,7 @@ openhouse-overlay's Settings page changes it for you, but you can also edit it b
 | `hideLostDevices` | SteamVR only: hides a controller or tracker that loses tracking. Off keeps it where it was last seen until it's found again. On by default |
 | `lostGraceMs` | With `hideLostDevices` on, waits up to this many ms (0–500, the overlay's "Hide after" slider) before hiding a lost device, so short dropouts don't make it blink out. 0 (hidden at once) by default; 150 covers most dropouts |
 | `predictWithAcceleration` | Helps SteamVR predict where your controllers will be during fast motion. On by default |
+| `holdCoveredTrackers`, `holdCoveredControllers`, `holdCoveredSeconds` | **Keep covered trackers** and **Keep covered controllers** in openhouse-overlay: a tracker (or controller) under a blanket stays in place and keeps turning with its gyro, for up to `holdCoveredSeconds` (10 by default, 2 to 300) after it loses the light, instead of dropping out. Longer covers drift more. Off by default |
 | `useSteamVRRooms` | See [below](#use-steamvrs-rooms). On by default |
 | `showRepeatersInSteamVR` | Lists Doorman repeaters in SteamVR's device list, for their status. On by default. Restart SteamVR after changing it |
 | `ignoreUpdates` | Off by default. On: no check for new openhouse releases. Doorman dongle and device firmware still updates, since it has to match the driver |

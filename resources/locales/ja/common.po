@@ -90,7 +90,7 @@ msgstr "リピーター"
 #: apps/doorman-dongle-manager/ui.cpp:622
 #: apps/doorman-dongle-manager/ui.cpp:4201
 #: apps/openhouse-overlay/ui.cpp:323
-#: apps/openhouse-overlay/ui.cpp:1766
+#: apps/openhouse-overlay/ui.cpp:1770
 msgid "About"
 msgstr "バージョン情報"
 
@@ -310,7 +310,7 @@ msgid "Up to date"
 msgstr "最新"
 
 #: apps/openhouse-installer/ui.cpp:1533
-#: apps/openhouse-overlay/ui.cpp:1786
+#: apps/openhouse-overlay/ui.cpp:1790
 msgid "Reinstall"
 msgstr "再インストール"
 

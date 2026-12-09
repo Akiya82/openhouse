@@ -154,8 +154,9 @@ int DeviceTracker::FittingBasesBesides(uint32_t base) const {
 void DeviceTracker::EndHoldDark(const std::string& why) {
   if (!darkPose_) return;
   char text[192];
-  std::snprintf(text, sizeof text, "covered: hold ended (%s) after %.1f s, turned %.1f deg, bias moved %.2f deg/s", why.c_str(),
-                Now() - darkSince_, darkTurn_ * 57.29577951308232, (darkBias_ - darkBias0_).norm() * 57.29577951308232);
+  std::snprintf(text, sizeof text, "covered: hold ended (%s) after %.1f s, turned %.1f deg, bias moved %.2f deg/s, rested %.1f s",
+                why.c_str(), Now() - darkSince_, darkTurn_ * 57.29577951308232, (darkBias_ - darkBias0_).norm() * 57.29577951308232,
+                darkRested_);
   Log(text);
   darkPose_.reset();
   // Rest found while holding mustn't pin the held pose once light is back.
@@ -225,6 +226,7 @@ void DeviceTracker::HoldDarkStep(const ImuSample& sample, double dt, const Eigen
   const Eigen::Matrix3d imuRot = aa.norm() > 1e-12 ? Eigen::AngleAxisd(aa.norm(), aa.normalized()).toRotationMatrix()
                                                    : Eigen::Matrix3d::Identity();
   if (still_) {
+    darkRested_ += dt;
     // At rest the gyro reads only its bias: learn it (10 s), within 0.2 deg/s of the carried one.
     constexpr double kBiasMove = 0.2 * 0.017453292519943295;
     darkBias_ += std::min(1.0, dt / 10) * (gyro - darkBias_);
@@ -1054,9 +1056,9 @@ void DeviceTracker::CheckHealth() {
     }
   }
   if (holdDark_ && !darkPose_ && !imuDisabled_ && output_.valid && carry_ && reason.find("no optical samples") != std::string::npos) {
-    darkPose_ = output_.worldFromImu;
+    darkPose_ = darkStart_ = output_.worldFromImu;
     darkSince_ = Now();
-    darkTurn_ = 0;
+    darkTurn_ = darkRested_ = 0;
     darkBias0_ = darkBias_ = Eigen::Vector3d(carry_->x[19], carry_->x[20], carry_->x[21]);
     darkRate_.reset();
     char text[192];
@@ -1173,9 +1175,12 @@ void DeviceTracker::UpdateOutput() {
     if (darkPose_) {  // light back after a covered hold: glide from the held pose
       offsetP_ = darkPose_->translation() - p;
       offsetQ_ = (Eigen::Quaterniond(darkPose_->rotation()) * q.conjugate()).normalized();
-      char text[96];
-      std::snprintf(text, sizeof text, "light back, correction %.1f cm %.1f deg", offsetP_.norm() * 100,
-                    Eigen::AngleAxisd(offsetQ_).angle() * 57.29577951308232);
+      // "up": how far the light pose is above the held one (negative: below). "plain hold": what holding the
+      // start pose would have missed by, the same as the correction unless the session moved the pose.
+      char text[160];
+      std::snprintf(text, sizeof text, "light back, correction %.1f cm (%.1f cm up) %.1f deg, plain hold %.1f cm", offsetP_.norm() * 100,
+                    0.0 - offsetP_.y() * 100, Eigen::AngleAxisd(offsetQ_).angle() * 57.29577951308232,
+                    (darkStart_.translation() - p).norm() * 100);
       EndHoldDark(text);
     }
   } else {

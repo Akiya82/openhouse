@@ -37,6 +37,7 @@ openhouse-overlay's Settings page changes it for you, but you can also edit it b
   "holdCoveredTrackers": false,
   "holdCoveredControllers": false,
   "holdCoveredSeconds": 10,
+  "moveCoveredLegs": false,
   "useSteamVRRooms": true,
   "showRepeatersInSteamVR": true,
   "ignoreUpdates": false,
@@ -56,6 +57,7 @@ openhouse-overlay's Settings page changes it for you, but you can also edit it b
 | `lostGraceMs` | With `hideLostDevices` on, waits up to this many ms (0–500, the overlay's "Hide after" slider) before hiding a lost device, so short dropouts don't make it blink out. 0 (hidden at once) by default; 150 covers most dropouts |
 | `predictWithAcceleration` | Helps SteamVR predict where your controllers will be during fast motion. On by default |
 | `holdCoveredTrackers`, `holdCoveredControllers`, `holdCoveredSeconds` | **Keep covered trackers** and **Keep covered controllers** in openhouse-overlay: a tracker (or controller) under a blanket stays in place and keeps turning with its gyro, for up to `holdCoveredSeconds` (10 by default, 2 to 300) after it loses the light, instead of dropping out. Longer covers drift more. Off by default |
+| `moveCoveredLegs` | **Move covered legs** in openhouse-overlay, with `holdCoveredTrackers`: a covered knee tracker swings around the waist tracker as its gyro turns, and a covered foot tracker around the knee tracker on that side (or, without one, a knee estimated 54% of the way up to the waist), at most 65 cm from where it was covered. The roles come from SteamVR's Manage Trackers, or else from Standable. Without a waist tracker it is the plain hold. SteamVR only. Off by default |
 | `useSteamVRRooms` | See [below](#use-steamvrs-rooms). On by default |
 | `showRepeatersInSteamVR` | Lists Doorman repeaters in SteamVR's device list, for their status. On by default. Restart SteamVR after changing it |
 | `ignoreUpdates` | Off by default. On: no check for new openhouse releases. Doorman dongle and device firmware still updates, since it has to match the driver |

@@ -225,7 +225,7 @@ msgid "Settings"
 msgstr "Ayarlar"
 
 #: apps/openhouse-overlay/ui.cpp:323
-#: apps/openhouse-overlay/ui.cpp:1741
+#: apps/openhouse-overlay/ui.cpp:1745
 msgid "Debug"
 msgstr "Debug"
 
@@ -494,7 +494,7 @@ msgid "Power off %s"
 msgstr "%s kapatılıyor"
 
 #: apps/openhouse-overlay/ui.cpp:790
-#: apps/openhouse-overlay/ui.cpp:1722
+#: apps/openhouse-overlay/ui.cpp:1726
 msgid "Enabled"
 msgstr "Açık"
 
@@ -1109,128 +1109,136 @@ msgid "%.0f s"
 msgstr "%.0f sn"
 
 #: apps/openhouse-overlay/ui.cpp:1715
+msgid "Move covered legs"
+msgstr "Örtülü bacakları hareket ettir"
+
+#: apps/openhouse-overlay/ui.cpp:1716
+msgid "A covered foot or knee swings around the joint above it. Needs tracker roles and a waist tracker"
+msgstr "Örtülü bir ayak veya diz tracker'ı üstündeki eklemin etrafında döner. Tracker rolleri ve bir bel tracker'ı gerekir"
+
+#: apps/openhouse-overlay/ui.cpp:1719
 msgid "Hide lost controllers and trackers"
 msgstr "Kaybolan kontrolcüleri ve izleyicileri gizle"
 
-#: apps/openhouse-overlay/ui.cpp:1715
+#: apps/openhouse-overlay/ui.cpp:1719
 msgid "Off keeps them where they were last seen"
 msgstr "Kapalıyken son görüldükleri yerde kalırlar"
 
-#: apps/openhouse-overlay/ui.cpp:1717
+#: apps/openhouse-overlay/ui.cpp:1721
 msgid "Hide after"
 msgstr "Gizleme gecikmesi"
 
-#: apps/openhouse-overlay/ui.cpp:1717
+#: apps/openhouse-overlay/ui.cpp:1721
 msgid "Short dropouts don't make them blink out"
 msgstr "Kısa kopmalarda kaybolup görünmezler"
 
-#: apps/openhouse-overlay/ui.cpp:1719
+#: apps/openhouse-overlay/ui.cpp:1723
 msgid "Show repeaters in SteamVR"
 msgstr "Repeater'ları SteamVR'da göster"
 
-#: apps/openhouse-overlay/ui.cpp:1719
-#: apps/openhouse-overlay/ui.cpp:1734
+#: apps/openhouse-overlay/ui.cpp:1723
+#: apps/openhouse-overlay/ui.cpp:1738
 msgid "Restart SteamVR after changing it"
 msgstr "Değiştirdikten sonra SteamVR'ı yeniden başlat"
 
-#: apps/openhouse-overlay/ui.cpp:1721
+#: apps/openhouse-overlay/ui.cpp:1725
 msgid "Mixed basestations (experimental)"
 msgstr "Karışık base station'lar (deneysel)"
 
-#: apps/openhouse-overlay/ui.cpp:1725
+#: apps/openhouse-overlay/ui.cpp:1729
 msgid "Controllers use both kinds"
 msgstr "Kontrolcüler ikisini de kullansın"
 
-#: apps/openhouse-overlay/ui.cpp:1726
+#: apps/openhouse-overlay/ui.cpp:1730
 msgid "Trackers use both kinds"
 msgstr "Tracker'lar ikisini de kullansın"
 
-#: apps/openhouse-overlay/ui.cpp:1727
+#: apps/openhouse-overlay/ui.cpp:1731
 msgid "Headset times the 2.0 stations"
 msgstr "2.0 istasyonların zamanlamasını başlık tutsun"
 
-#: apps/openhouse-overlay/ui.cpp:1727
+#: apps/openhouse-overlay/ui.cpp:1731
 msgid "Fewer blips"
 msgstr "Daha az zıplama"
 
-#: apps/openhouse-overlay/ui.cpp:1728
+#: apps/openhouse-overlay/ui.cpp:1732
 msgid "Rotor reference"
 msgstr "Rotor referansı"
 
-#: apps/openhouse-overlay/ui.cpp:1728
+#: apps/openhouse-overlay/ui.cpp:1732
 msgid "The headset measures the 2.0 rotor wobble for the other devices"
 msgstr "Başlık diğer cihazlar için 2.0 rotor titremesini ölçer"
 
-#: apps/openhouse-overlay/ui.cpp:1729
+#: apps/openhouse-overlay/ui.cpp:1733
 msgid "1.0 as fallback only"
 msgstr "1.0 sadece yedek"
 
-#: apps/openhouse-overlay/ui.cpp:1729
+#: apps/openhouse-overlay/ui.cpp:1733
 msgid "Use 1.0 light only when 2.0 doesn't see a device well"
 msgstr "1.0 ışığını sadece 2.0 cihazı iyi göremezse kullan"
 
-#: apps/openhouse-overlay/ui.cpp:1732
+#: apps/openhouse-overlay/ui.cpp:1736
 msgid "Room"
 msgstr "Oda"
 
-#: apps/openhouse-overlay/ui.cpp:1734
+#: apps/openhouse-overlay/ui.cpp:1738
 msgid "Use SteamVR's rooms"
 msgstr "SteamVR'ın odalarını kullan"
 
-#: apps/openhouse-overlay/ui.cpp:1736
-#: apps/openhouse-overlay/ui.cpp:1771
+#: apps/openhouse-overlay/ui.cpp:1740
+#: apps/openhouse-overlay/ui.cpp:1775
 msgid "Updates"
 msgstr "Güncellemeler"
 
-#: apps/openhouse-overlay/ui.cpp:1737
+#: apps/openhouse-overlay/ui.cpp:1741
 msgid "Disable openhouse updates"
 msgstr "openhouse güncellemelerini kapat"
 
-#: apps/openhouse-overlay/ui.cpp:1768
+#: apps/openhouse-overlay/ui.cpp:1772
 #, c-format
 msgid "Version: v%s"
 msgstr "Sürüm: v%s"
 
-#: apps/openhouse-overlay/ui.cpp:1770
+#: apps/openhouse-overlay/ui.cpp:1774
 #, c-format
 msgid "Driver: %s"
 msgstr "Sürücü: %s"
 
-#: apps/openhouse-overlay/ui.cpp:1772
+#: apps/openhouse-overlay/ui.cpp:1776
 msgid "Disabled (OPENHOUSE_NO_UPDATE_CHECK)"
 msgstr "Kapalı (OPENHOUSE_NO_UPDATE_CHECK)"
 
-#: apps/openhouse-overlay/ui.cpp:1773
+#: apps/openhouse-overlay/ui.cpp:1777
 msgid "Off in Settings"
 msgstr "Ayarlardan kapalı"
 
-#: apps/openhouse-overlay/ui.cpp:1774
+#: apps/openhouse-overlay/ui.cpp:1778
 msgid "Checking..."
 msgstr "Bakılıyor..."
 
-#: apps/openhouse-overlay/ui.cpp:1775
+#: apps/openhouse-overlay/ui.cpp:1779
 msgid "Couldn't check"
 msgstr "Bakılamadı"
 
-#: apps/openhouse-overlay/ui.cpp:1776
+#: apps/openhouse-overlay/ui.cpp:1780
 #, c-format
 msgid "Update available: %s"
 msgstr "Güncelleme var: %s"
 
-#: apps/openhouse-overlay/ui.cpp:1777
+#: apps/openhouse-overlay/ui.cpp:1781
 #, c-format
 msgid "Can't compare this build with %s"
 msgstr "Bu sürüm %s ile karşılaştırılamıyor"
 
-#: apps/openhouse-overlay/ui.cpp:1781
+#: apps/openhouse-overlay/ui.cpp:1785
 msgid "Check"
 msgstr "Kontrol et"
 
-#: apps/openhouse-overlay/ui.cpp:1789
+#: apps/openhouse-overlay/ui.cpp:1793
 msgid "Open GitHub Releases"
 msgstr "GitHub sürümlerini aç"
 
-#: apps/openhouse-overlay/ui.cpp:1792
+#: apps/openhouse-overlay/ui.cpp:1796
 msgid "Quit"
 msgstr "Çık"
 

@@ -77,6 +77,17 @@ class DeviceTracker {
     holdDarkFor_ = maxSeconds;
     if (!on) EndHoldDark("turned off");
   }
+  // The covered hold's start pose and current held pose, or nothing when not held.
+  std::optional<std::pair<Eigen::Isometry3d, Eigen::Isometry3d>> CoveredHold() const {
+    if (!darkPose_) return std::nullopt;
+    return std::make_pair(darkStart_, *darkPose_);
+  }
+  // Moves the held pose (the session's covered-leg estimate); the output and the light-back glide read it.
+  void MoveHeld(const Eigen::Vector3d& p) {
+    if (!darkPose_) return;
+    darkPose_->translation() = p;
+    output_.worldFromImu.translation() = p;  // the output holds darkPose_ while covered
+  }
   void SetSmoothing(double position, double rotation) {
     smoothPosition_ = std::max(0.0, position);
     smoothRotation_ = std::max(0.0, rotation);
@@ -281,7 +292,8 @@ class DeviceTracker {
   bool holdDark_ = false;     // SetHoldDark
   double holdDarkFor_ = 10;   // s
   std::optional<Eigen::Isometry3d> darkPose_;  // the covered device's held pose (SetHoldDark)
-  double darkSince_ = 0, darkTurn_ = 0;  // Now() at its start, turn (rad)
+  Eigen::Isometry3d darkStart_ = Eigen::Isometry3d::Identity();  // the pose when the hold began
+  double darkSince_ = 0, darkTurn_ = 0, darkRested_ = 0;  // Now() at its start, turn (rad), time at rest (s)
   Eigen::Vector3d darkBias0_ = Eigen::Vector3d::Zero(), darkBias_ = Eigen::Vector3d::Zero();  // carried gyro bias, and as learnt at rest
   std::optional<Eigen::Vector3d> darkRate_;  // the held gyro's mean rate less darkBias_ (0.5 s)
 };

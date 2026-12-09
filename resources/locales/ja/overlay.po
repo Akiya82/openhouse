@@ -226,7 +226,7 @@ msgid "Settings"
 msgstr "設定"
 
 #: apps/openhouse-overlay/ui.cpp:323
-#: apps/openhouse-overlay/ui.cpp:1741
+#: apps/openhouse-overlay/ui.cpp:1745
 msgid "Debug"
 msgstr "デバッグ"
 
@@ -495,7 +495,7 @@ msgid "Power off %s"
 msgstr "%s の電源を切る"
 
 #: apps/openhouse-overlay/ui.cpp:790
-#: apps/openhouse-overlay/ui.cpp:1722
+#: apps/openhouse-overlay/ui.cpp:1726
 msgid "Enabled"
 msgstr "有効"
 
@@ -1110,128 +1110,136 @@ msgid "%.0f s"
 msgstr "%.0f 秒"
 
 #: apps/openhouse-overlay/ui.cpp:1715
+msgid "Move covered legs"
+msgstr "隠れた脚を動かす"
+
+#: apps/openhouse-overlay/ui.cpp:1716
+msgid "A covered foot or knee swings around the joint above it. Needs tracker roles and a waist tracker"
+msgstr "隠れた足やひざのトラッカーが、上の関節を中心に回ります。トラッカーの役割と腰のトラッカーが必要です"
+
+#: apps/openhouse-overlay/ui.cpp:1719
 msgid "Hide lost controllers and trackers"
 msgstr "見失ったコントローラーとトラッカーを隠す"
 
-#: apps/openhouse-overlay/ui.cpp:1715
+#: apps/openhouse-overlay/ui.cpp:1719
 msgid "Off keeps them where they were last seen"
 msgstr "オフにすると最後に見えた位置に留まります"
 
-#: apps/openhouse-overlay/ui.cpp:1717
+#: apps/openhouse-overlay/ui.cpp:1721
 msgid "Hide after"
 msgstr "隠すまでの時間"
 
-#: apps/openhouse-overlay/ui.cpp:1717
+#: apps/openhouse-overlay/ui.cpp:1721
 msgid "Short dropouts don't make them blink out"
 msgstr "短い途切れでは消えません"
 
-#: apps/openhouse-overlay/ui.cpp:1719
+#: apps/openhouse-overlay/ui.cpp:1723
 msgid "Show repeaters in SteamVR"
 msgstr "SteamVR にリピーターを表示"
 
-#: apps/openhouse-overlay/ui.cpp:1719
-#: apps/openhouse-overlay/ui.cpp:1734
+#: apps/openhouse-overlay/ui.cpp:1723
+#: apps/openhouse-overlay/ui.cpp:1738
 msgid "Restart SteamVR after changing it"
 msgstr "変更したら SteamVR を再起動してください"
 
-#: apps/openhouse-overlay/ui.cpp:1721
+#: apps/openhouse-overlay/ui.cpp:1725
 msgid "Mixed basestations (experimental)"
 msgstr "ベースステーション 1.0 / 2.0 の混在（実験的）"
 
-#: apps/openhouse-overlay/ui.cpp:1725
+#: apps/openhouse-overlay/ui.cpp:1729
 msgid "Controllers use both kinds"
 msgstr "コントローラーで両方の世代を使用"
 
-#: apps/openhouse-overlay/ui.cpp:1726
+#: apps/openhouse-overlay/ui.cpp:1730
 msgid "Trackers use both kinds"
 msgstr "トラッカーで両方の世代を使用"
 
-#: apps/openhouse-overlay/ui.cpp:1727
+#: apps/openhouse-overlay/ui.cpp:1731
 msgid "Headset times the 2.0 stations"
 msgstr "ヘッドセットでベースステーション2.0のタイミングを測定"
 
-#: apps/openhouse-overlay/ui.cpp:1727
+#: apps/openhouse-overlay/ui.cpp:1731
 msgid "Fewer blips"
 msgstr "トラッキングの一時的な乱れを減らします"
 
-#: apps/openhouse-overlay/ui.cpp:1728
+#: apps/openhouse-overlay/ui.cpp:1732
 msgid "Rotor reference"
 msgstr "ローターの回転補正"
 
-#: apps/openhouse-overlay/ui.cpp:1728
+#: apps/openhouse-overlay/ui.cpp:1732
 msgid "The headset measures the 2.0 rotor wobble for the other devices"
 msgstr "ヘッドセットがベースステーション2.0のローターの揺れを測定し、ほかのデバイスの補正に使います"
 
-#: apps/openhouse-overlay/ui.cpp:1729
+#: apps/openhouse-overlay/ui.cpp:1733
 msgid "1.0 as fallback only"
 msgstr "1.0 は補助としてのみ使用"
 
-#: apps/openhouse-overlay/ui.cpp:1729
+#: apps/openhouse-overlay/ui.cpp:1733
 msgid "Use 1.0 light only when 2.0 doesn't see a device well"
 msgstr "デバイスが 2.0 の光を十分に受信できないときだけ、1.0 を使用します"
 
-#: apps/openhouse-overlay/ui.cpp:1732
+#: apps/openhouse-overlay/ui.cpp:1736
 msgid "Room"
 msgstr "ルーム"
 
-#: apps/openhouse-overlay/ui.cpp:1734
+#: apps/openhouse-overlay/ui.cpp:1738
 msgid "Use SteamVR's rooms"
 msgstr "SteamVR のルーム設定を使用"
 
-#: apps/openhouse-overlay/ui.cpp:1736
-#: apps/openhouse-overlay/ui.cpp:1771
+#: apps/openhouse-overlay/ui.cpp:1740
+#: apps/openhouse-overlay/ui.cpp:1775
 msgid "Updates"
 msgstr "更新"
 
-#: apps/openhouse-overlay/ui.cpp:1737
+#: apps/openhouse-overlay/ui.cpp:1741
 msgid "Disable openhouse updates"
 msgstr "openhouseの更新を無効にする"
 
-#: apps/openhouse-overlay/ui.cpp:1768
+#: apps/openhouse-overlay/ui.cpp:1772
 #, c-format
 msgid "Version: v%s"
 msgstr "バージョン：v%s"
 
-#: apps/openhouse-overlay/ui.cpp:1770
+#: apps/openhouse-overlay/ui.cpp:1774
 #, c-format
 msgid "Driver: %s"
 msgstr "ドライバー：%s"
 
-#: apps/openhouse-overlay/ui.cpp:1772
+#: apps/openhouse-overlay/ui.cpp:1776
 msgid "Disabled (OPENHOUSE_NO_UPDATE_CHECK)"
 msgstr "無効（OPENHOUSE_NO_UPDATE_CHECK）"
 
-#: apps/openhouse-overlay/ui.cpp:1773
+#: apps/openhouse-overlay/ui.cpp:1777
 msgid "Off in Settings"
 msgstr "設定でオフ"
 
-#: apps/openhouse-overlay/ui.cpp:1774
+#: apps/openhouse-overlay/ui.cpp:1778
 msgid "Checking..."
 msgstr "確認中…"
 
-#: apps/openhouse-overlay/ui.cpp:1775
+#: apps/openhouse-overlay/ui.cpp:1779
 msgid "Couldn't check"
 msgstr "更新を確認できませんでした"
 
-#: apps/openhouse-overlay/ui.cpp:1776
+#: apps/openhouse-overlay/ui.cpp:1780
 #, c-format
 msgid "Update available: %s"
 msgstr "更新あり：%s"
 
-#: apps/openhouse-overlay/ui.cpp:1777
+#: apps/openhouse-overlay/ui.cpp:1781
 #, c-format
 msgid "Can't compare this build with %s"
 msgstr "このビルドと %s の新旧を判定できません"
 
-#: apps/openhouse-overlay/ui.cpp:1781
+#: apps/openhouse-overlay/ui.cpp:1785
 msgid "Check"
 msgstr "更新を確認"
 
-#: apps/openhouse-overlay/ui.cpp:1789
+#: apps/openhouse-overlay/ui.cpp:1793
 msgid "Open GitHub Releases"
 msgstr "GitHub のリリースページを開く"
 
-#: apps/openhouse-overlay/ui.cpp:1792
+#: apps/openhouse-overlay/ui.cpp:1796
 msgid "Quit"
 msgstr "終了"
 

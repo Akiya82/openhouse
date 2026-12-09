@@ -21,6 +21,7 @@
 
 #include "lh/input_sink.hpp"
 #include "lh/session.hpp"
+#include "runtime/covered_legs.hpp"
 #include "runtime/device_role.hpp"
 #include "runtime/device_tracker.hpp"
 #include "runtime/index_input.hpp"
@@ -1074,15 +1075,37 @@ TEST(DeviceRecovery, CoveredTrackerHoldsOnItsGyro) {
     const Eigen::Isometry3d held = t->Output().worldFromImu;
     LighthouseDirect::Seed seed;
     seed.base = 1; seed.calibrated = true; seed.time = 14.1;
-    seed.baseFromImu.translation() = Eigen::Vector3d(0.05, 0, -2);
+    seed.baseFromImu.translation() = Eigen::Vector3d(0.03, 0.04, -2);
     ASSERT_TRUE(A::Core(*t).SeedPose(seed));
     A::UpdateOutput(*t);
     EXPECT_FALSE(A::HoldingDark(*t));
-    EXPECT_TRUE(logged(*t, "hold ended (light back, correction 5.0 cm 1.0 deg)"));
+    EXPECT_TRUE(logged(*t, "hold ended (light back, correction 5.0 cm (4.0 cm up) 1.0 deg, plain hold 5.0 cm)"));
     const TrackerOutput o = t->Output();
     EXPECT_TRUE(o.valid);
     EXPECT_LT((o.worldFromImu.translation() - held.translation()).norm(), 1e-9);
     EXPECT_LT(angle(o.worldFromImu, held.rotation()), 1e-9);
+  }
+  {  // moved while held (covered legs): the output follows, and light back glides from there
+    auto t = covered(true, true);
+    imu(*t, 12.1, 14.1);
+    const auto hold = t->CoveredHold();
+    ASSERT_TRUE(hold);
+    const Eigen::Vector3d moved = hold->first.translation() + Eigen::Vector3d(0.1, 0, 0);
+    t->MoveHeld(moved);
+    EXPECT_LT((t->Output().worldFromImu.translation() - moved).norm(), 1e-12);
+    EXPECT_LT((t->CoveredHold()->second.translation() - moved).norm(), 1e-12);
+    EXPECT_LT((t->CoveredHold()->first.translation() - hold->first.translation()).norm(), 1e-12);  // the start stays
+    LighthouseDirect::Seed seed;
+    seed.base = 1; seed.calibrated = true; seed.time = 14.1;
+    seed.baseFromImu.translation() = Eigen::Vector3d(0, 0, -2);  // where it was covered
+    ASSERT_TRUE(A::Core(*t).SeedPose(seed));
+    A::UpdateOutput(*t);
+    // light back where it was covered: the plain hold would have been right
+    EXPECT_TRUE(logged(*t, "hold ended (light back, correction 10.0 cm (0.0 cm up) 1.0 deg, plain hold 0.0 cm)"));
+    EXPECT_LT((t->Output().worldFromImu.translation() - moved).norm(), 1e-9);
+    EXPECT_FALSE(t->CoveredHold());
+    t->MoveHeld(hold->first.translation());  // not held: does nothing
+    EXPECT_LT((t->Output().worldFromImu.translation() - moved).norm(), 1e-9);
   }
   {  // light back 20 cm away while it lies at rest: the stillness of the hold doesn't pin the old pose
     auto t = covered(true, true);
@@ -1109,6 +1132,12 @@ TEST(DeviceRecovery, CoveredTrackerHoldsOnItsGyro) {
     EXPECT_LT(angle(rested, start.rotation()), 0.1 * kDeg);
     imu(*t, 42.1, 52.1, 0, 0.1 * kDeg, 0.5);
     EXPECT_LT(angle(t->Output().worldFromImu, rested.rotation()), 0.1 * kDeg);  // 1 deg unlearnt
+    t->SetHoldDark(false, 0);
+    std::string ended;
+    for (const auto& line : t->TakeLogs()) if (line.find("hold ended") != std::string::npos) ended = line;
+    const auto at = ended.find(", rested ");
+    ASSERT_NE(at, std::string::npos) << ended;
+    EXPECT_NEAR(std::stod(ended.substr(at + 9)), 29.5, 0.5) << ended;  // the 30 s at rest less the 0.5 s settle
   }
   {  // 0.28 deg/s off: learnt only up to 0.2 deg/s
     auto t = covered(true, true, 60);
@@ -1146,6 +1175,52 @@ TEST(DeviceRecovery, CoveredTrackerHoldsOnItsGyro) {
     const Eigen::Quaterniond change(end * start.transpose());
     EXPECT_LT(2 * std::abs(std::atan2(change.y(), change.w())), 0.01 * kDeg);  // no turn about world up
   }
+}
+
+// Covered legs (#219): a covered knee or foot swings around the joint above it.
+TEST(CoveredLegs, SwingsAroundThePivot) {
+  const Eigen::Vector3d knee(0, 0.4, 0), foot(0, 0, 0.1);  // a 41 cm shin: a 90 deg swing moves it 58 cm
+  const Eigen::Matrix3d r0 = Eigen::AngleAxisd(0.3, Eigen::Vector3d::UnitY()).toRotationMatrix();
+  const Eigen::Matrix3d bent = Eigen::AngleAxisd(M_PI / 2, Eigen::Vector3d::UnitX()).toRotationMatrix() * r0;
+  // the shin turned 90 deg about the knee's x axis: the foot on that arc
+  const Eigen::Vector3d p = CoveredLegPosition(foot, knee, knee, r0, bent);
+  EXPECT_LT((p - (knee + Eigen::AngleAxisd(M_PI / 2, Eigen::Vector3d::UnitX()) * (foot - knee))).norm(), 1e-12);
+  // the knee carried 20 cm, no turn: the foot comes along
+  const Eigen::Vector3d shift(0.2, 0, -0.1);
+  EXPECT_LT((CoveredLegPosition(foot, knee, knee + shift, r0, r0) - (foot + shift)).norm(), 1e-12);
+  // a 180 deg swing of a 1 m leg (2 m away) stops 65 cm from where it was covered
+  const Eigen::Vector3d low(0, -1, 0);
+  const Eigen::Vector3d clamped = CoveredLegPosition(low, Eigen::Vector3d::Zero(), Eigen::Vector3d::Zero(), r0,
+                                                     Eigen::AngleAxisd(M_PI, Eigen::Vector3d::UnitX()).toRotationMatrix() * r0);
+  EXPECT_NEAR((clamped - low).norm(), 0.65, 1e-12);
+  EXPECT_GT(clamped.y(), low.y());  // towards where the swing went
+  // a pivot picked up late, after the shin turned 90 deg: MoveCoveredLeg starts from the pose at pickup
+  // (legStart), so the foot stays put; from the hold's start it would jump the 58 cm the turn made
+  EXPECT_LT((CoveredLegPosition(foot, knee, knee, bent, bent) - foot).norm(), 1e-12);
+  EXPECT_GT((CoveredLegPosition(foot, knee, knee, r0, bent) - foot).norm(), 0.5);
+}
+
+TEST(CoveredLegs, Roles) {
+  EXPECT_EQ(SteamVRTrackerRole("TrackerRole_Waist"), BodyRole::Waist);
+  EXPECT_EQ(SteamVRTrackerRole("TrackerRole_LeftKnee"), BodyRole::LeftKnee);
+  EXPECT_EQ(SteamVRTrackerRole("TrackerRole_RightKnee"), BodyRole::RightKnee);
+  EXPECT_EQ(SteamVRTrackerRole("TrackerRole_LeftFoot"), BodyRole::LeftFoot);
+  EXPECT_EQ(SteamVRTrackerRole("TrackerRole_RightFoot"), BodyRole::RightFoot);
+  EXPECT_EQ(SteamVRTrackerRole("TrackerRole_Chest"), BodyRole::None);
+  // a trimmed copy of a Standable saves/dm_devices.json
+  const auto roles = StandableRoles(R"({
+    "LHR-0AE71311": {"deviceType": 3, "id": "LHR-0AE71311", "nickname": "Left Controller", "role": 6},
+    "LHR-24910B3A": {"deviceType": 1, "id": "", "nickname": "Headset", "role": 1},
+    "LHR-556BDB25": {"deviceType": 0, "id": "LHR-556BDB25", "nickname": "Tracker", "role": 3},
+    "LHR-623B2DC1": {"deviceType": 0, "id": "LHR-623B2DC1", "nickname": "Tracker", "role": 9},
+    "LHR-A0000007": {"role": 7}, "LHR-A0000013": {"role": 13}, "LHR-A0000015": {"role": 15},
+    "LHR-BADROLE1": {"role": "3"}, "LHR-NOROLE01": {}, "LHR-NOTOBJ01": 3
+  })");
+  const std::map<std::string, BodyRole> want = {{"LHR-556BDB25", BodyRole::Waist},  {"LHR-623B2DC1", BodyRole::LeftFoot},
+                                                {"LHR-A0000007", BodyRole::LeftKnee}, {"LHR-A0000013", BodyRole::RightKnee},
+                                                {"LHR-A0000015", BodyRole::RightFoot}};
+  EXPECT_EQ(roles, want);
+  EXPECT_TRUE(StandableRoles("{\"LHR-1\": {\"role\": 3}").empty());
 }
 
 // A sweep can arrive too late or provide no usable measurements after sensor filtering.

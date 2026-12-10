@@ -375,7 +375,8 @@ class SessionImpl final : public Session, public InputSinkBase {
     bool scoutCovered = false;  // ScoutCovers, as last logged
     // MoveCoveredLeg: the held pose and the pivot when the pivot was picked up (the hold's start, or
     // later if the waist was covered then), and the device it follows (its position then).
-    std::optional<Eigen::Isometry3d> legStart;
+    // legStart is set with legPivot0 and only read while legPivot0 is.
+    Eigen::Isometry3d legStart = Eigen::Isometry3d::Identity();
     std::optional<Eigen::Vector3d> legPivot0;
     Eigen::Vector3d legRef0 = Eigen::Vector3d::Zero();
     std::string legRef;
@@ -494,14 +495,13 @@ class SessionImpl final : public Session, public InputSinkBase {
   bool reportAcceleration_ = true;
   bool holdCoveredTrackers_ = false, holdCoveredControllers_ = false;  // SetHoldCovered
   std::set<std::string> holdCoveredExcept_;  // settings.json: these aren't (SetDeviceHoldCovered)
-  bool HoldsCovered(const DeviceInfo& d) const {
-    return ((d.role == DeviceRole::Tracker && holdCoveredTrackers_) || (d.role == DeviceRole::Controller && holdCoveredControllers_)) &&
-           !holdCoveredExcept_.count(d.serial);
-  }
   double holdCoveredSeconds_ = 10;
   std::set<std::string> slideCoveredDevices_;  // settings.json: these slide on the accelerometer while held (DeviceTracker)
   void ApplyHold(Device& d) const {
-    d.tracker->SetHoldDark(HoldsCovered(d.info), holdCoveredSeconds_, slideCoveredDevices_.count(d.info.serial) > 0);
+    const DeviceRole role = d.info.role;
+    const bool hold = ((role == DeviceRole::Tracker && holdCoveredTrackers_) || (role == DeviceRole::Controller && holdCoveredControllers_)) &&
+                      !holdCoveredExcept_.count(d.info.serial);
+    d.tracker->SetHoldDark(hold, holdCoveredSeconds_, slideCoveredDevices_.count(d.info.serial) > 0);
   }
   bool moveCoveredLegs_ = false;              // SetHoldCovered
   std::map<std::string, BodyRole> bodyRoles_;  // SetBodyRoles
@@ -1375,7 +1375,6 @@ void SessionImpl::MoveCoveredLeg(Device& d) {
   const auto role = bodyRoles_.find(d.info.serial);
   if (!hold || role == bodyRoles_.end() || role->second == BodyRole::None || role->second == BodyRole::Waist) {
     d.legPivot0.reset();
-    d.legStart.reset();
     return;
   }
   // A detached, silent or disabled device never runs Process again, so its last output stays valid.
@@ -1397,10 +1396,7 @@ void SessionImpl::MoveCoveredLeg(Device& d) {
   Device* knee = foot ? find(role->second == BodyRole::LeftFoot ? BodyRole::LeftKnee : BodyRole::RightKnee) : nullptr;
   const CoveredPivot pivot = CoveredPivotChoice(role->second, candidate(waist), candidate(knee));
   const Device* ref = pivot == CoveredPivot::Knee ? knee : pivot == CoveredPivot::None ? nullptr : waist;
-  if (!ref || (d.legPivot0 && d.legRef != ref->info.serial)) {  // a foot's pivot is the waist only as an estimated knee
-    d.legPivot0.reset();
-    d.legStart.reset();
-  }
+  if (!ref || d.legRef != ref->info.serial) d.legPivot0.reset();  // a foot's pivot is the waist only as an estimated knee
   if (!ref) return;
   const Eigen::Isometry3d& now = hold->second;
   if (!d.legPivot0) {
@@ -1414,8 +1410,10 @@ void SessionImpl::MoveCoveredLeg(Device& d) {
     Emit(SessionEventType::Log, d.info.serial, d.info.serial + ": covered: moving with the leg around " + (estimated ? "an estimated knee" : d.legRef));
   }
   const Eigen::Vector3d refNow = ref->tracker->Output().worldFromImu.translation(), pivotNow = refNow + (*d.legPivot0 - d.legRef0);
-  const Eigen::Vector3d p = CoveredLegPosition(d.legStart->translation(), *d.legPivot0, pivotNow, d.legStart->linear(), now.linear());
-  d.tracker->MoveHeld(pivot == CoveredPivot::Knee ? CoveredFootOnFloor(p, refNow, hold->first.translation().y(), d.legLength) : p);
+  const Eigen::Vector3d p = CoveredLegPosition(d.legStart.translation(), *d.legPivot0, pivotNow, d.legStart.linear(), now.linear());
+  if (pivot != CoveredPivot::Knee) return d.tracker->MoveHeld(p);
+  const Eigen::Vector3d swing = CoveredLegPosition(d.legStart.translation(), *d.legPivot0, pivotNow, d.legStart.linear(), now.linear(), INFINITY);
+  d.tracker->MoveHeld(CoveredFootOnFloor(swing, p, refNow, hold->first.translation().y(), d.legLength));
 }
 
 void SessionImpl::ObserveBaseConfig(const DeviceId& id, const BaseConfig& config, const BaseDynamicState& dynamic) {

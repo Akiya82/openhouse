@@ -72,9 +72,11 @@ class DeviceTracker {
   }
   // Whether a covered device (the filter reset after 2 s without light) keeps a valid output, held in
   // place and turned by the gyro with the carried calibration, for up to maxSeconds (opt-in, trackers).
-  void SetHoldDark(bool on, double maxSeconds) {
+  // With slide, moved by the accelerometer just after a long rest (HoldDarkStep; slideCoveredDevices).
+  void SetHoldDark(bool on, double maxSeconds, bool slide = false) {
     holdDark_ = on;
     holdDarkFor_ = maxSeconds;
+    slide_ = slide;
     if (!on) EndHoldDark("turned off");
   }
   // The covered hold's start pose and current held pose, or nothing when not held.
@@ -87,6 +89,8 @@ class DeviceTracker {
   void MoveHeld(const Eigen::Vector3d& p) {
     if (!darkPose_) return;
     if ((p - darkPose_->translation()).norm() > 0.05) darkOffset_ -= p - darkPose_->translation();
+    slideFrom_.reset();  // one writer of the held position: no slide while the session moves it
+    restLength_ = 0;
     darkPose_->translation() = p;
     output_.worldFromImu.translation() = p + darkOffset_;  // the output holds darkPose_ while covered
   }
@@ -159,6 +163,8 @@ class DeviceTracker {
   void Log(std::string text) { logs_.push_back(id_ + ": " + text); }
   void EndHoldDark(const std::string& why);
   void HoldDarkStep(const ImuSample& sample, double dt, const Eigen::Vector3d& gyro);
+  void EndSlide(double now, bool rest);
+  Eigen::Vector3d ClampSlide(Eigen::Vector3d p) const;
 
   std::string id_;
   TrackedObjectModel model_;
@@ -300,6 +306,11 @@ class DeviceTracker {
   std::optional<Eigen::Vector3d> darkRate_;  // the held gyro's mean rate less darkBias_ (0.5 s)
   Eigen::Vector3d darkOffset_ = Eigen::Vector3d::Zero();  // what the output still lags darkPose_ by (MoveHeld)
   double darkOffsetAt_ = 0;                                // Now() when it last decayed
+  bool slide_ = false;                // SetHoldDark
+  std::optional<double> restFrom_;    // Now() the current rest of the hold began
+  double restEnded_ = 0, restLength_ = 0;  // the last rest's end and length (s)
+  std::optional<double> slideFrom_;   // Now() the slide began
+  Eigen::Vector3d slideV_ = Eigen::Vector3d::Zero(), slideStart_ = Eigen::Vector3d::Zero();  // its velocity, and where it began
   int darkRestarts_[4] = {};  // rest restarted by: gyro, accelerometer, saturated, turning
   double darkAccelSq_ = 0;    // the accelerometer's squared deviation from accelSlow_, summed over
   long darkSamples_ = 0;      // this many samples

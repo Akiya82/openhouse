@@ -228,7 +228,11 @@ void DeviceTracker::HoldDarkStep(const ImuSample& sample, double dt, const Eigen
   const Eigen::Vector3d aa(x[28], x[29], x[30]);
   const Eigen::Matrix3d imuRot = aa.norm() > 1e-12 ? Eigen::AngleAxisd(aa.norm(), aa.normalized()).toRotationMatrix()
                                                    : Eigen::Matrix3d::Identity();
+  const Eigen::Vector3d f = imuRot.transpose() * Eigen::Vector3d((sample.accel[0] - x[22]) * x[25], (sample.accel[1] - x[23]) * x[26],
+                                                                 (sample.accel[2] - x[24]) * x[27]);
   if (still_) {
+    if (!restFrom_) restFrom_ = sample.time;
+    if (slideFrom_) EndSlide(sample.time, true);
     darkRested_ += dt;
     // At rest the gyro reads only its bias: learn it (10 s), within 0.2 deg/s of the carried one.
     constexpr double kBiasMove = 0.2 * 0.017453292519943295;
@@ -238,8 +242,6 @@ void DeviceTracker::HoldDarkStep(const ImuSample& sample, double dt, const Eigen
     // And the accelerometer reads only gravity: level the held pose to it (3 s), about a horizontal
     // axis so the heading stays. The filter's accelerometer model (LighthouseDirect's PredictNow).
     if (room_->LevelSettled()) {
-      const Eigen::Vector3d f = imuRot.transpose() * Eigen::Vector3d((sample.accel[0] - x[22]) * x[25], (sample.accel[1] - x[23]) * x[26],
-                                                                     (sample.accel[2] - x[24]) * x[27]);
       const Eigen::Vector3d up = darkPose_->linear() * f.normalized(), axis = up.cross(Eigen::Vector3d::UnitY());
       if (std::abs(f.norm() - x[18]) < 0.05 * 9.80665 && axis.norm() > 1e-12) {
         const double angle = std::atan2(axis.norm(), up.y());
@@ -251,7 +253,50 @@ void DeviceTracker::HoldDarkStep(const ImuSample& sample, double dt, const Eigen
     const Eigen::Vector3d w = imuRot.transpose() * (gyro - darkBias_);
     if (w.norm() > 0) darkPose_->rotate(Eigen::AngleAxisd(w.norm() * dt, w.normalized()));
     darkTurn_ += w.norm() * dt;
+    if (restFrom_) {
+      restLength_ = sample.time - *restFrom_;
+      restEnded_ = sample.time;
+      restFrom_.reset();
+    }
+    // The slide: moved by the accelerometer, flat, within 2 s of a rest of 4 s or more. Levelling (3 s) leaves ~26%
+    // of the tilt then, which leaks gravity into it (1 deg: 14 cm over 1.5 s unlevelled); hence the limits.
+    if (slide_ && !slideFrom_ && restLength_ >= 4 && sample.time - restEnded_ <= 2 && room_->LevelSettled()) {
+      slideFrom_ = sample.time;
+      slideV_.setZero();
+      slideStart_ = darkPose_->translation();
+      restLength_ = 0;
+      Log("covered: sliding on the accelerometer");
+    }
+    if (slideFrom_ && sample.time - *slideFrom_ > 1.5) EndSlide(sample.time, false);
+    if (slideFrom_) {
+      Eigen::Vector3d a = darkPose_->linear() * f;
+      a.y() = 0;  // the vertical, gravity and all, isn't slid
+      slideV_ += a * dt;
+      darkPose_->translation() = ClampSlide(darkPose_->translation() + slideV_ * dt);
+    }
   }
+}
+
+// At most 0.3 m in one slide and 0.5 m from where it was covered.
+Eigen::Vector3d DeviceTracker::ClampSlide(Eigen::Vector3d p) const {
+  if ((p - slideStart_).norm() > 0.3) p = slideStart_ + (p - slideStart_).normalized() * 0.3;
+  const Eigen::Vector3d covered = darkStart_.translation();
+  if ((p - covered).norm() > 0.5) p = covered + (p - covered).normalized() * 0.5;
+  return p;
+}
+
+// At rest, what's left of its velocity is mostly what an accelerometer offset built up over the slide (v = bT),
+// which moved it bT^2/2: half the velocity times the slide's time back, gliding. Past 1.5 s it stops where it is.
+void DeviceTracker::EndSlide(double now, bool rest) {
+  const double seconds = now - *slideFrom_;
+  const Eigen::Vector3d p = darkPose_->translation(), back = rest ? ClampSlide(p - 0.5 * slideV_ * seconds) : p;
+  darkOffset_ += p - back;
+  darkPose_->translation() = back;
+  slideFrom_.reset();
+  char text[160];
+  std::snprintf(text, sizeof text, "covered: slide ended (%s) after %.1f s, moved %.1f cm, pulled back %.1f cm", rest ? "rest" : "time limit",
+                seconds, (back - slideStart_).norm() * 100, (p - back).norm() * 100);
+  Log(text);
 }
 
 void DeviceTracker::OnPulse(const LightPulse& pulse) {
@@ -1064,6 +1109,9 @@ void DeviceTracker::CheckHealth() {
     darkTurn_ = darkRested_ = darkAccelSq_ = 0;
     darkOffset_.setZero();
     darkOffsetAt_ = Now();
+    restFrom_.reset();
+    slideFrom_.reset();
+    restLength_ = 0;
     darkSamples_ = 0;
     std::fill(std::begin(darkRestarts_), std::end(darkRestarts_), 0);
     darkBias0_ = darkBias_ = Eigen::Vector3d(carry_->x[19], carry_->x[20], carry_->x[21]);

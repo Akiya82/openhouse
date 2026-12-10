@@ -1190,6 +1190,71 @@ TEST(DeviceRecovery, CoveredTrackerHoldsOnItsGyro) {
     const Eigen::Quaterniond change(end * start.transpose());
     EXPECT_LT(2 * std::abs(std::atan2(change.y(), change.w())), 0.01 * kDeg);  // no turn about world up
   }
+  // The slide (phase 4, slideCoveredDevices; the room's level is settled from here on). 1 kHz, the accelerometer
+  // reading gravity plus `a` (world) in the held pose's frame, turning at `w` about the IMU's x (0: at rest).
+  auto slid = [&](DeviceTracker& t, double from, double to, Eigen::Vector3d a = Eigen::Vector3d::Zero(), double w = 0) {
+    for (int k = 1; from + 0.001 * k <= to + 1e-9; ++k) {
+      ImuSample s;
+      s.time = from + 0.001 * k;
+      s.gyro = {kBias + w, 0, 0};
+      const Eigen::Vector3d f = t.CoveredHold()->second.linear().transpose() * (a + Eigen::Vector3d(0, 9.81, 0));
+      s.accel = {f.x(), f.y(), f.z()};
+      t.OnImu(s);
+      if (k % 10 == 0) A::UpdateOutput(t);
+    }
+    return t.CoveredHold()->second.translation();
+  };
+  auto slider = [&]() {
+    auto t = covered(true, true, 60);
+    t->SetHoldDark(true, 60, true);
+    return t;
+  };
+  constexpr double kW = 0.05;  // rad/s: moving, not at rest
+  const Eigen::Vector3d push(0.2, 0, 0);
+  {  // only after a rest of 4 s or more: none at the start, none after 2 s
+    auto t = slider();
+    const Eigen::Vector3d p0 = t->CoveredHold()->first.translation();
+    EXPECT_LT((slid(*t, 12.1, 13.1, push, kW) - p0).norm(), 1e-12);
+    slid(*t, 13.1, 15.1);
+    EXPECT_LT((slid(*t, 15.1, 16.1, push, kW) - p0).norm(), 1e-12);
+    EXPECT_FALSE(logged(*t, "sliding"));
+    t->SetHoldDark(true, 60, false);  // and not unless listed
+    slid(*t, 16.1, 21.1);
+    EXPECT_LT((slid(*t, 21.1, 22.1, push, kW) - p0).norm(), 1e-12);
+  }
+  {  // after 5 s at rest, pushed 1 s then coasting: cut off at 1.5 s, at 0.1 + 0.1 m, flat
+    auto t = slider();
+    const Eigen::Vector3d p0 = slid(*t, 12.1, 17.1);
+    slid(*t, 17.1, 18.1, push, kW);
+    const Eigen::Vector3d end = slid(*t, 18.1, 20.1, Eigen::Vector3d::Zero(), kW);
+    EXPECT_TRUE(logged(*t, "slide ended (time limit) after 1.5 s, moved 20.0 cm, pulled back 0.0 cm"));
+    EXPECT_NEAR(end.x() - p0.x(), 0.2, 0.002);
+    EXPECT_NEAR(end.y(), p0.y(), 1e-9);
+  }
+  {  // pushed hard: at most 0.3 m in a slide, 0.5 m from where it was covered, sideways or up
+    auto t = slider();
+    const Eigen::Vector3d p0 = slid(*t, 12.1, 17.1);
+    EXPECT_NEAR((slid(*t, 17.1, 19.1, Eigen::Vector3d(2, 5, 0), kW) - p0).norm(), 0.3, 1e-9);
+    slid(*t, 19.1, 27.1);  // the 0.5 s mean and the turn settle first: rest from ~22 s
+    EXPECT_NEAR((slid(*t, 27.1, 29.1, Eigen::Vector3d(2, 0, 0), kW) - p0).norm(), 0.5, 1e-9);
+  }
+  {  // never while the session moves it (covered legs): one writer of the held position
+    auto t = slider();
+    slid(*t, 12.1, 17.1);
+    const Eigen::Vector3d at = slid(*t, 17.1, 17.2, push, kW);
+    t->MoveHeld(at);
+    EXPECT_LT((slid(*t, 17.2, 18.2, push, kW) - at).norm(), 1e-12);
+  }
+  {  // rest before 1.5 s: pulled back by half the velocity left times the slide's time, gliding
+    auto t = slider();
+    const Eigen::Vector3d p0 = slid(*t, 12.1, 17.1);
+    slid(*t, 17.1, 17.4, push);  // 0.9 cm, 0.06 m/s left
+    // at rest ~0.56 s later (the 0.5 s settle): 4.3 cm out, 0.06 m/s x 0.86 s / 2 = 2.6 cm back
+    const Eigen::Vector3d rested = slid(*t, 17.4, 19.4);
+    EXPECT_TRUE(logged(*t, "slide ended (rest)"));
+    EXPECT_NEAR(rested.x() - p0.x(), 0.017, 0.004);
+    EXPECT_LT((t->Output().worldFromImu.translation() - rested).norm(), 0.005);  // glided there
+  }
   // Rest while held (phase 4): the ICM-20602's unfiltered noise (0.37 deg/s, 3.3 mg per axis) at 1 kHz,
   // 20 s covered: at rest, a 0.5 deg/s turn, or sliding 10 cm back and forth each second (no turn).
   auto rested = [&](double rate, double slide) {

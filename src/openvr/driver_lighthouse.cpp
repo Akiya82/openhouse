@@ -2648,6 +2648,10 @@ class Provider : public IServerTrackedDeviceProvider {
       session_->SetDeviceImuDisabled(serial, !j.value("enabled", true));
       return true;
     }
+    if (cmd == "holdCovered") {
+      session_->SetDeviceHoldCovered(serial, j.value("enabled", true));
+      return true;
+    }
     if (cmd == "pair") {
       const double seconds = std::clamp(j.value("seconds", 30.0), 0.0, 300.0);
       return session_->SetPairing(text("receiver"), seconds) || (*error = "no receiver " + text("receiver"), false);

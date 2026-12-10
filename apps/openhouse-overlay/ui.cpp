@@ -89,9 +89,10 @@ ImVec4 DeviceColor(const Device& d) {
   return kBad;
 }
 
-const char* DeviceStateText(const Device& d) {
+std::string DeviceStateText(const Device& d) {
   if (!d.connected) return TR("Off");
   if (!d.enabled) return TR("Disabled");
+  if (d.holdLeft > 0) return lh::i18n::Fmt(TR("Held (covered), %.0f s"), d.holdLeft);
   if (d.state == "tracking") return TR("Tracking");
   if (d.state == "coasting") return TR("Coasting");
   if (d.state == "lost") return TR("Lost");
@@ -613,7 +614,7 @@ void Ui::Overview() {
         page_ = Page::Devices;
       }
       ImGui::TableNextColumn(); ImGui::TextUnformatted(d.serial.c_str());
-      ImGui::TableNextColumn(); ImGui::TextColored(DeviceColor(d), "%s", DeviceStateText(d));
+      ImGui::TableNextColumn(); ImGui::TextColored(DeviceColor(d), "%s", DeviceStateText(d).c_str());
       ImGui::TableNextColumn();
       if (d.battery) {
         char text[24];
@@ -728,7 +729,7 @@ void Ui::Devices() {
     ImGui::TableNextColumn();
     ImGui::TextDisabled(TR("State"));
     ImGui::TableNextColumn();
-    ImGui::TextColored(DeviceColor(*d), "%s", DeviceStateText(*d));
+    ImGui::TextColored(DeviceColor(*d), "%s", DeviceStateText(*d).c_str());
     if (d->battery) Row(TR("Battery"), "%s", (d->charging ? lh::i18n::Fmt(TR("%d%% (charging)"), *d->battery) : lh::i18n::Fmt("%d%%", *d->battery)).c_str());
     else Row(TR("Battery"), "-");
     Row(TR("Primary base"), "%s", d->primary.empty() ? "-" : BaseName(s, d->primary).c_str());
@@ -796,6 +797,15 @@ void Ui::Devices() {
     if (ImGui::Checkbox(TR("Disable IMU (optical only, use only if faulty IMU)"), &imuOff))
       Send(json{{"cmd", "imu"}, {"serial", d->serial}, {"enabled", !imuOff}}.dump(), lh::i18n::Fmt(imuOff ? TR("IMU off %s") : TR("IMU on %s"), d->serial.c_str()));
     Tip(TR("For a device with a broken IMU"));
+    // grayed out while its group's "Keep covered" is off
+    const json st = Settings(s);
+    ImGui::BeginDisabled(!st.value(d->role == "controller" ? "holdCoveredControllers" : d->role == "tracker" ? "holdCoveredTrackers" : "", false));
+    bool hold = d->holdCovered;
+    if (ImGui::Checkbox(TR("Keep when covered"), &hold))
+      Send(json{{"cmd", "holdCovered"}, {"serial", d->serial}, {"enabled", hold}}.dump(),
+           lh::i18n::Fmt(hold ? TR("Keep %s when covered") : TR("Don't keep %s when covered"), d->serial.c_str()));
+    Tip(TR("Off: it's lost when covered"));
+    ImGui::EndDisabled();
   }
   ImGui::SeparatorText(TR("Light"));
   if (d->coverage.empty()) ImGui::TextDisabled(TR("None"));
@@ -1693,12 +1703,12 @@ void Ui::SettingsPage() {
     if (ImGui::Checkbox(label, &v)) set(key, v, label);
     if (help) Tip(help);
   };
-  auto slider = [&](const char* key, const char* label, const char* help, float min = 0, float max = 150, float step = 5,
+  auto slider = [&](const char* key, const char* label, const char* help, float min = 0, float max = 150,
                     const char* format = nullptr, float fallback = 60) {
     static std::map<std::string, float> editing;
     float v = editing.count(key) ? editing[key] : st.value(key, fallback);
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 20);
-    if (ImGui::SliderFloat(label, &v, min, max, format ? format : TR("%.0f ms"))) editing[key] = std::round(v / step) * step;
+    if (ImGui::SliderFloat(label, &v, min, max, format ? format : TR("%.0f ms"))) editing[key] = std::round(v / 5) * 5;
     Tip(help);
     if (ImGui::IsItemDeactivatedAfterEdit()) { set(key, editing[key], label); editing.erase(key); }
   };
@@ -1709,7 +1719,7 @@ void Ui::SettingsPage() {
   toggle("holdCoveredTrackers", TR("Keep covered trackers"), TR("A tracker under a blanket stays in place and keeps turning"));
   toggle("holdCoveredControllers", TR("Keep covered controllers"), TR("A controller under a blanket stays in place and keeps turning"));
   ImGui::BeginDisabled(!st.value("holdCoveredTrackers", false) && !st.value("holdCoveredControllers", false));
-  slider("holdCoveredSeconds", TR("Keep them for"), TR("Longer covers drift more"), 5, 300, 5, TR("%.0f s"), 10);
+  slider("holdCoveredSeconds", TR("Keep them for"), TR("Longer covers drift more"), 5, 300, TR("%.0f s"), 10);
   ImGui::EndDisabled();
   ImGui::BeginDisabled(!st.value("holdCoveredTrackers", false));
   toggle("moveCoveredLegs", TR("Move covered legs"),
@@ -1718,7 +1728,7 @@ void Ui::SettingsPage() {
   ImGui::BeginDisabled(!steamvr);  // only SteamVR hides a lost device
   toggle("hideLostDevices", TR("Hide lost controllers and trackers"), TR("Off keeps them where they were last seen"));
   ImGui::BeginDisabled(!st.value("hideLostDevices", false));
-  slider("lostGraceMs", TR("Hide after"), TR("Short dropouts don't make them blink out"), 0, 500, 5, nullptr, 0);
+  slider("lostGraceMs", TR("Hide after"), TR("Short dropouts don't make them blink out"), 0, 500, nullptr, 0);
   ImGui::EndDisabled();
   toggle("showRepeatersInSteamVR", TR("Show repeaters in SteamVR"), TR("Restart SteamVR after changing it"));
   ImGui::EndDisabled();

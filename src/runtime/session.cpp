@@ -438,6 +438,7 @@ class SessionImpl final : public Session, public InputSinkBase {
   void SaveSettings();
   void SetOutputTuning(double positionSmoothing, double rotationSmoothing, bool reportAcceleration) override;
   void SetHoldCovered(bool trackers, bool controllers, double seconds, bool legs) override;
+  void SetDeviceHoldCovered(const std::string& serial, bool hold) override;
   void SetBodyRoles(const std::map<std::string, BodyRole>& roles) override {
     std::lock_guard lock(mutex_);
     bodyRoles_ = roles;
@@ -492,13 +493,15 @@ class SessionImpl final : public Session, public InputSinkBase {
   double smoothPosition_ = DeviceTracker::kDefaultSmoothing, smoothRotation_ = DeviceTracker::kDefaultSmoothing;
   bool reportAcceleration_ = true;
   bool holdCoveredTrackers_ = false, holdCoveredControllers_ = false;  // SetHoldCovered
-  bool HoldsCovered(DeviceRole role) const {
-    return (role == DeviceRole::Tracker && holdCoveredTrackers_) || (role == DeviceRole::Controller && holdCoveredControllers_);
+  std::set<std::string> holdCoveredExcept_;  // settings.json: these aren't (SetDeviceHoldCovered)
+  bool HoldsCovered(const DeviceInfo& d) const {
+    return ((d.role == DeviceRole::Tracker && holdCoveredTrackers_) || (d.role == DeviceRole::Controller && holdCoveredControllers_)) &&
+           !holdCoveredExcept_.count(d.serial);
   }
   double holdCoveredSeconds_ = 10;
   std::set<std::string> slideCoveredDevices_;  // settings.json: these slide on the accelerometer while held (DeviceTracker)
   void ApplyHold(Device& d) const {
-    d.tracker->SetHoldDark(HoldsCovered(d.info.role), holdCoveredSeconds_, slideCoveredDevices_.count(d.info.serial) > 0);
+    d.tracker->SetHoldDark(HoldsCovered(d.info), holdCoveredSeconds_, slideCoveredDevices_.count(d.info.serial) > 0);
   }
   bool moveCoveredLegs_ = false;              // SetHoldCovered
   std::map<std::string, BodyRole> bodyRoles_;  // SetBodyRoles
@@ -1883,6 +1886,7 @@ DevicePose SessionImpl::MakePose(const Device& d) const {
   pose.primaryBase = out.primary;
   pose.bases = out.bases;
   pose.coverage = out.coverage;
+  pose.holdLeft = out.holdLeft;
   pose.updates = out.updates;
   pose.filterPosition = {out.filterPosition.x(), out.filterPosition.y(), out.filterPosition.z()};
   pose.filterTime = d.haveClock ? HostTime(d, out.filterTime) : now_;
@@ -1905,6 +1909,7 @@ SessionSnapshot SessionImpl::Snapshot() const {
     s.info.connected = d.preinitConnected || (d.attached && now_ - d.lastData < 1.0);
     s.info.enabled = Enabled(id);
     s.info.imuDisabled = disableImuDevices_.count(id) > 0;
+    s.info.holdCovered = !holdCoveredExcept_.count(id);
     s.pose = MakePose(d);
     if (!s.info.connected || !s.info.enabled || d.preinitConnected) {
       s.pose.state = TrackingState::Disconnected;
@@ -2087,6 +2092,7 @@ void SessionImpl::LoadSettings() {
     for (const auto& serial : j.value("disabledDevices", std::vector<std::string>{})) disabled_.insert(serial);
     for (const auto& serial : j.value("disableImuDevices", std::vector<std::string>{})) disableImuDevices_.insert(serial);
     for (const auto& serial : j.value("slideCoveredDevices", std::vector<std::string>{})) slideCoveredDevices_.insert(serial);
+    for (const auto& serial : j.value("holdCoveredExcept", std::vector<std::string>{})) holdCoveredExcept_.insert(serial);
     if (j.contains("mixedLight")) {
       // 1.0 and 2.0 base stations together: true/false, or
       // {"enabled": true, "controllers": true, "trackers": true, "scout": true, "preferLh2": false,
@@ -2267,6 +2273,8 @@ void SessionImpl::SaveSettings() {
     j["disabledDevices"] = std::vector<std::string>(disabled_.begin(), disabled_.end());
     if (!disableImuDevices_.empty() || j.contains("disableImuDevices"))
       j["disableImuDevices"] = std::vector<std::string>(disableImuDevices_.begin(), disableImuDevices_.end());
+    if (!holdCoveredExcept_.empty() || j.contains("holdCoveredExcept"))
+      j["holdCoveredExcept"] = std::vector<std::string>(holdCoveredExcept_.begin(), holdCoveredExcept_.end());
     const std::filesystem::path target(settingsPath_);
     if (target.has_parent_path()) std::filesystem::create_directories(target.parent_path());
     const std::string temp = settingsPath_ + ".tmp";
@@ -2295,6 +2303,16 @@ void SessionImpl::SetDeviceImuDisabled(const std::string& serial, bool disabled)
     found->second.lastState = TrackingState::Disconnected;
   }
   Emit(SessionEventType::Log, serial, serial + (disabled ? ": IMU disabled (optical-only)" : ": IMU enabled"), LogLevel::Info);
+  SaveSettings();
+}
+
+void SessionImpl::SetDeviceHoldCovered(const std::string& serial, bool hold) {
+  std::lock_guard lock(mutex_);
+  if (!holdCoveredExcept_.count(serial) == hold) return;
+  if (hold) holdCoveredExcept_.erase(serial);
+  else holdCoveredExcept_.insert(serial);
+  if (auto found = devices_.find(serial); found != devices_.end() && found->second.tracker) ApplyHold(found->second);
+  Emit(SessionEventType::Log, serial, serial + (hold ? ": kept when covered" : ": not kept when covered"), LogLevel::Info);
   SaveSettings();
 }
 

@@ -1222,6 +1222,7 @@ void DeviceTracker::UpdateOutput() {
       output_.state = TrackingState::Coasting;
       output_.result = TrackingResult::RunningOutOfRange;
       output_.deviceTime = Now();
+      output_.holdLeft = std::max(0.0, holdDarkFor_ - (Now() - darkSince_));
     }
     return;
   }

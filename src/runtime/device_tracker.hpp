@@ -47,6 +47,7 @@ struct TrackerOutput {
   uint64_t updates = 0;
   Eigen::Vector3d filterPosition = Eigen::Vector3d::Zero();  // world, at filterTime (no prediction)
   double filterTime = 0;
+  double holdLeft = 0;  // s left of a covered hold (SetHoldDark), 0 when not held
 };
 
 class DeviceTracker {

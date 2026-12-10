@@ -80,6 +80,7 @@ struct DevicePose {
   // output stage's prediction and smoothing) and its host time.
   std::array<double, 3> filterPosition{};
   double filterTime = 0;
+  double holdLeft = 0;          // s left of a covered hold (SetHoldCovered), 0 when not held
 };
 
 // Decoded controller and tracker inputs. A tracker power button reports systemClick.
@@ -122,6 +123,7 @@ struct DeviceInfo {
   bool connected = false;
   bool enabled = true;          // disabled devices are listed but ignored entirely
   bool imuDisabled = false;     // optical-only tracking (settings.json disableImuDevices)
+  bool holdCovered = true;      // kept when covered, with its group's hold on (settings.json holdCoveredExcept)
   std::optional<int> batteryPercent;
   bool charging = false;
   std::string configJson;       // full device JSON (empty for bases)
@@ -332,6 +334,8 @@ class Session {
   // reported as tracking (Running_OK) while it coasts and holds, since VRChat freezes a tracker reported out
   // of range. Off, 10 s by default.
   // With legs, a covered knee or foot tracker (SetBodyRoles) also swings around the joint above it.
+  // One device left out of SetHoldCovered (lost when covered); saved in settings.json (holdCoveredExcept).
+  virtual void SetDeviceHoldCovered(const std::string& serial, bool hold) { (void)serial, (void)hold; }
   virtual void SetHoldCovered(bool trackers, bool controllers, double seconds, bool legs) {
     (void)trackers; (void)controllers; (void)seconds; (void)legs;
   }

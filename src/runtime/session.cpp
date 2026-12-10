@@ -379,6 +379,7 @@ class SessionImpl final : public Session, public InputSinkBase {
     std::optional<Eigen::Vector3d> legPivot0;
     Eigen::Vector3d legRef0 = Eigen::Vector3d::Zero();
     std::string legRef;
+    double legLength = 0;  // a foot under its knee tracker: the knee to the foot at its covered height (CoveredFootOnFloor)
     // UpdateLh1Keyframes: as last set on the tracker, and when to look again.
     bool lh1Keyframes = true;
     bool multiLayout = false;   // what this device's source last said of the multi-station round
@@ -1381,24 +1382,33 @@ void SessionImpl::MoveCoveredLeg(Device& d) {
     }
     return nullptr;
   };
+  const auto candidate = [](const Device* o) {
+    return o ? PivotCandidate{true, bool(o->tracker->CoveredHold()), bool(o->legPivot0)} : PivotCandidate{};
+  };
+  const bool foot = role->second == BodyRole::LeftFoot || role->second == BodyRole::RightFoot;
   Device* waist = find(BodyRole::Waist);
-  if (!waist || waist->tracker->CoveredHold()) return;
+  Device* knee = foot ? find(role->second == BodyRole::LeftFoot ? BodyRole::LeftKnee : BodyRole::RightKnee) : nullptr;
+  const CoveredPivot pivot = CoveredPivotChoice(role->second, candidate(waist), candidate(knee));
+  const Device* ref = pivot == CoveredPivot::Knee ? knee : pivot == CoveredPivot::None ? nullptr : waist;
+  if (!ref || (d.legPivot0 && d.legRef != ref->info.serial)) {  // a foot's pivot is the waist only as an estimated knee
+    d.legPivot0.reset();
+    d.legStart.reset();
+  }
+  if (!ref) return;
   const Eigen::Isometry3d& now = hold->second;
   if (!d.legPivot0) {
     d.legStart = now;  // a late pickup starts from here, not the hold's start, so the leg doesn't jump
-    const bool foot = role->second == BodyRole::LeftFoot || role->second == BodyRole::RightFoot;
-    Device* ref = !foot ? waist : find(role->second == BodyRole::LeftFoot ? BodyRole::LeftKnee : BodyRole::RightKnee);
-    const bool estimated = !ref;
-    if (estimated) ref = waist;
+    const bool estimated = pivot == CoveredPivot::EstimatedKnee;
     d.legRef = ref->info.serial;
     d.legRef0 = ref->tracker->Output().worldFromImu.translation();
     d.legPivot0 = estimated ? Eigen::Vector3d(now.translation() + 0.54 * (d.legRef0 - now.translation())) : d.legRef0;
+    // lowered to the covered height: an estimated swing before a late pickup may have lifted it
+    d.legLength = (d.legRef0 - Eigen::Vector3d(now.translation().x(), hold->first.translation().y(), now.translation().z())).norm();
     Emit(SessionEventType::Log, d.info.serial, d.info.serial + ": covered: moving with the leg around " + (estimated ? "an estimated knee" : d.legRef));
   }
-  const auto ref = devices_.find(d.legRef);
-  if (ref == devices_.end() || !live(ref->first, ref->second)) return;
-  const Eigen::Vector3d pivotNow = ref->second.tracker->Output().worldFromImu.translation() + (*d.legPivot0 - d.legRef0);
-  d.tracker->MoveHeld(CoveredLegPosition(d.legStart->translation(), *d.legPivot0, pivotNow, d.legStart->linear(), now.linear()));
+  const Eigen::Vector3d refNow = ref->tracker->Output().worldFromImu.translation(), pivotNow = refNow + (*d.legPivot0 - d.legRef0);
+  const Eigen::Vector3d p = CoveredLegPosition(d.legStart->translation(), *d.legPivot0, pivotNow, d.legStart->linear(), now.linear());
+  d.tracker->MoveHeld(pivot == CoveredPivot::Knee ? CoveredFootOnFloor(p, refNow, hold->first.translation().y(), d.legLength) : p);
 }
 
 void SessionImpl::ObserveBaseConfig(const DeviceId& id, const BaseConfig& config, const BaseDynamicState& dynamic) {

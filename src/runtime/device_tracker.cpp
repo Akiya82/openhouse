@@ -1062,6 +1062,8 @@ void DeviceTracker::CheckHealth() {
     darkPose_ = darkStart_ = output_.worldFromImu;
     darkSince_ = Now();
     darkTurn_ = darkRested_ = darkAccelSq_ = 0;
+    darkOffset_.setZero();
+    darkOffsetAt_ = Now();
     darkSamples_ = 0;
     std::fill(std::begin(darkRestarts_), std::end(darkRestarts_), 0);
     darkBias0_ = darkBias_ = Eigen::Vector3d(carry_->x[19], carry_->x[20], carry_->x[21]);
@@ -1162,7 +1164,12 @@ void DeviceTracker::UpdateOutput() {
     }
     output_ = raw;
     if (darkPose_) {  // covered (SetHoldDark): the held pose, valid and coasting; deviceTime advances so the driver republishes
+      // MoveHeld's offset glides out as light coming back does
+      const double tau = darkOffset_.norm() > 0.1 ? 2.5 * smoothPosition_ : smoothPosition_;
+      darkOffset_ *= tau > 0 ? std::exp(-std::max(0.0, Now() - darkOffsetAt_) / tau) : 0.0;
+      darkOffsetAt_ = Now();
       output_.worldFromImu = *darkPose_;
+      output_.worldFromImu.translation() += darkOffset_;
       output_.valid = true;
       output_.state = TrackingState::Coasting;
       output_.result = TrackingResult::RunningOutOfRange;
@@ -1177,9 +1184,9 @@ void DeviceTracker::UpdateOutput() {
     haveSmooth_ = true;
     offsetP_.setZero();
     offsetQ_.setIdentity();
-    if (darkPose_) {  // light back after a covered hold: glide from the held pose
-      offsetP_ = darkPose_->translation() - p;
-      offsetQ_ = (Eigen::Quaterniond(darkPose_->rotation()) * q.conjugate()).normalized();
+    if (darkPose_) {  // light back after a covered hold: glide from the held pose as shown
+      offsetP_ = output_.worldFromImu.translation() - p;
+      offsetQ_ = (Eigen::Quaterniond(output_.worldFromImu.rotation()) * q.conjugate()).normalized();
       // "up": how far the light pose is above the held one (negative: below). "plain hold": what holding the
       // start pose would have missed by, the same as the correction unless the session moved the pose.
       char text[160];

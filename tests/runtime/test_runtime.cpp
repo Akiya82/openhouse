@@ -1090,7 +1090,7 @@ TEST(DeviceRecovery, CoveredTrackerHoldsOnItsGyro) {
     imu(*t, 12.1, 14.1);
     const auto hold = t->CoveredHold();
     ASSERT_TRUE(hold);
-    const Eigen::Vector3d moved = hold->first.translation() + Eigen::Vector3d(0.1, 0, 0);
+    const Eigen::Vector3d moved = hold->first.translation() + Eigen::Vector3d(0.04, 0, 0);
     t->MoveHeld(moved);
     EXPECT_LT((t->Output().worldFromImu.translation() - moved).norm(), 1e-12);
     EXPECT_LT((t->CoveredHold()->second.translation() - moved).norm(), 1e-12);
@@ -1101,11 +1101,26 @@ TEST(DeviceRecovery, CoveredTrackerHoldsOnItsGyro) {
     ASSERT_TRUE(A::Core(*t).SeedPose(seed));
     A::UpdateOutput(*t);
     // light back where it was covered: the plain hold would have been right
-    EXPECT_TRUE(logged(*t, "hold ended (light back, correction 10.0 cm (0.0 cm up) 1.0 deg, plain hold 0.0 cm)"));
+    EXPECT_TRUE(logged(*t, "hold ended (light back, correction 4.0 cm (0.0 cm up) 1.0 deg, plain hold 0.0 cm)"));
     EXPECT_LT((t->Output().worldFromImu.translation() - moved).norm(), 1e-9);
     EXPECT_FALSE(t->CoveredHold());
     t->MoveHeld(hold->first.translation());  // not held: does nothing
     EXPECT_LT((t->Output().worldFromImu.translation() - moved).norm(), 1e-9);
+  }
+  {  // moved over 5 cm in one step (a late pickup, a pivot changing): the output glides there, as light coming back does
+    auto t = covered(true, true);
+    imu(*t, 12.1, 14.1);
+    const Eigen::Vector3d start = t->CoveredHold()->first.translation(), moved = start + Eigen::Vector3d(0.2, 0, 0);
+    t->MoveHeld(moved);
+    EXPECT_LT((t->Output().worldFromImu.translation() - start).norm(), 1e-12);  // no jump
+    EXPECT_LT((t->CoveredHold()->second.translation() - moved).norm(), 1e-12);
+    imu(*t, 14.1, 14.2);
+    const double gone = (t->Output().worldFromImu.translation() - start).norm();
+    EXPECT_GT(gone, 0.02);
+    EXPECT_LT(gone, 0.15);
+    t->MoveHeld(moved);  // the session moves it each update; no step, nothing new to glide
+    imu(*t, 14.2, 15.2);
+    EXPECT_LT((t->Output().worldFromImu.translation() - moved).norm(), 1e-3);
   }
   {  // light back 20 cm away while it lies at rest: the stillness of the hold doesn't pin the old pose
     auto t = covered(true, true);
@@ -1223,6 +1238,52 @@ TEST(CoveredLegs, SwingsAroundThePivot) {
   // (legStart), so the foot stays put; from the hold's start it would jump the 58 cm the turn made
   EXPECT_LT((CoveredLegPosition(foot, knee, knee, bent, bent) - foot).norm(), 1e-12);
   EXPECT_GT((CoveredLegPosition(foot, knee, knee, r0, bent) - foot).norm(), 0.5);
+}
+
+// Which pivot (phase 4): a foot prefers its knee tracker, and only the waist and an estimated knee need the waist.
+TEST(CoveredLegs, PivotChoice) {
+  const PivotCandidate none, lit{true, false, false}, heldStill{true, true, false}, heldMoved{true, true, true};
+  const auto foot = BodyRole::LeftFoot, knee = BodyRole::RightKnee;
+  // a foot follows its lit knee under a held waist; a held knee that the waist moves serves too
+  EXPECT_EQ(CoveredPivotChoice(foot, heldStill, lit), CoveredPivot::Knee);
+  EXPECT_EQ(CoveredPivotChoice(foot, none, lit), CoveredPivot::Knee);
+  EXPECT_EQ(CoveredPivotChoice(foot, lit, heldMoved), CoveredPivot::Knee);
+  // a held knee nothing moves: the waist's estimated knee, or the plain hold under a held waist
+  EXPECT_EQ(CoveredPivotChoice(foot, lit, heldStill), CoveredPivot::EstimatedKnee);
+  EXPECT_EQ(CoveredPivotChoice(foot, heldStill, heldStill), CoveredPivot::None);
+  // a waist covered and lit again mid-hold: the knee lets go (the pickup cleared) and picks up again late
+  EXPECT_EQ(CoveredPivotChoice(knee, lit, none), CoveredPivot::Waist);
+  EXPECT_EQ(CoveredPivotChoice(knee, heldStill, none), CoveredPivot::None);
+  EXPECT_EQ(CoveredPivotChoice(knee, none, none), CoveredPivot::None);
+  EXPECT_EQ(CoveredPivotChoice(knee, lit, lit), CoveredPivot::Waist);  // a knee has no knee
+  // a knee that comes back mid-hold takes over from the estimated one
+  EXPECT_EQ(CoveredPivotChoice(foot, lit, none), CoveredPivot::EstimatedKnee);
+  EXPECT_EQ(CoveredPivotChoice(foot, lit, lit), CoveredPivot::Knee);
+  // either way the new pickup starts from the pose at that moment: no jump (SwingsAroundThePivot)
+}
+
+// A foot under its knee tracker stays on the floor (phase 4): at its covered height and its distance from the knee.
+TEST(CoveredLegs, FootOnTheFloor) {
+  // lying down: the knee 0.2 m over the bed, the foot on it 0.4 m out, L = 0.447 m
+  const Eigen::Vector3d knee(0, 0.2, 0), foot(0.4, 0, 0);
+  const double L = (knee - foot).norm();
+  // the knee raised 20 cm with L = 0.45 m: the foot stays at y0, 0.403 m out, towards the hip
+  const Eigen::Vector3d raised = CoveredFootOnFloor(Eigen::Vector3d(0.4, 0.1, 0), Eigen::Vector3d(0, 0.2, 0), 0, 0.45);
+  EXPECT_NEAR(raised.y(), 0, 1e-12);
+  EXPECT_NEAR(raised.x(), std::sqrt(0.45 * 0.45 - 0.2 * 0.2), 1e-12);
+  EXPECT_NEAR(raised.x(), 0.403, 5e-4);
+  // the knee out of reach (|h| >= L): the phase 3 estimate as it is
+  const Eigen::Vector3d estimate(0.3, 0.25, 0.1);
+  EXPECT_EQ(CoveredFootOnFloor(estimate, Eigen::Vector3d(0, 0.5, 0), 0, 0.45), estimate);
+  EXPECT_EQ(CoveredFootOnFloor(estimate, Eigen::Vector3d(0, -0.45, 0), 0, 0.45), estimate);
+  // a pure ankle pitch (the foot turned 30 deg in the leg's plane, the knee still): the swing would move it 23 cm,
+  // the floor rule leaves it in place
+  const Eigen::Matrix3d pitched = Eigen::AngleAxisd(30 * M_PI / 180, Eigen::Vector3d::UnitZ()).toRotationMatrix();
+  const Eigen::Vector3d swung = CoveredLegPosition(foot, knee, knee, Eigen::Matrix3d::Identity(), pitched);
+  EXPECT_GT((swung - foot).norm(), 0.2);
+  EXPECT_LT((CoveredFootOnFloor(swung, knee, 0, L) - foot).norm(), 1e-9);
+  // a knee that comes back mid-hold after an estimated swing lifted the foot 15 cm: back at y0
+  EXPECT_NEAR(CoveredFootOnFloor(foot + Eigen::Vector3d(0, 0.15, 0), knee, 0, L).y(), 0, 1e-12);
 }
 
 TEST(CoveredLegs, Roles) {

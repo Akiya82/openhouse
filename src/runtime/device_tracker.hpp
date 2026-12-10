@@ -83,10 +83,12 @@ class DeviceTracker {
     return std::make_pair(darkStart_, *darkPose_);
   }
   // Moves the held pose (the session's covered-leg estimate); the output and the light-back glide read it.
+  // A step over 5 cm, more than real motion makes in one update (a late pickup, a pivot changing), glides.
   void MoveHeld(const Eigen::Vector3d& p) {
     if (!darkPose_) return;
+    if ((p - darkPose_->translation()).norm() > 0.05) darkOffset_ -= p - darkPose_->translation();
     darkPose_->translation() = p;
-    output_.worldFromImu.translation() = p;  // the output holds darkPose_ while covered
+    output_.worldFromImu.translation() = p + darkOffset_;  // the output holds darkPose_ while covered
   }
   void SetSmoothing(double position, double rotation) {
     smoothPosition_ = std::max(0.0, position);
@@ -296,6 +298,8 @@ class DeviceTracker {
   double darkSince_ = 0, darkTurn_ = 0, darkRested_ = 0;  // Now() at its start, turn (rad), time at rest (s)
   Eigen::Vector3d darkBias0_ = Eigen::Vector3d::Zero(), darkBias_ = Eigen::Vector3d::Zero();  // carried gyro bias, and as learnt at rest
   std::optional<Eigen::Vector3d> darkRate_;  // the held gyro's mean rate less darkBias_ (0.5 s)
+  Eigen::Vector3d darkOffset_ = Eigen::Vector3d::Zero();  // what the output still lags darkPose_ by (MoveHeld)
+  double darkOffsetAt_ = 0;                                // Now() when it last decayed
   int darkRestarts_[4] = {};  // rest restarted by: gyro, accelerometer, saturated, turning
   double darkAccelSq_ = 0;    // the accelerometer's squared deviation from accelSlow_, summed over
   long darkSamples_ = 0;      // this many samples

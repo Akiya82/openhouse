@@ -2,6 +2,7 @@
 #pragma once
 
 #include <Eigen/Geometry>
+#include <cmath>
 #include <map>
 #include <nlohmann/json.hpp>
 #include <string>
@@ -17,6 +18,34 @@ inline Eigen::Vector3d CoveredLegPosition(const Eigen::Vector3d& p0, const Eigen
   constexpr double kMaxMove = 0.65;
   const Eigen::Vector3d p = pivotNow + Rnow * R0.transpose() * (p0 - pivot0), move = p - p0;
   return move.norm() > kMaxMove ? Eigen::Vector3d(p0 + move.normalized() * kMaxMove) : p;
+}
+
+// A covered foot under its knee tracker (phase 4): at its covered height y0 and its distance L from the knee, in
+// the direction the swing (CoveredLegPosition's estimate) put it. Raising the knee slides the foot towards the hip,
+// and pointing the foot (the ankle) no longer swings it. Out of reach (|h| >= L), or right under the knee: the estimate.
+inline Eigen::Vector3d CoveredFootOnFloor(const Eigen::Vector3d& estimate, const Eigen::Vector3d& knee, double y0, double L) {
+  const double h = knee.y() - y0;
+  Eigen::Vector3d out(estimate.x() - knee.x(), 0, estimate.z() - knee.z());
+  if (std::abs(h) >= L || out.norm() < 1e-6) return estimate;
+  out = knee + out.normalized() * std::sqrt(L * L - h * h);
+  out.y() = y0;
+  return out;
+}
+
+// What a covered knee or foot swings around: a knee around the waist; a foot around its knee tracker, else an
+// estimated knee on the line to the waist. A pivot is usable lit, or held and moved itself; a held one that
+// nothing moves would only pass its drift on. None: the plain hold, and the pickup cleared, so a pivot that comes
+// back is picked up late, from the pose then, without a jump. A different pivot is picked up afresh the same way.
+enum class CoveredPivot { None, Waist, EstimatedKnee, Knee };
+struct PivotCandidate {
+  bool live = false, held = false, moved = false;
+  bool Usable() const { return live && (!held || moved); }
+};
+inline CoveredPivot CoveredPivotChoice(BodyRole role, const PivotCandidate& waist, const PivotCandidate& knee) {
+  const bool foot = role == BodyRole::LeftFoot || role == BodyRole::RightFoot;
+  if (foot && knee.Usable()) return CoveredPivot::Knee;
+  if (!waist.Usable()) return CoveredPivot::None;
+  return foot ? CoveredPivot::EstimatedKnee : CoveredPivot::Waist;
 }
 
 // SteamVR's settings "trackers" value ("TrackerRole_LeftFoot").

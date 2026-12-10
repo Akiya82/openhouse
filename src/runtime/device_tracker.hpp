@@ -149,7 +149,7 @@ class DeviceTracker {
   void SyncRoom();
   void CheckHealth();
   TrackerOutput RawOutput() const;
-  void TrackStillness(const ImuSample&);
+  void TrackStillness(const ImuSample&, double dt);
   void UpdateOutput();
   void CollectKeyframe(const OpticalFrame& frame);
   void DropForeignSweeps(OpticalFrame* frame);
@@ -286,7 +286,7 @@ class DeviceTracker {
   double lastOpticalTaken_ = -1e300, lastOpticalSeen_ = -1e300;
   bool holdStill_ = true, still_ = false, haveAccelMean_ = false;
   bool allowHold_ = true;  // SetHoldStill
-  Eigen::Vector3d accelMean_ = Eigen::Vector3d::Zero();
+  Eigen::Vector3d accelMean_ = Eigen::Vector3d::Zero(), accelSlow_ = Eigen::Vector3d::Zero();  // 20 ms and 0.5 s means
   std::optional<double> quietSince_;
   std::optional<Eigen::Isometry3d> heldPose_;
   bool holdDark_ = false;     // SetHoldDark
@@ -296,6 +296,9 @@ class DeviceTracker {
   double darkSince_ = 0, darkTurn_ = 0, darkRested_ = 0;  // Now() at its start, turn (rad), time at rest (s)
   Eigen::Vector3d darkBias0_ = Eigen::Vector3d::Zero(), darkBias_ = Eigen::Vector3d::Zero();  // carried gyro bias, and as learnt at rest
   std::optional<Eigen::Vector3d> darkRate_;  // the held gyro's mean rate less darkBias_ (0.5 s)
+  int darkRestarts_[4] = {};  // rest restarted by: gyro, accelerometer, saturated, turning
+  double darkAccelSq_ = 0;    // the accelerometer's squared deviation from accelSlow_, summed over
+  long darkSamples_ = 0;      // this many samples
 };
 
 }  // namespace lh::runtime

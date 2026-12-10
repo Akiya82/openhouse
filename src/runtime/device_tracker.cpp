@@ -153,10 +153,13 @@ int DeviceTracker::FittingBasesBesides(uint32_t base) const {
 
 void DeviceTracker::EndHoldDark(const std::string& why) {
   if (!darkPose_) return;
-  char text[192];
-  std::snprintf(text, sizeof text, "covered: hold ended (%s) after %.1f s, turned %.1f deg, bias moved %.2f deg/s, rested %.1f s",
+  char text[320];
+  // The restarts tell which check kept it from rest; the noise (per axis), the accelerometer's filter setting.
+  std::snprintf(text, sizeof text, "covered: hold ended (%s) after %.1f s, turned %.1f deg, bias moved %.2f deg/s, rested %.1f s "
+                "(restarts: gyro %d, accel %d, saturated %d, turning %d; accel noise %.1f mg)",
                 why.c_str(), Now() - darkSince_, darkTurn_ * 57.29577951308232, (darkBias_ - darkBias0_).norm() * 57.29577951308232,
-                darkRested_);
+                darkRested_, darkRestarts_[0], darkRestarts_[1], darkRestarts_[2], darkRestarts_[3],
+                darkSamples_ ? std::sqrt(darkAccelSq_ / (3.0 * darkSamples_)) / 9.80665 * 1000 : 0.0);
   Log(text);
   darkPose_.reset();
   // Rest found while holding mustn't pin the held pose once light is back.
@@ -208,7 +211,7 @@ void DeviceTracker::OnImu(const ImuSample& sample) {
     if (!darkRate_) darkRate_ = gyro - darkBias_;
     *darkRate_ += std::min(1.0, dt / 0.5) * (gyro - darkBias_ - *darkRate_);
   }
-  if (!imuDisabled_) TrackStillness(sample);
+  if (!imuDisabled_) TrackStillness(sample, dt);
   if (darkPose_) {
     if (dt > 0.25) EndHoldDark("IMU gap");  // nothing else fills a gap in: integrate up to the filter's own limit
     else if (sample.time - darkSince_ > holdDarkFor_) EndHoldDark("time limit");
@@ -1058,7 +1061,9 @@ void DeviceTracker::CheckHealth() {
   if (holdDark_ && !darkPose_ && !imuDisabled_ && output_.valid && carry_ && reason.find("no optical samples") != std::string::npos) {
     darkPose_ = darkStart_ = output_.worldFromImu;
     darkSince_ = Now();
-    darkTurn_ = darkRested_ = 0;
+    darkTurn_ = darkRested_ = darkAccelSq_ = 0;
+    darkSamples_ = 0;
+    std::fill(std::begin(darkRestarts_), std::end(darkRestarts_), 0);
     darkBias0_ = darkBias_ = Eigen::Vector3d(carry_->x[19], carry_->x[20], carry_->x[21]);
     darkRate_.reset();
     char text[192];
@@ -1293,8 +1298,8 @@ TrackerOutput DeviceTracker::Output() const {
 // leaves at once (2x the thresholds).
 // Covered (SetHoldDark): the reset filter knows nothing, so the hold's bias; and a mean rate over 0.3
 // deg/s is a slow turn, not rest. One slower reads as rest: the known floor.
-void DeviceTracker::TrackStillness(const ImuSample& s) {
-  constexpr double kGyro = 0.015, kAccel = 0.04, kSettle = 0.5, kHeldTurn = 0.3 * 0.017453292519943295;
+void DeviceTracker::TrackStillness(const ImuSample& s, double dt) {
+  constexpr double kGyro = 0.015, kSettle = 0.5, kHeldTurn = 0.3 * 0.017453292519943295;
   const auto& x = filter_->Filter().x;
   const bool holding = darkPose_ && carry_;
   const bool calibrated = holding || (filter_->Bootstrapped() && filter_->Filter().updateCount > 200);
@@ -1302,11 +1307,26 @@ void DeviceTracker::TrackStillness(const ImuSample& s) {
   const bool turning = holding && darkRate_ && darkRate_->norm() > kHeldTurn;
   const double gyro = (Eigen::Vector3d(s.gyro[0], s.gyro[1], s.gyro[2]) - bias).norm();
   const Eigen::Vector3d a(s.accel[0], s.accel[1], s.accel[2]);
-  if (!haveAccelMean_) { accelMean_ = a; haveAccelMean_ = true; }
-  const double accel = (a - accelMean_).norm();
+  if (!haveAccelMean_) { accelMean_ = accelSlow_ = a; haveAccelMean_ = true; }
+  // Held (#219): against a 0.5 s mean (as VQF's), with a looser limit. The 20 ms mean's 0.04 m/s/s
+  // restarted on the accelerometer's noise (5-6% rest under a towel), and a smooth slide sits under it;
+  // from the slow mean a 10 cm slide in 1 s shows. The lit hold-still keeps the old check.
+  const double kAccel = holding ? 0.08 : 0.04;
+  const double accel = (a - (holding ? accelSlow_ : accelMean_)).norm();
   accelMean_ += 0.05 * (a - accelMean_);
+  accelSlow_ += std::min(1.0, dt / 0.5) * (a - accelSlow_);
   const bool quiet = calibrated && !s.saturated && gyro < kGyro && accel < kAccel && !turning;
   const bool moving = !calibrated || s.saturated || gyro > 2 * kGyro || accel > 2 * kAccel || turning;
+  if (holding) {
+    if (moving && (quietSince_ || still_)) {
+      darkRestarts_[0] += gyro > 2 * kGyro;
+      darkRestarts_[1] += accel > 2 * kAccel;
+      darkRestarts_[2] += s.saturated != 0;
+      darkRestarts_[3] += turning;
+    }
+    darkAccelSq_ += accel * accel;
+    ++darkSamples_;
+  }
   if (moving) { quietSince_.reset(); still_ = false; }
   else if (quiet && !quietSince_) quietSince_ = s.time;
   if (quietSince_ && s.time - *quietSince_ > kSettle) still_ = true;

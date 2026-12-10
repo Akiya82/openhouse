@@ -1175,6 +1175,31 @@ TEST(DeviceRecovery, CoveredTrackerHoldsOnItsGyro) {
     const Eigen::Quaterniond change(end * start.transpose());
     EXPECT_LT(2 * std::abs(std::atan2(change.y(), change.w())), 0.01 * kDeg);  // no turn about world up
   }
+  // Rest while held (phase 4): the ICM-20602's unfiltered noise (0.37 deg/s, 3.3 mg per axis) at 1 kHz,
+  // 20 s covered: at rest, a 0.5 deg/s turn, or sliding 10 cm back and forth each second (no turn).
+  auto rested = [&](double rate, double slide) {
+    auto t = covered(true, true, 60);
+    std::mt19937 rng(7);
+    std::normal_distribution<double> gyro(0, 0.37 * kDeg), accel(0, 3.3e-3 * 9.80665);
+    for (int k = 1; k <= 20000; ++k) {
+      ImuSample s;
+      s.time = 12.1 + 0.001 * k;
+      const double a = -0.05 * M_PI * M_PI * std::sin(M_PI * (s.time - 12.1)) * slide;  // x = 5 cm sin(pi t)
+      s.gyro = {kBias + gyro(rng), gyro(rng), rate + gyro(rng)};
+      s.accel = {a + accel(rng), 9.81 + accel(rng), accel(rng)};
+      t->OnImu(s);
+    }
+    t->SetHoldDark(false, 0);
+    std::string ended;
+    for (const auto& line : t->TakeLogs()) if (line.find("hold ended") != std::string::npos) ended = line;
+    const auto at = ended.find(", rested ");
+    EXPECT_NE(at, std::string::npos) << ended;
+    if (!slide) EXPECT_NE(ended.find("accel noise 3.3 mg"), std::string::npos) << ended;  // the noise, per axis
+    return at == std::string::npos ? -1 : std::stod(ended.substr(at + 9)) / 20;
+  };
+  EXPECT_GE(rested(0, 0), 0.8);  // 5-6% before: the 20 ms mean and its 0.04 m/s/s
+  EXPECT_EQ(rested(0.5 * kDeg, 0), 0);
+  EXPECT_EQ(rested(0, 1), 0);
 }
 
 // Covered legs (#219): a covered knee or foot swings around the joint above it.

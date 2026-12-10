@@ -3096,7 +3096,6 @@ class Provider : public IServerTrackedDeviceProvider {
         standableRoles_ = lh::runtime::StandableRoles(std::string(std::istreambuf_iterator<char>(in), {}));
       }
     }
-    static const char* const kNames[] = {"none", "waist", "left knee", "right knee", "left foot", "right foot"};
     std::map<std::string, lh::BodyRole> roles;
     for (const auto& [serial, d] : devices_) {
       if (d->Info().role != lh::DeviceRole::Tracker) continue;
@@ -3112,7 +3111,7 @@ class Provider : public IServerTrackedDeviceProvider {
         from = "Standable";
       }
       if (role != lh::BodyRole::None) roles[serial] = role;
-      const std::string text = std::string("body role ") + kNames[int(role)] + (role == lh::BodyRole::None ? "" : std::string(" (") + from + ")");
+      const std::string text = std::string("body role ") + lh::runtime::BodyRoleName(role) + (role == lh::BodyRole::None ? "" : std::string(" (") + from + ")");
       if (bodyRoleLogged_[serial] != text) Log(serial + ": " + (bodyRoleLogged_[serial] = text));
     }
     session_->SetBodyRoles(roles);

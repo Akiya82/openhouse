@@ -29,6 +29,11 @@ inline BodyRole SteamVRTrackerRole(const std::string& role) {
   return it == kRoles.end() ? BodyRole::None : it->second;
 }
 
+inline const char* BodyRoleName(BodyRole role) {
+  static const char* const kNames[] = {"none", "waist", "left knee", "right knee", "left foot", "right foot"};
+  return kNames[int(role)];
+}
+
 // Standable's <install>/saves/dm_devices.json: {"LHR-…": {"role": N}}, N = 3 hips, 7/9 left knee/foot,
 // 13/15 right (inferred from one user's eight trackers, roles 2-15 in body order).
 inline std::map<std::string, BodyRole> StandableRoles(const std::string& text) {

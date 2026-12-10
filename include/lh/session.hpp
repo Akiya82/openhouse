@@ -293,6 +293,12 @@ struct SessionOptions {
   MixedLightOptions mixedLight;
   // Replay: capture times (s, as replayFrom) at which that switch flips, as it did live.
   std::vector<double> replayMixedSwitch;
+  // Replay: one device's light dropped between two capture times (s, as replayFrom), as if covered.
+  struct HiddenLight {
+    std::string serial;
+    double from = 0, to = 0;
+  };
+  std::vector<HiddenLight> replayHideLight;
 };
 
 class Session {

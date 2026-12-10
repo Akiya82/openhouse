@@ -23,7 +23,7 @@ Settings are in `~/.config/lh/` on Linux and `%APPDATA%\lh\` on Windows.
 If you used the openhouse page in SteamVR's settings in an older version, your settings there are moved into `settings.json` the first time the new version starts.
 
 ## settings.json
-openhouse-overlay's Settings page changes it for you, but you can also edit it by hand. Smoothing, prediction, the covered-device options and the mixed options apply within a second, the rest after a restart.
+openhouse-overlay's Settings page changes it for you, but you can also edit it by hand. Smoothing, prediction, the covered-device options (except the `slideCoveredDevices` and `holdCoveredExcept` lists) and the mixed options apply within a second, the rest after a restart.
 
 ```json
 {
@@ -38,6 +38,7 @@ openhouse-overlay's Settings page changes it for you, but you can also edit it b
   "holdCoveredControllers": false,
   "holdCoveredSeconds": 10,
   "moveCoveredLegs": false,
+  "holdCoveredExcept": [],
   "useSteamVRRooms": true,
   "showRepeatersInSteamVR": true,
   "ignoreUpdates": false,
@@ -57,7 +58,9 @@ openhouse-overlay's Settings page changes it for you, but you can also edit it b
 | `lostGraceMs` | With `hideLostDevices` on, waits up to this many ms (0–500, the overlay's "Hide after" slider) before hiding a lost device, so short dropouts don't make it blink out. 0 (hidden at once) by default; 150 covers most dropouts |
 | `predictWithAcceleration` | Helps SteamVR predict where your controllers will be during fast motion. On by default |
 | `holdCoveredTrackers`, `holdCoveredControllers`, `holdCoveredSeconds` | **Keep covered trackers** and **Keep covered controllers** in openhouse-overlay: a tracker (or controller) under a blanket stays in place and keeps turning with its gyro, for up to `holdCoveredSeconds` (10 by default, 2 to 300) after it loses the light, instead of dropping out. Longer covers drift more. Off by default |
-| `moveCoveredLegs` | **Move covered legs** in openhouse-overlay, with `holdCoveredTrackers`: a covered knee tracker swings around the waist tracker as its gyro turns, and a covered foot tracker around the knee tracker on that side (or, without one, a knee estimated 54% of the way up to the waist), at most 65 cm from where it was covered. The roles come from SteamVR's Manage Trackers, or else from Standable. Without a waist tracker it is the plain hold. SteamVR only. Off by default |
+| `moveCoveredLegs` | **Move covered legs** in openhouse-overlay, with `holdCoveredTrackers`: a covered knee tracker swings around the waist tracker as its gyro turns, and a covered foot tracker around the knee tracker on that side (or, without one, a knee estimated 54% of the way up to the waist), at most 65 cm from where it was covered. A foot under its knee tracker stays at the height it was covered at, and the same distance from the knee, so raising the knee slides the foot in and pointing the foot doesn't move it. The joint above has to be in the light, or covered and moved itself; a foot follows a knee in the light even while the waist is covered. A joint that comes back later is picked up from there, and a jump glides. The roles come from SteamVR's Manage Trackers, or else from Standable. With nothing to swing around it is the plain hold. SteamVR only. Off by default |
+| `holdCoveredExcept` | **Keep when covered** in a device's Actions in openhouse-overlay, off: these devices are lost when covered, as if their group's hold were off. Only written once a device is in it |
+| `slideCoveredDevices` | Experimental, not in the overlay: a covered device listed here, with nothing to swing around, also moves on its accelerometer for up to 1.5 s, flat, after it lay still for 4 s or more (at most 0.3 m at a time and 0.5 m from where it was covered). Empty by default |
 | `useSteamVRRooms` | See [below](#use-steamvrs-rooms). On by default |
 | `showRepeatersInSteamVR` | Lists Doorman repeaters in SteamVR's device list, for their status. On by default. Restart SteamVR after changing it |
 | `ignoreUpdates` | Off by default. On: no check for new openhouse releases. Doorman dongle and device firmware still updates, since it has to match the driver |

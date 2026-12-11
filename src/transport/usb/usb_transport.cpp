@@ -1266,7 +1266,7 @@ void UsbTransport::Run() {
             const auto mode = WiredModeReport(command.opticalMode), verbosity = WiredVerbosityReport();
             if (oh->Command(command.serial, mode, &result.status, 2)) {
               oh->Command(command.serial, verbosity, &result.status, 2);
-              result.bytes = 2;
+              result.status = "queued";
               break;
             }
           } else if (oh->Command(command.serial, command.report, &result.status)) {

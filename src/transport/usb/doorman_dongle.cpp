@@ -382,6 +382,8 @@ void DoormanDongle::StopWriter() {
 void DoormanDongle::Drop() {
   if (!dev_) return;
   StopWriter();
+  opticalQueueRequests_.clear();
+  opticalQueueBarrierAfter_ = 0;
   // Each slot is forgotten as when its device turns off: plugged back in, the dongle's devices are
   // identified and attached again. Keeping the serial meant nothing re-attached them (listed in
   // SteamVR, never tracked).
@@ -389,6 +391,7 @@ void DoormanDongle::Drop() {
     Slot& s = slots_[i];
     if (s.attached) Detach(i);
     s.serial.clear();
+    s.ClearOpticalProbe();
     s.noIdent = false;
     s.identTries = 0;
     s.identSeq = -1;
@@ -429,7 +432,27 @@ void DoormanDongle::Send(uint8_t cmd, const uint8_t* args, size_t n) {
   // commands 1..127, the tools (dongle manager, installer, scripts) 128..255, so a reply to one
   // is never taken for the other's (the manager's slots 6-7 read as the driver's 0-5 dropped them all).
   seq_ = uint8_t(seq_ % 127 + 1);
-  std::array<uint8_t, 65> buf{0, cmd, seq_};
+  uint8_t sequence = seq_;
+  if (cmd == kCmdDown) {
+    sequence = uint8_t((seq_ - 1) % (kUntrackedOpticalSequence - 1) + 1);
+    const bool optical = n == 5 && args[0] < kSlots && args[1] == 3 && args[2] == 'P' &&
+                         (args[3] == 0x04 || args[3] == 0x07);
+    if (optical) {
+      if (opticalQueueRequests_.size() < kOpticalQueueBarrier - kFirstOpticalSequence) {
+        sequence = nextOpticalSequence_++;
+        if (nextOpticalSequence_ == kOpticalQueueBarrier) nextOpticalSequence_ = kFirstOpticalSequence;
+        opticalQueueRequests_.push_back({slots_[args[0]].serial, ++opticalQueueOrder_, sequence, args[3], args[4]});
+      } else {
+        sequence = kUntrackedOpticalSequence;
+        if (!opticalQueueBarrierAfter_) {
+          sequence = kOpticalQueueBarrier;
+          opticalQueueBarrierAfter_ = opticalQueueRequests_.back().order;
+        }
+        log_(LogLevel::Warn, slots_[args[0]].serial + ": Doorman optical queue reply cannot be tracked; all request IDs are pending");
+      }
+    }
+  }
+  std::array<uint8_t, 65> buf{0, cmd, sequence};
   std::memcpy(buf.data() + 3, args, std::min<size_t>(n, 62));
   if (writeDev_) {
     {
@@ -671,7 +694,20 @@ void DoormanDongle::Pump(double now) {
   }
   for (auto& [slot, frame] : downs) {
     Downlink(slot, frame.data(), frame.size());
-    if (slot >= 0 && slot < kSlots) slots_[slot].hostBusyT = now;
+    if (slot < 0 || slot >= kSlots) continue;
+    Slot& s = slots_[slot];
+    s.hostBusyT = now;
+    if (frame.size() == 3 && frame[0] == 'P' && frame[1] == 0x07 &&
+        s.active && !s.serial.empty() && now >= s.opticalProbeUntil &&
+        (s.job.state == RadioUpdateState::None || s.job.state == RadioUpdateState::Done ||
+         s.job.state == RadioUpdateState::Failed)) {
+      s.opticalProbeUntil = now + 2.0;
+      s.opticalStatusPending = s.opticalCountersPending = true;
+      const uint8_t status[] = {0xF0, 'X'};
+      const uint8_t counters[] = {0xF0, 'O', ++s.opticalProbeTag};
+      Downlink(slot, status, sizeof status);
+      Downlink(slot, counters, sizeof counters);
+    }
   }
   for (const auto& r : requests) {
     const uint8_t f[3] = {0xC5, r.tag, r.id};   // the radio answers [0xC4][tag][reply]
@@ -749,8 +785,39 @@ void DoormanDongle::Pump(double now) {
     }
 }
 
+void DoormanDongle::OnDownlinkReply(uint8_t sequence, uint8_t status) {
+  if (sequence == kUntrackedOpticalSequence) {
+    log_(status == 0 ? LogLevel::Info : LogLevel::Warn,
+         "Doorman Dongle " + serial_ + ": unmatched optical queue reply (status " + std::to_string(status) + ")");
+    return;
+  }
+  // Replies on the command interface follow the write order. The dongle can
+  // replace a pending reply before USB carries it, leaving a gap in that order.
+  const bool barrier = sequence == kOpticalQueueBarrier && opticalQueueBarrierAfter_;
+  const uint64_t barrierAfter = barrier ? std::exchange(opticalQueueBarrierAfter_, 0) : 0;
+  const auto match = std::find_if(opticalQueueRequests_.begin(), opticalQueueRequests_.end(),
+                                  [sequence, barrierAfter](const auto& request) {
+    return barrierAfter ? request.order > barrierAfter : request.sequence == sequence;
+  });
+  if (match == opticalQueueRequests_.end() && !barrier) return;
+  const size_t preceding = size_t(match - opticalQueueRequests_.begin());
+  for (size_t i = 0; i < preceding + (barrier ? 0u : 1u); ++i) {
+    const auto request = std::move(opticalQueueRequests_.front());
+    opticalQueueRequests_.pop_front();
+    const char* setting = request.feature == 0x04 ? "mode" : "verbosity";
+    const std::string prefix = request.serial + ": Doorman optical " + setting + " " + std::to_string(request.value);
+    if (i < preceding) log_(LogLevel::Warn, prefix + " queue reply missing");
+    else if (status == 0) log_(LogLevel::Info, prefix + " accepted into dongle queue");
+    else log_(LogLevel::Warn, prefix + " rejected by dongle (status " + std::to_string(status) + ")");
+  }
+}
+
 void DoormanDongle::OnReport(double t, const uint8_t* r, int n, bool last) {
   if (n < 3) return;
+  if (r[0] == kCmdDown) {
+    OnDownlinkReply(r[1], r[2]);
+    return;
+  }
   if (r[0] == 0x82 && n >= 5) {
     // Packed (cmd 0x37): the slot's [len][frame] items back to back across reports. A missing report
     // (seq gap) loses what was being put together; reading starts again where an item begins.
@@ -1242,7 +1309,11 @@ void DoormanDongle::OnFrame(int slot, double t, const uint8_t* f, int n, bool la
     if (!s.streamed) s.lastLightT = std::max(s.lastLightT, t);   // (WatchLight: no light yet counts from here)
     s.streamed = true;
   }
-  if (f[0] == 0xF0 && n >= 6 && f[1] == 'X') { OnRadioStatus(slot, f, n); return; }   // older radios: version only
+  if (f[0] == 0xF0 && n >= 2 && (f[1] == 'X' || f[1] == 'O')) {
+    OnOpticalProbe(slot, t, f, n);
+    if (f[1] == 'X' && n >= 6) OnRadioStatus(slot, f, n);
+    return;
+  }
   if (f[0] == 0xF0 && n >= 3 && (f[1] == 'Y' || f[1] == 'Z' || f[1] == '[' || f[1] == 'R')) { OnAirReply(slot, t, f, n); return; }
   if (f[0] == 0xF0 && n >= 2 && (f[1] == 'Q' || f[1] == 'A' || f[1] == 'q')) return;   // low-latency / late-answers / testing acks: the dongle tracks them
   // A radio too old for this dongle's air codec: its device is listed but not tracked (its data
@@ -1362,6 +1433,7 @@ void DoormanDongle::OnIdent(int slot, const uint8_t* f, int n) {
   char serial[16];
   std::snprintf(serial, sizeof serial, "LHR-%08X", unsigned(Rd32(f + 2)));
   if (s.serial == serial && (s.attached || s.waiting)) return;   // waiting: on another dongle for now
+  if (s.serial != serial) s.ClearOpticalProbe();
   if (s.attached) Detach(slot);
   s.waiting = false;
   s.waitConfig.clear();
@@ -1629,6 +1701,34 @@ void DoormanDongle::CheckImuStream(int i, double now, const uint8_t* f) {
   Send(kCmdRejoin, &a, 1);
 }
 
+void DoormanDongle::OnOpticalProbe(int slot, double t, const uint8_t* f, int n) {
+  Slot& s = slots_[slot];
+  if (!s.active || s.serial.empty() || t > s.opticalProbeUntil) return;
+  char line[256];
+  if (f[1] == 'O') {
+    if (!s.opticalCountersPending || n != 41 || f[2] != 1 || f[3] != s.opticalProbeTag) return;
+    s.opticalCountersPending = false;
+    uint32_t c[9];
+    for (int i = 0; i < 9; ++i) c[i] = Rd32(f + 5 + 4 * i);
+    std::snprintf(line, sizeof line, ": Doorman optical radio counters (received/queued/SPI clocked) "
+        "mode %u/%u/%u verbosity %u/%u/%u, SPI LH1 %u LH2 %u, uplink LH2 admitted %u, flags %02x",
+        c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7], c[8], unsigned(f[4]));
+    log_(LogLevel::Info, s.serial + line);
+  } else if (s.opticalStatusPending && n >= 60) {
+    s.opticalStatusPending = false;
+    std::snprintf(line, sizeof line, ": Doorman optical radio snapshot, last SPI RX %u B op %02x, recent SPI groups:",
+                  unsigned(f[20]), unsigned(f[22]));
+    std::string message = s.serial + line;
+    for (int i = 36; i < 60; i += 4) {
+      if (!f[i + 3]) continue;
+      std::snprintf(line, sizeof line, " %02x %02x %02x x%u",
+                    unsigned(f[i]), unsigned(f[i + 1]), unsigned(f[i + 2]), unsigned(f[i + 3]));
+      message += line;
+    }
+    log_(LogLevel::Info, message);
+  }
+}
+
 void DoormanDongle::OnRadioStatus(int slot, const uint8_t* f, int n) {
   uint32_t ver, frames, empty;
   std::memcpy(&ver, f + 2, 4);
@@ -1669,6 +1769,7 @@ void DoormanDongle::OnRadioStatus(int slot, const uint8_t* f, int n) {
 void DoormanDongle::ResetSlot(int slot) {
   Slot& s = slots_[slot];
   s.radio = 0; s.radioTries = 0; s.radioAskT = -1e9;
+  s.ClearOpticalProbe();
   s.haveImuTicks = false;
   s.garbledImu = 0;
   s.streamed = false;

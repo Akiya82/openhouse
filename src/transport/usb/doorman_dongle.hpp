@@ -239,6 +239,13 @@ class DoormanDongle {
     double lastDataT = 0, hostBusyT = -1e9; bool streamed = false;
     std::string name; bool haveName = false; int nameSeq = -1;   // its name on the dongle (0x35)
     uint32_t radio = 0; double radioAskT = -1e9; int radioTries = 0;   // its radio's firmware ('X' status)
+    double opticalProbeUntil = 0;
+    uint8_t opticalProbeTag = 0;
+    bool opticalStatusPending = false, opticalCountersPending = false;
+    void ClearOpticalProbe() {
+      opticalProbeUntil = 0;
+      opticalStatusPending = opticalCountersPending = false;
+    }
     uint32_t storedRadio = 0;   // what the dongle remembers for the slot (cmd 0x38, fw 0x002C+), the device off too
     bool incompatibleLogged = false;
     // Its radio's update over the air (RunRadioUpdate)
@@ -282,6 +289,7 @@ class DoormanDongle {
   void WatchSilent(int slot, double now);
   void WatchLight(int slot, double now);
   void OnRadioStatus(int slot, const uint8_t* f, int n);
+  void OnOpticalProbe(int slot, double t, const uint8_t* f, int n);
   void OnAirReply(int slot, double now, const uint8_t* f, int n);
   void RunRadioUpdate(int slot, double now);
   void BeginRadioUpdate(int slot, double now);
@@ -346,6 +354,16 @@ class DoormanDongle {
   void ResetSlot(int slot);     // its device left or was replaced: identify what comes next afresh
   int liveSeq_[2] = {-1, -1};   // the live (0x29) requests in flight: slots 0-5 and 6-7
   uint8_t seq_ = 0;
+  struct OpticalQueueRequest {
+    DeviceId serial;
+    uint64_t order;
+    uint8_t sequence, feature, value;
+  };
+  static constexpr uint8_t kUntrackedOpticalSequence = 63, kFirstOpticalSequence = 64, kOpticalQueueBarrier = 127;
+  uint8_t nextOpticalSequence_ = kFirstOpticalSequence;
+  uint64_t opticalQueueOrder_ = 0, opticalQueueBarrierAfter_ = 0;
+  std::deque<OpticalQueueRequest> opticalQueueRequests_;
+  void OnDownlinkReply(uint8_t sequence, uint8_t status);
   Slot slots_[kSlots];
   std::vector<uint8_t> frag_[kSlots];   // a frame split over several stream reports, per slot
   int packSeq_[kSlots]{};

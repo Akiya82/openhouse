@@ -4,6 +4,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <bit>
 #include <cctype>
 #include <chrono>
 #include <condition_variable>
@@ -710,7 +711,7 @@ TEST(DoormanHomesPlan, OneTwoThreeAndMoreDongles) {
     for (uint16_t h : lh::usb::DoormanHomes(n, n == 4)) {
       EXPECT_EQ(all & h, 0);
       all |= h;
-      EXPECT_GE(__builtin_popcount(h), 4);
+      EXPECT_GE(std::popcount(static_cast<unsigned>(h)), 4);
     }
     EXPECT_EQ(all, 0xFFFF);
   }
@@ -1183,6 +1184,101 @@ TEST_F(Doorman, EveryPerDeviceCallReachesTheDongleCarryingTheDevice) {
   const auto slots = Slots();
   EXPECT_EQ(slots.at("OHDG-TESTB/3"), "");
   EXPECT_EQ(slots.at("OHDG-TESTA/0"), Serial(kA1));
+}
+
+TEST_F(Doorman, OpticalProbesLogLegacyStatusAndOnlyMatchingCounters) {
+  Plug("A", L"TESTA");
+  Step();
+  Connect("A", 0, kA1, 0b1);
+  const auto serial = Serial(kA1);
+  int probes = 0;
+  fake::onWrite = [&](fake::Handle& handle, const std::vector<uint8_t>& report) {
+    if (report[1] != 0x21 || report[5] != 0xF0 || report[6] != 'O') return;
+    ++probes;
+    std::vector<uint8_t> status(60);
+    status[0] = 0xF0; status[1] = 'X'; status[20] = 9; status[22] = 's';
+    status[36] = 's'; status[39] = 2;
+    handle.input.push_back(Stream(0, status));
+    std::vector<uint8_t> counters(41);
+    counters[0] = 0xF0; counters[1] = 'O'; counters[2] = 1; counters[3] = report[7] - 1;
+    handle.input.push_back(Stream(0, counters));
+    counters[3] = report[7];
+    counters[5] = 11; counters[9] = 9; counters[13] = 8; counters[33] = 27; counters[37] = 15;
+    handle.input.push_back(Stream(0, counters));
+    handle.input.push_back(Stream(0, counters));
+  };
+  transport->SetOpticalSubProtocol(serial, 1);
+  Access::Pass(*transport);
+  Step();
+  EXPECT_EQ(probes, 1);
+  EXPECT_EQ(sink.CountContaining("recent SPI groups: 73 00 00 x2"), 1u);
+  EXPECT_EQ(sink.CountContaining("mode 11/9/8 verbosity 0/0/0, SPI LH1 0 LH2 27, uplink LH2 admitted 15"), 1u);
+  EXPECT_EQ(sink.CountContaining("Doorman optical radio counters"), 1u);
+}
+
+TEST_F(Doorman, OpticalFeatureReportsEachDongleQueueResult) {
+  Plug("A", L"TESTA");
+  Step();
+  Connect("A", 0, kA1, 0b1);
+  const auto serial = Serial(kA1);
+  fake::onWrite = [](fake::Handle& handle, const std::vector<uint8_t>& report) {
+    if (report[1] != 0x21 || report[4] != 3 || report[5] != 'P') return;
+    const uint8_t feature = report[6];
+    if (feature != 0x04 && feature != 0x07) return;
+    std::vector<uint8_t> reply(64, 0);
+    reply[0] = 0x21;
+    reply[1] = report[2];
+    reply[2] = feature == 0x07 ? 2 : 0;
+    handle.input.push_back(reply);
+    handle.input.push_back(reply);
+  };
+  transport->SetOpticalSubProtocol(serial, 1);
+  Access::Pass(*transport);
+  Step();
+  EXPECT_EQ(sink.CountContaining(serial + ": Doorman optical mode 1 accepted into dongle queue"), 1u);
+  EXPECT_EQ(sink.CountContaining(serial + ": Doorman optical verbosity 3 rejected by dongle (status 2)"), 1u);
+}
+
+TEST_F(Doorman, OpticalQueueRepliesAreNotReassignedWhenTheSequenceWraps) {
+  Plug("A", L"TESTA");
+  Step();
+  Connect("A", 0, kA1, 0b1);
+  const auto serial = Serial(kA1);
+  size_t modes = 0;
+  fake::onWrite = [&](fake::Handle& handle, const std::vector<uint8_t>& report) {
+    if (report[1] != 0x21) return;
+    std::vector<uint8_t> reply(64, 0);
+    reply[0] = 0x21;
+    reply[1] = report[2];
+    if (report[4] == 3 && report[5] == 'P' && report[6] == 0x04)
+      reply[2] = ++modes == 1 ? 2 : 0;
+    handle.input.push_back(std::move(reply));
+  };
+  for (int i = 0; i < 64; ++i) transport->SetOpticalSubProtocol(serial, i == 0 ? 0 : 1);
+  Access::Pass(*transport);
+  Step();
+  EXPECT_EQ(modes, 64u);
+  EXPECT_EQ(sink.CountContaining(serial + ": Doorman optical mode 0 rejected by dongle (status 2)"), 1u);
+  EXPECT_EQ(sink.CountContaining(serial + ": Doorman optical mode 1 rejected by dongle"), 0u);
+}
+
+TEST_F(Doorman, LaterOpticalReplyRetiresEarlierMissingReply) {
+  Plug("A", L"TESTA");
+  Step();
+  Connect("A", 0, kA1, 0b1);
+  const auto serial = Serial(kA1);
+  fake::onWrite = [](fake::Handle& handle, const std::vector<uint8_t>& report) {
+    if (report[1] != 0x21 || report[4] != 3 || report[5] != 'P' || report[6] != 0x07) return;
+    std::vector<uint8_t> reply(64, 0);
+    reply[0] = 0x21;
+    reply[1] = report[2];
+    handle.input.push_back(std::move(reply));
+  };
+  transport->SetOpticalSubProtocol(serial, 1);
+  Access::Pass(*transport);
+  Step();
+  EXPECT_EQ(sink.CountContaining(serial + ": Doorman optical mode 1 queue reply missing"), 1u);
+  EXPECT_EQ(sink.CountContaining(serial + ": Doorman optical verbosity 3 accepted into dongle queue"), 1u);
 }
 
 class WiredWatchmanRouting : public Doorman, public testing::WithParamInterface<int> {};

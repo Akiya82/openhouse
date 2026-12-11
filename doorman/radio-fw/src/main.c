@@ -251,6 +251,27 @@ static uint16_t rq_head, rq_tail;      /* byte ring */
 static uint8_t tx_loaded, tx_used;     /* reply in spi_tx: bytes to clock / ring bytes (0 = none) */
 
 static uint8_t lead0;                  /* Index: 'l' 1 = every reply starts with a 0x00 byte */
+#ifdef DML_OPTICAL_DIAG
+struct optical_feature_counts {
+  uint32_t received, enqueued, clocked;
+};
+static struct {
+  struct optical_feature_counts mode, verbosity;
+  uint32_t lh1_ingress, lh2_ingress, lh2_admitted;
+} optical;
+_Static_assert(sizeof optical == 36, "optical diagnostic wire size");
+
+static struct optical_feature_counts *optical_feature(const uint8_t *f, uint8_t n)
+{
+  if (n != 3 || f[0] != 'P') return NULL;
+  if (f[1] == 0x04) return &optical.mode;
+  if (f[1] == 0x07) return &optical.verbosity;
+  return NULL;
+}
+
+static int optical_lh2(const uint8_t *f, uint8_t n) { return n >= 2 && dmc_is_lh2(f, n); }
+#endif
+
 static uint16_t rq_used(void) { return (uint16_t)((rq_tail - rq_head) & (RQ_BYTES - 1)); }
 static int reply_push(const uint8_t *f, uint8_t n)          /* f = op + payload */
 {
@@ -615,6 +636,10 @@ static void spis_poll(void)
     NRF_P0->OUTCLR = 1u << ATTN_PIN;
 #endif
     if (tx_loaded && ntx >= tx_loaded) {                   /* the master clocked our whole reply */
+#ifdef DML_OPTICAL_DIAG
+      struct optical_feature_counts *feature = optical_feature(spi_tx + tx_loaded - tx_used + 1, tx_used - 1);
+      if (feature) feature->clocked++;
+#endif
       rq_head = (rq_head + tx_used) & (RQ_BYTES - 1);
       tx_loaded = 0;
     }
@@ -1011,6 +1036,10 @@ static void sys_button_poll(void)
 #endif
 static void link_from_lpc(const uint8_t *f, uint8_t n)
 {
+#ifdef DML_OPTICAL_DIAG
+  if (n > 1 && dmc_is_lh1(f, n)) optical.lh1_ingress++;
+  if (optical_lh2(f, n)) optical.lh2_ingress++;
+#endif
 #ifdef DML_IDX
   if (f[0] == 0x6e) sys_button(f, n);
   if (f[0] == 'S') {                                       /* main MCU sleeps: radio off until 'R'/'T' */
@@ -1103,6 +1132,9 @@ static void batch_push(const uint8_t *f, uint8_t n)
     batch_close(); batch_open(); bat_t0 = tn;
     dmb_add_raw(&bt, f, n);
   }
+#ifdef DML_OPTICAL_DIAG
+  if (optical_lh2(f, n)) optical.lh2_admitted++;
+#endif
   te = now_us() - te; lt.enc_n++; lt.enc_us += te; if (te > lt.enc_max) lt.enc_max = (uint16_t)(te > 0xFFFF ? 0xFFFF : te);
   addr_check();
 }
@@ -1151,6 +1183,9 @@ static void uplink_push(const uint8_t *f, uint8_t n)
   if (batching) { batch_push(f, n); return; }
 #endif
   if (uq_used() + n + 1 >= lat_uq_cap[lat_level]) { uq_drops++; return; }
+#ifdef DML_OPTICAL_DIAG
+  if (optical_lh2(f, n)) optical.lh2_admitted++;
+#endif
   static uint8_t enc[80];
   addr_check();
   uint32_t te = now_us();
@@ -1717,6 +1752,15 @@ __attribute__((noipa)) static void air_update(const uint8_t *f, uint8_t n)   /* 
   if (n < 2) return;
   switch (f[1]) {
   case 'n': case 'w': case 'k': auth_air(f, n); return;    /* link keys ('k': only carries a tag) */
+#ifdef DML_OPTICAL_DIAG
+  case 'O': {
+    if (n != 3) return;
+    /* F0 O 1 tag flags, followed by the lifetime counters as little-endian u32. */
+    uint8_t x[5 + sizeof optical] = { DML_AIR_UPD, 'O', 1, f[2], (uint8_t)(link_up | batching << 1) };
+    memcpy(x + 5, &optical, sizeof optical);
+    air_reply(x, sizeof x); return;
+  }
+#endif
   case 'X': {
     uint8_t x[60] = { DML_AIR_UPD, 'X' }; uint32_t v = DML_VERSION;
     memcpy(x + 2, &v, 4); x[6] = stg_open; memcpy(x + 7, &stg_off, 4);
@@ -1888,7 +1932,16 @@ __attribute__((noipa)) static void handle_poll(const uint8_t *p, int len)   /* n
         uint8_t get[2] = { 'P', p[i + 3] };
         reply_push(get, 2);
       }
-      else reply_push(p + i + 1, n);
+      else {
+#ifdef DML_OPTICAL_DIAG
+        struct optical_feature_counts *feature = optical_feature(p + i + 1, n);
+        if (feature) feature->received++;
+        const int enqueued = reply_push(p + i + 1, n);
+        if (feature && enqueued) feature->enqueued++;
+#else
+        reply_push(p + i + 1, n);
+#endif
+      }
       i += 1 + n;
     }
   }

@@ -595,11 +595,13 @@ bool SessionImpl::Start(std::string* error) {
       std::ostringstream text;
       const bool lightMode = result.opticalMode >= 0;
       text << (result.powerOff ? "power-off " : lightMode ? "light mode " : "haptic ") << result.serial << ": "
-           << result.status << " (HID bytes=" << result.bytes;
-      if (lightMode) text << ", mode " << result.opticalMode;
+           << result.status << " (";
+      const bool queued = lightMode && std::string_view(result.status) == "queued";
+      if (!queued) text << "HID bytes=" << result.bytes;
+      if (lightMode) text << (queued ? "mode " : ", mode ") << result.opticalMode;
       else if (!result.powerOff) text << ", on=" << (result.report[4] | result.report[5] << 8)
-                                << ", off=" << (result.report[6] | result.report[7] << 8)
-                                << ", repeats=" << (result.report[8] | result.report[9] << 8);
+                                     << ", off=" << (result.report[6] | result.report[7] << 8)
+                                     << ", repeats=" << (result.report[8] | result.report[9] << 8);
       text << ")";
       Emit(SessionEventType::Log, result.serial, text.str(), routine ? LogLevel::Debug : LogLevel::Info);
     };

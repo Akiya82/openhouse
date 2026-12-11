@@ -6,6 +6,7 @@
 #   make TARGET=fake Pro Micro (nRF52840) as a test device: synthetic LH2 load, no main MCU (DML_FAKE)
 #                    -> build-fake/radio_fake_sd.uf2 / radio_fake_nosd.uf2 (by the board's UF2 bootloader)
 #   DIAG=1           dev build: staging counters + SPI trace (tools/air_update.py info / trace)
+#   TARGET=idx OPT_DIAG=1  optical diagnostics only       -> build-idx-optical/
 MDK = ../third_party/nrfx/mdk
 COMMON = -mthumb -Os -g -ffunction-sections -fdata-sections -Wall -Wextra -std=gnu11 \
   -I../common -I$(MDK) -I../third_party/CMSIS_5/CMSIS/Core/Include -ffreestanding
@@ -25,6 +26,10 @@ OUT = $(B)/radio_fake_sd.uf2 $(B)/radio_fake_nosd.uf2
 else ifeq ($(TARGET),idx)
 B = build-idx
 CFLAGS = -mcpu=cortex-m4 $(COMMON) -DNRF52832_XXAA -DDML_IDX
+ifeq ($(OPT_DIAG),1)
+B = build-idx-optical
+CFLAGS += -DDML_OPTICAL_DIAG
+endif
 SRCS = src/main.c src/startup.c
 LD = radio_idx.ld
 FIX = --idx
@@ -55,4 +60,4 @@ $(B)/radio_fake_%.uf2: $(B)/radio_fake_%.elf
 	arm-none-eabi-objcopy -O ihex $< $(B)/radio_fake_$*.hex
 	python3 ../dongle-fw/tools/uf2conv.py -f 0xADA52840 -c -o $@ $(B)/radio_fake_$*.hex > /dev/null
 clean:
-	rm -rf build build-idx build-fake
+	rm -rf build build-idx build-idx-optical build-fake

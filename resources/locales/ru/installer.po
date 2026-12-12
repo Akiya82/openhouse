@@ -997,6 +997,34 @@ msgstr "Запись прошивки"
 msgid "couldn't find the receiver in its bootloader. Flash again and pick its board and port"
 msgstr "приёмник не найден в режиме загрузчика. Запустите прошивку снова и выберите его плату и порт"
 
+#: apps/openhouse-installer/ui.cpp:2191
+msgid "Detected receivers"
+msgstr "Обнаруженные приёмники"
+
+#: apps/openhouse-installer/ui.cpp:2206
+msgid "Waiting for a receiver running SlimeVR firmware..."
+msgstr "Ожидание подключения приёмника с прошивкой SlimeVR..."
+
+#: apps/openhouse-installer/ui.cpp:2225
+msgid "No response. Retrying..."
+msgstr "Нет ответа. Повторная попытка..."
+
+#: apps/openhouse-installer/ui.cpp:2241
+msgid "Unknown board"
+msgstr "Неизвестная плата"
+
+#: apps/openhouse-installer/ui.cpp:2241
+msgid "Unsupported board"
+msgstr "Плата не поддерживается"
+
+#: apps/openhouse-installer/ui.cpp:2247
+msgid "Missing USB identity"
+msgstr "Нет USB-идентификатора"
+
+#: apps/openhouse-installer/ui.cpp:2252
+msgid "Install Doorman"
+msgstr "Установить Doorman"
+
 #: apps/openhouse-installer/ui.cpp:2174
 msgid "Dongle Firmware"
 msgstr "Прошивка донгла"
@@ -1044,6 +1072,10 @@ msgstr "Другие донглы"
 #: apps/openhouse-installer/ui.cpp:2188
 msgid "Generic and community-added dongles for nRF52840 and nRF52833. Not all dongles are tested"
 msgstr "Универсальные модели и модели от сообщества на nRF52840 и nRF52833. Проверены не все донглы"
+
+#: apps/openhouse-installer/ui.cpp:2293
+msgid "Select a board manually"
+msgstr "Выбрать плату вручную"
 
 #: apps/openhouse-installer/ui.cpp:2230
 msgid "Chip"

@@ -1111,6 +1111,7 @@ void Ui::RefreshStatus() { status_ = steamvr_.root.empty() ? DriverStatus{} : Re
 void Ui::ShowForTest(const std::string& page) {
   if (page == "kuroshin") { Go(Page::Dongle); dongleBoard_ = 3; dongleStep_ = DongleStep::Detect; }
   else if (page == "dongle") Go(Page::Dongle);
+  else if (page == "slimevr") { Go(Page::Dongle); dongleStep_ = DongleStep::SlimeVr; }
   else if (page == "others") { Go(Page::Dongle); dongleStep_ = DongleStep::Other; }
   else if (page == "generic840") { Go(Page::Dongle); dongleBoard_ = 5; dongleStep_ = DongleStep::Detect; }
   else if (page == "holyiot") { Go(Page::Dongle); dongleBoard_ = 1; dongleStep_ = DongleStep::Detect; }
@@ -2089,6 +2090,12 @@ void Ui::WatchNekoVr() {
   }, 1.0);
 }
 
+// Nordic DFU can follow a receiver by USB location. A UF2 drive needs a serial number.
+static bool CanVerifySlimeVrReceiver(const lh::dfu::SlimeVrPort& receiver, const lh::doorman_boards::Board& board, std::string* error) {
+  const bool nordic = std::strcmp(board.bootloader, "nordic_dfu") == 0;
+  return lh::slimevr_flash::HasVerificationIdentity(receiver.serial, nordic ? receiver.location : "", board, error);
+}
+
 // A receiver running SlimeVR's firmware: its `dfu` command restarts it into its bootloader, which is then told
 // apart from any other by its serial (or USB port), checked against the board picked, and flashed; then the
 // Doorman firmware's answer is checked.
@@ -2116,8 +2123,7 @@ bool FlashSlimeVrReceiver(Job& j, const lh::dfu::SlimeVrPort& receiver, const lh
   if (!expectedSerial.empty()) j.Log("Receiver serial: " + expectedSerial);
   std::string error;
   const auto* targetBoard = lh::doorman_boards::Find(boardId, false);
-  if (!targetBoard || !lh::slimevr_flash::HasVerificationIdentity(
-                          expectedSerial, nordicDfu ? receiver.location : "", *targetBoard, &error)) {
+  if (!targetBoard || !CanVerifySlimeVrReceiver(receiver, *targetBoard, &error)) {
     j.Fail(error.empty() ? TR("selected board not found") : error);
     return false;
   }
@@ -2170,6 +2176,85 @@ bool FlashSlimeVrReceiver(Job& j, const lh::dfu::SlimeVrPort& receiver, const lh
   return false;
 }
 
+void Ui::StartDongleFlash(std::function<bool(Job&)> work) {
+  dongleSeen_.Stop();
+  dongleStep_ = DongleStep::Flashing;
+  job_.Start(std::move(work));
+}
+
+void Ui::StartSlimeVrFlash(const lh::dfu::SlimeVrPort& receiver, const lh::doorman_boards::Board& board) {
+  dongleBoard_ = board.id;
+  StartDongleFlash([receiver, board](Job& j) { return FlashSlimeVrReceiver(j, receiver, board); });
+}
+
+void Ui::DetectedSlimeVrReceivers() {
+  ImGui::SeparatorText(TR("Detected receivers"));
+  if (!DeviceAccess()) {
+    dongleSeen_.Stop();
+    return;
+  }
+  // Start here so returning from a manually selected board also starts a fresh scan.
+  if (!dongleSeen_.Active()) {
+    dongleSeen_.Start([] {
+      DongleSeen s;
+      s.slimeReceivers = lh::dfu::FindSlimeVrReceivers();
+      return s;
+    }, 1.0);
+  }
+  const auto receivers = dongleSeen_.Value().slimeReceivers;
+  if (receivers.empty()) {
+    ImGui::TextColored(kMuted, "%s", TR("Waiting for a receiver running SlimeVR firmware..."));
+    return;
+  }
+
+  // At most three visible rows, leaving room for manual selection even with many receivers.
+  const float rowH = ImGui::GetFrameHeight() + 2 * ImGui::GetStyle().CellPadding.y;
+  const float height = rowH * std::min<size_t>(receivers.size(), 3);
+  const auto flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_PadOuterX | ImGuiTableFlags_ScrollY;
+  if (!ImGui::BeginTable("##slimevr", 4, flags, ImVec2(0, height))) return;
+  ImGui::TableSetupColumn("##model", ImGuiTableColumnFlags_WidthStretch, 2.5f);
+  ImGui::TableSetupColumn("##chip", ImGuiTableColumnFlags_WidthStretch);
+  ImGui::TableSetupColumn("##port", ImGuiTableColumnFlags_WidthStretch, 2.f);
+  ImGui::TableSetupColumn("##action", ImGuiTableColumnFlags_WidthFixed);
+  for (const auto& sr : receivers) {
+    ImGui::TableNextRow(0, rowH);
+    ImGui::TableNextColumn();
+    ImGui::AlignTextToFramePadding();
+    const bool pending = sr.board.empty() || sr.target.empty();
+    const auto* b = lh::slimevr_flash::AutoDetectBoard(sr.board, sr.target);
+    if (pending) ImGui::TextColored(kMuted, "%s", TR("No response. Retrying..."));
+    else ImGui::TextUnformatted(b ? b->display : sr.board.c_str());
+    ImGui::TableNextColumn();
+    if (b) ImGui::TextColored(kMuted, "%s", std::strcmp(b->soc, "nrf52833") == 0 ? "nRF52833" : "nRF52840");
+    ImGui::TableNextColumn();
+    ImGui::TextUnformatted(sr.port.c_str());
+    if (!sr.serial.empty()) {
+      ImGui::SameLine();
+      const std::string suffix = sr.serial.substr(sr.serial.size() > 6 ? sr.serial.size() - 6 : 0);
+      ImGui::TextColored(kMuted, "#%s", suffix.c_str());
+      ImGui::SetItemTooltip("%s", sr.serial.c_str());
+    }
+    ImGui::TableNextColumn();
+    if (pending) continue;
+    if (!b) {
+      const std::string reason = lh::doorman_boards::SlimeVrUnsupportedReason(sr.board, sr.target);
+      ImGui::TextColored(kWarn, "%s", reason.empty() ? TR("Unknown board") : TR("Unsupported board"));
+      ImGui::SetItemTooltip("%s", reason.empty() ? sr.target.c_str() : reason.c_str());
+      continue;
+    }
+    std::string reason;
+    if (!CanVerifySlimeVrReceiver(sr, *b, &reason)) {
+      ImGui::TextColored(kWarn, "%s", TR("Missing USB identity"));
+      ImGui::SetItemTooltip("%s", reason.c_str());
+      continue;
+    }
+    ImGui::PushID((sr.port + "|" + sr.serial).c_str());
+    if (ImGui::Button(TR("Install Doorman"))) StartSlimeVrFlash(sr, *b);
+    ImGui::PopID();
+  }
+  ImGui::EndTable();
+}
+
 void Ui::DonglePage() {
   Title(TR("Dongle Firmware"));
   switch (dongleStep_) {
@@ -2202,6 +2287,11 @@ void Ui::DonglePage() {
       ImGui::Dummy(ImVec2(0, ImGui::GetFontSize()));
       Prompt(slime ? TR("SlimeVR Receivers") : TR("Other Dongles"));
       const float fs = ImGui::GetFontSize();
+      if (slime) {
+        DetectedSlimeVrReceivers();
+        if (dongleStep_ == DongleStep::Flashing) return;
+        ImGui::SeparatorText(TR("Select a board manually"));
+      }
       struct Row { const lh::doorman_boards::Board* b; std::string layouts; };
       std::vector<Row> rows;
       for (const auto& b : lh::doorman_boards::kBoards) {
@@ -2256,7 +2346,10 @@ void Ui::DonglePage() {
         if (pressed) WatchDongles(b.id);
       }
       ImGui::EndChild();
-      RegisterBack([this] { dongleStep_ = DongleStep::Board; });
+      RegisterBack([this] {
+        dongleSeen_.Stop();
+        dongleStep_ = DongleStep::Board;
+      });
       return;
     }
     case DongleStep::IndexWarning: {
@@ -2374,11 +2467,6 @@ void Ui::DonglePage() {
         if (!lh::dfu::Flash(port.port, image, [&](float f) { j.Status(f * 0.8f, TR("Flashing")); }, &error)) { j.Fail(error); return false; }
         return VerifyFlashedDongle(j, expectedSerial, *exactBoard, before, port.location);
       };
-      const auto start = [this](std::function<bool(Job&)> work) {
-        dongleSeen_.Stop();
-        dongleStep_ = DongleStep::Flashing;
-        job_.Start(std::move(work));
-      };
       if (dongleBoard_ == 4) {
         ImGui::Spacing();
         ImGui::TextColored(kWarn, TR("Only for the Valve Index. Don't use it on any other headset"));
@@ -2484,7 +2572,7 @@ void Ui::DonglePage() {
           ImGui::Spacing();
           if (!indexRestore_) ImGui::Checkbox(TR("I understand, flash my Valve Index"), &confirmedIndexFlash_);
           ImGui::BeginDisabled(!indexRestore_ && !confirmedIndexFlash_);
-          if (BigButton(TR("Continue"), fs * 9)) { ImGui::CloseCurrentPopup(); start(indexFlash_); }
+          if (BigButton(TR("Continue"), fs * 9)) { ImGui::CloseCurrentPopup(); StartDongleFlash(indexFlash_); }
           ImGui::EndDisabled();
           ImGui::SameLine();
           if (BigButton(TR("Cancel"), fs * 9)) ImGui::CloseCurrentPopup();
@@ -2495,11 +2583,13 @@ void Ui::DonglePage() {
       }
       for (const auto& d : seen.drives) {
         const std::string label = d.name + (d.board.empty() ? "" : "  (" + d.board + ")");
-        if (BigButton(label.c_str(), ImGui::GetFontSize() * 34)) start([d, board = dongleBoard_](Job& j) { return flashUf2(j, d, board, d.usbSerial); });
+        if (BigButton(label.c_str(), ImGui::GetFontSize() * 34))
+          StartDongleFlash([d, board = dongleBoard_](Job& j) { return flashUf2(j, d, board, d.usbSerial); });
       }
       for (const auto& port : seen.ports) {
         const std::string label = TR("Nordic DFU bootloader (") + port.port + ")";
-        if (BigButton(label.c_str(), ImGui::GetFontSize() * 34)) start([port, board = dongleBoard_](Job& j) { return flashDfu(j, port, board, ""); });
+        if (BigButton(label.c_str(), ImGui::GetFontSize() * 34))
+          StartDongleFlash([port, board = dongleBoard_](Job& j) { return flashDfu(j, port, board, ""); });
       }
       for (const auto& sr : seen.slimeReceivers) {   // on SlimeVR's firmware: into DFU mode, then flashed
         if (sr.board.empty() || sr.target.empty()) {
@@ -2509,15 +2599,14 @@ void Ui::DonglePage() {
         const lh::doorman_boards::Board* b = lh::doorman_boards::BySlimeVrBoard(sr.board, sr.target);
         if (!b || b->id != dongleBoard_) continue;   // another board's
         const std::string label = lh::i18n::Fmt(TR("SlimeVR receiver (%s): put into DFU mode and flash"), sr.port.c_str());
-        if (BigButton(label.c_str(), ImGui::GetFontSize() * 34))
-          start([sr, board = *b](Job& j) { return FlashSlimeVrReceiver(j, sr, board); });
+        if (BigButton(label.c_str(), ImGui::GetFontSize() * 34)) StartSlimeVrFlash(sr, *b);
       }
       for (const auto& d : seen.dongles) {
         const std::string label = DongleLabel(d);
         if (!BigButton(label.c_str(), ImGui::GetFontSize() * 34)) continue;
         const DoormanDongleInfo dongle = d;
         if (dongle.Banked()) {   // updates itself: the firmware for the bank it isn't running
-          start([dongle](Job& j) {
+          StartDongleFlash([dongle](Job& j) {
             std::vector<uint8_t> image = BankImage(dongle);
             if (image.size() < 1024) { j.Fail(TR("firmware not found in the firmwares folder")); return false; }
             j.Log("Firmware: " + lh::doorman_boards::ZipName(*dongle.Board()) + ", " + lh::doorman_boards::BankEntry(dongle.bank));
@@ -2529,7 +2618,7 @@ void Ui::DonglePage() {
           continue;
         }
         // Older firmware: restarts it in its update mode, then flashes what appears.
-        start([dongle](Job& j) {
+        StartDongleFlash([dongle](Job& j) {
           const auto drivesBefore = FindUf2Drives();
           const auto portsBefore = lh::dfu::FindBootloaderPorts();
           const auto location = lh::dfu::DoormanUsbLocation(dongle.serial);

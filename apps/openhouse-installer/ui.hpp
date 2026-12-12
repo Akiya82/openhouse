@@ -103,6 +103,7 @@ class Watcher {
     std::lock_guard l(state_->m);
     return state_->value;
   }
+  bool Active() const { return state_ != nullptr; }
   bool Have() const { return state_ && state_->have; }
 
  private:
@@ -235,6 +236,9 @@ class Ui {
   std::atomic<bool> nekoAsk_{false};       // it wrote nothing: no radio said which firmware the receiver came with
   void WatchNekoVr();
   void WatchDongles(int board);
+  void DetectedSlimeVrReceivers();
+  void StartSlimeVrFlash(const lh::dfu::SlimeVrPort& receiver, const lh::doorman_boards::Board& board);
+  void StartDongleFlash(std::function<bool(Job&)> work);
   Watcher<DongleSeen> dongleSeen_;
   std::string dongleResult_;
 

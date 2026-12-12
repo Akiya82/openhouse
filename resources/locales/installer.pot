@@ -992,6 +992,34 @@ msgstr ""
 msgid "couldn't find the receiver in its bootloader. Flash again and pick its board and port"
 msgstr ""
 
+#: apps/openhouse-installer/ui.cpp:2191
+msgid "Detected receivers"
+msgstr ""
+
+#: apps/openhouse-installer/ui.cpp:2206
+msgid "Waiting for a receiver running SlimeVR firmware..."
+msgstr ""
+
+#: apps/openhouse-installer/ui.cpp:2225
+msgid "No response. Retrying..."
+msgstr ""
+
+#: apps/openhouse-installer/ui.cpp:2241
+msgid "Unknown board"
+msgstr ""
+
+#: apps/openhouse-installer/ui.cpp:2241
+msgid "Unsupported board"
+msgstr ""
+
+#: apps/openhouse-installer/ui.cpp:2247
+msgid "Missing USB identity"
+msgstr ""
+
+#: apps/openhouse-installer/ui.cpp:2252
+msgid "Install Doorman"
+msgstr ""
+
 #: apps/openhouse-installer/ui.cpp:2174
 msgid "Dongle Firmware"
 msgstr ""
@@ -1038,6 +1066,10 @@ msgstr ""
 
 #: apps/openhouse-installer/ui.cpp:2188
 msgid "Generic and community-added dongles for nRF52840 and nRF52833. Not all dongles are tested"
+msgstr ""
+
+#: apps/openhouse-installer/ui.cpp:2293
+msgid "Select a board manually"
 msgstr ""
 
 #: apps/openhouse-installer/ui.cpp:2230

@@ -996,6 +996,34 @@ msgstr "Yükleniyor"
 msgid "couldn't find the receiver in its bootloader. Flash again and pick its board and port"
 msgstr "alıcı bootloader'da bulunamadı. Tekrar yükle ve kartını ve portunu seç"
 
+#: apps/openhouse-installer/ui.cpp:2191
+msgid "Detected receivers"
+msgstr "Algılanan alıcılar"
+
+#: apps/openhouse-installer/ui.cpp:2206
+msgid "Waiting for a receiver running SlimeVR firmware..."
+msgstr "SlimeVR ürün yazılımı kullanan bir alıcı bekleniyor..."
+
+#: apps/openhouse-installer/ui.cpp:2225
+msgid "No response. Retrying..."
+msgstr "Yanıt yok. Yeniden deneniyor..."
+
+#: apps/openhouse-installer/ui.cpp:2241
+msgid "Unknown board"
+msgstr "Bilinmeyen kart"
+
+#: apps/openhouse-installer/ui.cpp:2241
+msgid "Unsupported board"
+msgstr "Desteklenmeyen kart"
+
+#: apps/openhouse-installer/ui.cpp:2247
+msgid "Missing USB identity"
+msgstr "USB kimliği eksik"
+
+#: apps/openhouse-installer/ui.cpp:2252
+msgid "Install Doorman"
+msgstr "Doorman'ı yükle"
+
 #: apps/openhouse-installer/ui.cpp:2174
 msgid "Dongle Firmware"
 msgstr "Dongle Firmware"
@@ -1043,6 +1071,10 @@ msgstr "Diğer Dongle'lar"
 #: apps/openhouse-installer/ui.cpp:2188
 msgid "Generic and community-added dongles for nRF52840 and nRF52833. Not all dongles are tested"
 msgstr "nRF52840 ve nRF52833 için genel ve topluluğun eklediği dongle'lar. Hepsi test edilmedi"
+
+#: apps/openhouse-installer/ui.cpp:2293
+msgid "Select a board manually"
+msgstr "Kartı elle seçin"
 
 #: apps/openhouse-installer/ui.cpp:2230
 msgid "Chip"

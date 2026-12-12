@@ -57,6 +57,27 @@ TEST(SlimeVrFlashTest, BySlimeVrBoardExactTokenMatchingOnly) {
   EXPECT_FALSE(SlimeVrUnsupportedReason("butterfly_p3", "").empty());
 }
 
+TEST(SlimeVrFlashTest, AutoDetectsAllSlimeVrBoardsRegardlessOfMenuOrLayout) {
+  for (const auto& board : kBoards) {
+    if (!board.slimevrBoard[0]) continue;
+    const std::string target = std::string(board.slimevrBoard) + "/" + board.soc;
+    const auto* detected = AutoDetectBoard(board.slimevrBoard, target);
+    ASSERT_NE(detected, nullptr) << target;
+    EXPECT_EQ(detected->id, board.id) << target;  // SoftDevice variant is chosen later from the bootloader.
+  }
+  EXPECT_EQ(AutoDetectBoard("legacy_name", "sk_cheesecake_recv33/nrf52833/uf2"), Named("sk_cheesecake_recv33"));
+}
+
+TEST(SlimeVrFlashTest, AutoDetectionRejectsIncompleteUnsupportedOrConflictingInfo) {
+  EXPECT_EQ(AutoDetectBoard("sk_cheesecake_recv33", ""), nullptr);
+  EXPECT_EQ(AutoDetectBoard("", "promicro_uf2/nrf52840"), nullptr);
+  EXPECT_EQ(AutoDetectBoard("unknown", "unknown/nrf52833"), nullptr);
+  EXPECT_EQ(AutoDetectBoard("butterfly_p3", "sk_cheesecake_recv33/nrf52833"), nullptr);
+  EXPECT_EQ(AutoDetectBoard("sk_cheesecake_recv33", "foxdongle33_uf2/nrf52833"), nullptr);
+  EXPECT_EQ(AutoDetectBoard("sk_cheesecake_recv33", "sk_cheesecake_recv33/nrf52840/uf2"), nullptr);
+  EXPECT_EQ(AutoDetectBoard("promicro_uf2", "promicro_uf2/NRF52833"), nullptr);
+}
+
 TEST(SlimeVrFlashTest, ValidateUf2LayoutRefusesUnknownOrMissingSoftDeviceVariant) {
   const Board* sk33 = BySlimeVrBoard("sk_cheesecake_recv33", "");
   ASSERT_NE(sk33, nullptr);

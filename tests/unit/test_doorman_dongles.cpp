@@ -2390,6 +2390,32 @@ TEST_F(Doorman, ADriverStartedWithOutStuckLogsTheDonglesReports) {
   EXPECT_EQ(sink.CountContaining("last command 4.0 s ago"), 1u);
 }
 
+// Linux reads nothing from a dongle no program has open: the report it sent unasked 2 s after the driver let go
+// waits, and is read at the next open. It says nothing is wrong: not logged.
+TEST_F(Doorman, AUsbReportLeftFromBeforeAnOpenIsNotLogged) {
+  Plug("A", L"TESTA");
+  Step();
+  {
+    std::lock_guard lock(fake::m);
+    fake::Open("A0")->writeFails = true;   // an old write failure (a replug) no longer counts once it answers
+  }
+  for (int i = 0; i < 8; ++i) Step();
+  Queue("A0", Info(0x0056));
+  Step();
+  transport->HoldDoormanDongle("OHDG-TESTA", 120);   // closed and opened again with no fault
+  Step();
+  transport->HoldDoormanDongle("OHDG-TESTA", 0);
+  for (int i = 0; i < 10 && !fake::Open("A0"); ++i) Step();
+  Queue("A0", Usb(0, 0, 2000));   // read before this open's info reply
+  Step();
+  EXPECT_EQ(sink.CountContaining("last command 2.0 s ago"), 0u);
+  Queue("A0", Info(0x0056));
+  Step();
+  Queue("A0", Usb(0, 0, 4000));   // sent while it's open
+  Step();
+  EXPECT_EQ(sink.CountContaining("last command 4.0 s ago"), 1u);
+}
+
 TEST_F(Doorman, ACrashRecordIsLoggedOnOpen) {
   Plug("A", L"TESTA");
   Step();

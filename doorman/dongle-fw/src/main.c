@@ -339,7 +339,7 @@ static int handle(const uint8_t *in, uint16_t len, uint8_t *out, uint8_t *action
         /* Cumulative enqueues (including replacements), high-water mark, oldest replies dropped. */
         put32(d + 12, replies_queued); put32(d + 16, reply_max_depth); put32(d + 20, reply_overflows);
         put16(d + 24, tu_asserts); put16(d + 26, tu_assert_line); put16(d + 28, usb_resets); put16(d + 30, usb_suspends);
-        put32(d + 32, usb_defers); put16(d + 36, task_gap_max > 0xFFFF ? 0xFFFF : task_gap_max);
+        put32(d + 32, usb_defers); put16(d + 36, task_gap_max);   /* under HANG_MS, or an erase */
         put32(d + 38, ms_ticks - cmd_ms);
         break;
     case CMD_BANK_BEGIN: {

@@ -112,3 +112,29 @@ The budget is kept in thousandths of a byte (`kB/s x us`), so `L` is the rate qu
 speed. Before this, each pass rounded its share down to whole bytes and lost the rest, which on a fast
 loop is nearly all of it: a Tracker 3.0 sent ~0.4 kB/s of filler for `L` 14 and ~2.4 for `L` 54.
 
+
+## Power (Index family, radio 0x6A000039)
+
+Measured on an Index controller on battery (2026-12-13), the controller's own fuel gauge read over the air: its
+console runs over feature 0x21 (get: the log, `[0x21][0][len][text]`; set: `[0x21][0][len]` + command + `\r`), through
+our dongle (downlink `P` frames / tagged gets) and through a Valve receiver (plain feature get/set, retried while it
+answers EPIPE). `battery` gives the average current, `tasks` the main MCU's load. Don't read feature 0x95: the
+controller rebooted.
+
+| radio, controller idle and connected | current |
+|---|---|
+| Valve's (2019-07-11), Vive receiver | 128.5 mA |
+| ours 0x6A000038, ~0.7 ms cycle (alone on a dongle) | 139-140 mA |
+| ours 0x6A000038, ~2.1 ms cycle | 141.6 mA |
+| ours 0x6A000039 (receiver off between polls + CPU sleep then), ~2.1 ms cycle | 131.4 mA |
+
+* The main MCU's load is the same with either radio (watchman task ~16 %); the extra current was the radio's.
+* The receiver was on from each answer to the next poll: now off, started again by TIMER0 CC[3] -> RADIO RXEN over
+  PPI channel 0, `rx_wake_us` (400) before the poll is due. Started from the main loop it needed more: 250 us lost
+  1-3 %, 180 us half the polls.
+* The CPU sleeps (WFE, SEVONPEND) only while the receiver is off: sleeping with it on lost 30-40 % of the polls.
+* A short cycle left no room: so dongle 0x0055 never cycles faster than 2 ms (`MIN_CYCLE_US`, link.c). Alone on it, the
+  controller: 141.6 -> 131.0 mA (497 polls/s). With three Tracker 1.0s beside it (~3.4 ms): 145 -> 133 mA. Loss 0.2-0.6 %.
+  The Tracker 1.0 (nRF51) build doesn't sleep yet: not measured.
+* Transmit power +4 -> -8 dBm saved ~2 mA for twice the loss: kept at +4.
+* Air `W` switches all of it live (RAM only): `F0 'W' [tx dBm, 0x7F keeps][rx sleep 0/1][lead /10 us][cpu sleep 0-3]`.

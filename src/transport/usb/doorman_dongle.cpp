@@ -12,6 +12,8 @@
 #include <fstream>
 #include <future>
 #include <iterator>
+#include <mutex>
+#include <set>
 #include <system_error>
 #include <utility>
 
@@ -31,7 +33,7 @@ constexpr uint16_t kVid = 0x6767, kPid = 0x0727;
 constexpr double kExtraLatency = 0.0015;
 constexpr double kFeatureTimeout = 0.15;
 
-constexpr uint8_t kCmdChannels = 0x27, kCmdHopTuning = 0x30, kCmdHome = 0x36, kCmdRadios = 0x38, kCmdRejoin = 0x33, kCmdSetName = 0x34, kCmdGetName = 0x35, kCmdPacked = 0x37, kCmdInfo = 0x01;
+constexpr uint8_t kCmdChannels = 0x27, kCmdHopTuning = 0x30, kCmdHome = 0x36, kCmdRadios = 0x38, kCmdRejoin = 0x33, kCmdSetName = 0x34, kCmdGetName = 0x35, kCmdPacked = 0x37, kCmdInfo = 0x01, kCmdReset = 0x12;
 constexpr size_t kNameMax = 59;   // what the dongle keeps (link.c DML_NAME_MAX): 43 from 0x003B (its pairing list)
 size_t NameMax(int firmware) { return firmware >= 0x003B ? 43 : kNameMax; }
 constexpr uint8_t kCmdRole = 0x3F, kCmdRepStatus = 0x3D, kCmdRelay = 0x3E, kCmdSync = 0x44;   // repeaters (ai/doorman/protocol.md)
@@ -664,7 +666,7 @@ void DoormanDongle::Pump(double now) {
   for (const auto& r : requests) {
     const uint8_t f[3] = {0xC5, r.tag, r.id};   // the radio answers [0xC4][tag][reply]
     Downlink(r.slot, f, 3);
-    if (r.slot >= 0 && r.slot < kSlots) slots_[r.slot].hostBusyT = now;
+    if (r.slot >= 0 && r.slot < kSlots) slots_[r.slot].hostBusyT = slots_[r.slot].mcuBusyT = now;
   }
   for (int i = 0; i < kSlots; ++i) {
     Slot& s = slots_[i];
@@ -1191,6 +1193,7 @@ void DoormanDongle::OnFrame(int slot, double t, const uint8_t* f, int n, bool la
                                   std::to_string(int(t - s.lastDataT)) + " s");
     s.silentStage = 0;
     s.lastDataT = t;
+    if (!s.streamed) s.lastLightT = std::max(s.lastLightT, t);   // (WatchLight: no light yet counts from here)
     s.streamed = true;
   }
   if (f[0] == 0xF0 && n >= 6 && f[1] == 'X') { OnRadioStatus(slot, f, n); return; }   // older radios: version only
@@ -1231,7 +1234,7 @@ void DoormanDongle::OnFrame(int slot, double t, const uint8_t* f, int n, bool la
       return;
     }
     case 'q': {
-      s.lastLightT = t; s.streamedLight = true;
+      s.lastLightT = t; s.streamedLight = true; s.lightRejoined = false;
       if (!s.attached || n < 9 || (n - 1) % 8 || n > 57) return;
       uint8_t rep[0x39];
       std::memset(rep, 0xff, sizeof rep);
@@ -1242,7 +1245,7 @@ void DoormanDongle::OnFrame(int slot, double t, const uint8_t* f, int n, bool la
       return;
     }
     case 's': {   // LH2 stream: wired 0x28 is [0x28][len][stream]
-      s.lastLightT = t; s.streamedLight = true;
+      s.lastLightT = t; s.streamedLight = true; s.lightRejoined = false;
       if (!s.attached || n < 2) return;
       uint8_t rep[64] = {0x28, uint8_t(std::min(n - 1, 62))};
       std::memcpy(rep + 2, f + 1, rep[1]);
@@ -1508,25 +1511,44 @@ void DoormanDongle::WatchSilent(int i, double now) {
   }
 }
 
-// A device that keeps sending IMU but stopped sending light (its radio stopped passing the light
-// frames on): connected, never tracking, until a power cycle. WatchSilent misses it since data
-// still flows. After 15 s without light while other devices see it, it's made to rejoin, at most
-// once a minute.
+// A device that keeps sending IMU but no light (its radio stopped passing the light frames on, or
+// came back from a rejoin without them): connected, never tracking. WatchSilent misses it since data
+// still flows. After 15 s without light while other devices see it, it's made to rejoin, at most once
+// a minute. A rejoin hasn't always been enough (live: controllers dark through two reconnects, back
+// only when the dongle restarted): still dark 30 s after one, the dongle is restarted, once per device
+// per run, since every device on it drops for a moment and one that is only put away looks the same.
+// Light mode commands and haptics don't hold this off (sent every few seconds to a dark device in a
+// room with both kinds of stations, they kept it off for good); a feature read does.
 void DoormanDongle::WatchLight(int i, double now) {
   Slot& s = slots_[i];
-  if (!s.active || !s.streamed || !s.streamedLight) return;
-  if (now - s.hostBusyT < 10) { s.lastLightT = std::max(s.lastLightT, now - 5); return; }
-  if (now - s.lastDataT > 1 || now - s.lastLightT < 15 || now - s.lightRejoinT < 60) return;
+  if (!s.active || !s.streamed) return;
+  if (now - s.mcuBusyT < 10) { s.lastLightT = std::max(s.lastLightT, now - 5); return; }
+  if (now - s.lastDataT > 1 || now - s.lastLightT < 15) return;
   // Covered, or the base stations off: no light for anyone. Only a device alone in the dark rejoins.
   bool othersLit = false;
   for (int k = 0; k < kSlots; ++k)
     if (k != i && slots_[k].active && now - slots_[k].lastLightT < 2) othersLit = true;
   if (!othersLit) return;
+  const std::string who = "Doorman Dongle " + serial_ + " slot " + std::to_string(i) +
+                          (s.serial.empty() ? std::string() : " (" + s.serial + ")");
+  static std::mutex restartedMutex;
+  static std::set<std::string> restartedFor;   // devices the dongle was restarted for, this run
+  if (s.lightRejoined && now - s.lightRejoinT >= 30 && !s.serial.empty()) {
+    std::lock_guard lock(restartedMutex);
+    if (restartedFor.insert(s.serial).second) {
+      log_(LogLevel::Warn, who + ": still no light 30 s after the rejoin; " + SlotCounters(s.raw, nullptr) +
+                               "; restarting the dongle");
+      s.lightRejoinT = now;
+      const uint8_t none = 0;
+      Send(kCmdReset, &none, 0);
+      return;
+    }
+  }
+  if (now - s.lightRejoinT < 60) return;
   s.lightRejoinT = now;
+  s.lightRejoined = true;
   ++s.lightRejoins;
-  log_(LogLevel::Warn, "Doorman Dongle " + serial_ + " slot " + std::to_string(i) +
-                           (s.serial.empty() ? std::string() : " (" + s.serial + ")") +
-                           ": IMU but no light for 15 s; " + SlotCounters(s.raw, nullptr) + "; making it rejoin");
+  log_(LogLevel::Warn, who + ": IMU but no light for 15 s; " + SlotCounters(s.raw, nullptr) + "; making it rejoin");
   const uint8_t ask[2] = {0xF0, 'X'};
   Downlink(i, ask, sizeof ask);
   const uint8_t a = uint8_t(i);

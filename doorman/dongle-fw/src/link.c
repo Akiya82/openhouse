@@ -454,6 +454,7 @@ static uint16_t ex_hist[EX_BUCKETS]; static uint32_t ex_hn;
 #define SLOW_RADIO_GUARD_US 100u
 static uint16_t slot_len[DML_SLOTS];                         /* this cycle's slot lengths (us), planned slots */                             /* more while a radio without batches is on (link_poll) */
 #define SLOW_RADIO_US 1700u                                  /* the shortest cycle with a radio without batches */
+#define MIN_CYCLE_US 2000u                                   /* the shortest cycle (see the plan) */
 #define JOIN_TAIL_US 100u                                    /* a cycle without a join window: after its last slot */
 /* Test switches (cmd 0x3B), off at power-on: the join window in every cycle (as before 0x002E), slots left
    out of the cycle (their devices drop out and rejoin when let back in), and answers dropped as if lost. */
@@ -2812,6 +2813,10 @@ void link_poll(void)
      (~0.8 ms) it heard only every other POLL. The cycle stays at least SLOW_RADIO_US while one is on. */
   for (int k = 0; k < DML_SLOTS; k++)
     if (sl[k].active && !sl[k].batch && period_us < SLOW_RADIO_US) { period_us = SLOW_RADIO_US; break; }
+  /* At least MIN_CYCLE_US: alone or with one other, a device was polled every ~0.7 ms, too often for its receiver to
+     sleep between polls (radio 0x6A000039: it does from ~1 ms up); an Index controller drew ~12 mA more for it.
+     Half a millisecond more of data age on average, only on a dongle with one or two devices. */
+  if (period_us < MIN_CYCLE_US) period_us = MIN_CYCLE_US;
   if (sync) period_us = sy_period();                        /* fixed: the window every cycle */
   /* no device connected: safe to save */
   if (lat_level > 1) lat_level = (pairs.r.flags & ROLE_F_LAT_MASK) ? 1 : 0;   /* loaded by now */

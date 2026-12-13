@@ -571,10 +571,10 @@ int main(void) {
         usb_service();
         remote_run();
         if (remote_reset_ms && (int32_t)(ms_ticks - remote_reset_ms) >= 0) NVIC_SystemReset();   /* the stub boots the new bank */
-        /* A new assert, or commands stopped coming (none for 2 s, then 4, 8 ... s: an open driver sends several a
-           second): send CMD_STATS unasked (seq 0, which no host uses), at most once a second. Interrupt IN
-           still works when OUT is stuck, so the driver logs it. Sent straight to an idle IN, never through replies[],
-           so it can't evict a real reply or hold up remote_run(); an unsent one is retried on a later pass. */
+        /* A new assert, or commands stopped coming (an open driver sends several a second): send CMD_STATS unasked
+           (seq 0, which no host uses). Interrupt IN still works when OUT is stuck, so the driver logs it. Sent
+           straight to an idle IN, never through replies[], so it can't evict a real reply or hold up remote_run();
+           an unsent one is retried on a later pass. */
         static uint16_t asserts_told;
         static uint32_t told_ms;
         const int quiet = quiet_ms && ms_ticks - cmd_ms >= quiet_ms;

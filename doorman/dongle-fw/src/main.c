@@ -213,6 +213,8 @@ static uint32_t replies_queued, reply_max_depth, reply_overflows;
 /* USB health, in CMD_STATS: TinyUSB's failed asserts (tusb_config.h) and the last one's line, bus resets, suspends,
    deferred DMA starts (dcd_nrf5x.c), and the longest wait between tud_task() calls (a starved task fills its queue). */
 static uint32_t tu_asserts, tu_assert_line, usb_resets, usb_suspends, usb_defers, task_gap_max;
+/* When the last USB command came, and the gap after it that sends the next unasked CMD_STATS (0: none since boot). */
+static uint32_t cmd_ms, quiet_ms;
 void dm_tu_assert(unsigned line) { __atomic_fetch_add(&tu_asserts, 1, __ATOMIC_RELAXED); tu_assert_line = line; }
 void tud_event_hook_cb(uint8_t rhport, uint32_t id, bool in_isr) {
     uint32_t *c = id == DCD_EVENT_BUS_RESET ? &usb_resets : id == DCD_EVENT_SUSPEND ? &usb_suspends :
@@ -339,6 +341,7 @@ static int handle(const uint8_t *in, uint16_t len, uint8_t *out, uint8_t *action
         put32(d + 12, replies_queued); put32(d + 16, reply_max_depth); put32(d + 20, reply_overflows);
         put16(d + 24, tu_asserts); put16(d + 26, tu_assert_line); put16(d + 28, usb_resets); put16(d + 30, usb_suspends);
         put32(d + 32, usb_defers); put16(d + 36, task_gap_max > 0xFFFF ? 0xFFFF : task_gap_max);
+        put32(d + 38, ms_ticks - cmd_ms);
         break;
     case CMD_BANK_BEGIN: {
         uint32_t size, crc; memcpy(&size, in + 2, 4); memcpy(&crc, in + 6, 4);
@@ -462,7 +465,9 @@ void tud_hid_set_report_cb(uint8_t itf, uint8_t id, hid_report_type_t t, const u
     (void)itf; (void)t;
     if (id != 0 || !n) return;
     uint8_t action = 0;
-    if (!handle(buf, n, reply, &action)) return;
+    const int replied = handle(buf, n, reply, &action);
+    cmd_ms = ms_ticks; quiet_ms = 2000;         /* after handle(): a polled CMD_STATS tells the gap before it */
+    if (!replied) return;
     const int scan = buf[0] == CMD_RADIO_RSSI_SCAN && reply[2] == ST_OK;
     reply_queue(scan, scan ? buf[2] : 0);
     if (action) { pending_action = action; pending_arg = reply[3]; }
@@ -567,19 +572,24 @@ int main(void) {
         usb_service();
         remote_run();
         if (remote_reset_ms && (int32_t)(ms_ticks - remote_reset_ms) >= 0) NVIC_SystemReset();   /* the stub boots the new bank */
-        /* A new assert: send CMD_STATS unasked (seq 0, which no host uses), at most once a second. Interrupt IN
+        /* A new assert, or commands stopped coming (none for 2 s, then 4, 8 ... s: an open driver sends several a
+           second): send CMD_STATS unasked (seq 0, which no host uses), at most once a second. Interrupt IN
            still works when OUT is stuck, so the driver logs it. Sent straight to an idle IN, never through replies[],
            so it can't evict a real reply or hold up remote_run(); an unsent one is retried on a later pass. */
         static uint16_t asserts_told;
         static uint32_t told_ms;
-        if ((uint16_t)tu_asserts != asserts_told && !reply_count && tud_hid_n_ready(0) &&
+        const int quiet = quiet_ms && ms_ticks - cmd_ms >= quiet_ms;
+        if (((uint16_t)tu_asserts != asserts_told || quiet) && !reply_count && tud_hid_n_ready(0) &&
             ms_ticks - told_ms >= 1000) {
             const uint8_t q[2] = { CMD_STATS, 0 };
             uint8_t out[REPLY_SIZE], action = 0;
             const uint16_t asserts = (uint16_t)tu_asserts;
             handle(q, 2, out, &action);
             usb_rx--;                                   /* (not a host command) */
-            if (tud_hid_n_report(0, 0, out, REPLY_SIZE)) { usb_tx++; asserts_told = asserts; told_ms = ms_ticks; }
+            if (tud_hid_n_report(0, 0, out, REPLY_SIZE)) {
+                usb_tx++; asserts_told = asserts; told_ms = ms_ticks;
+                if (quiet && quiet_ms < 0x80000000u) quiet_ms *= 2;
+            }
         }
         if (pending_action && !reply_count) { uint8_t a = pending_action; pending_action = 0; do_action(a, pending_arg); }
         /* Repeater: relaying = solid (green); attached, nothing to relay = slow pulse (orange), or 1 s on and

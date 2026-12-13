@@ -740,7 +740,11 @@ void DoormanDongle::Pump(double now) {
     return n[cur] >= 0;
   };
   for (auto* d : devs_)
-    if (d && !drain(d)) { Drop(); return; }
+    if (d && !drain(d)) {   // unplugged or reset, as a rule
+      log_(LogLevel::Warn, "Doorman Dongle " + serial_ + ": a read failed (" + Narrow(hid_error(d)) + ")");
+      Drop();
+      return;
+    }
 }
 
 void DoormanDongle::OnReport(double t, const uint8_t* r, int n, bool last) {
@@ -917,16 +921,20 @@ void DoormanDongle::OnReport(double t, const uint8_t* r, int n, bool last) {
       log_(LogLevel::Info, "Doorman Dongle " + serial_ + b);
       if (firmware >= 0x0056) Send(kCmdUsbStats, nullptr, 0);
     }
-  } else if (r[0] == kCmdUsbStats && r[2] == 0 && n >= 41 && firmware_ >= 0x0056) {   // polled, or sent unasked (seq 0)
+  } else if (r[0] == kCmdUsbStats && r[2] == 0 && n >= 45 && firmware_ >= 0x0056) {
+    // Polled: logged when a counter changed. Sent unasked (seq 0: an assert failed, or the dongle stopped getting
+    // commands): always logged. Its uptime tells a dongle that didn't reset when the info reply can't be asked for.
     const auto u16 = [&](int k) { return d[k] | d[k + 1] << 8; };
     const std::array<int, 4> u = {u16(24), u16(28), u16(30), u16(36)};   // asserts, resets, suspends, longest gap
-    if (u != usbLogged_) {
-      const bool rose = u[0] > std::max(usbLogged_[0], 0);
+    if (r[1] == 0 || u != usbLogged_) {
+      const uint32_t quiet = Rd32(d + 38);   // ms since its last command
+      const bool warn = u[0] > std::max(usbLogged_[0], 0) || quiet >= 2000;
       usbLogged_ = u;
-      char b[200];
-      std::snprintf(b, sizeof b, ": usb: asserts %d (last line %d), resets %d, suspends %d, dma defers %u, longest task gap %d ms",
-                    u[0], u16(26), u[1], u[2], unsigned(Rd32(d + 32)), u[3]);
-      log_(rose ? LogLevel::Warn : LogLevel::Info, "Doorman Dongle " + serial_ + b);
+      char b[240];
+      std::snprintf(b, sizeof b, ": usb: up %.1f s, asserts %d (last line %d), resets %d, suspends %d, dma defers %u, "
+                    "longest task gap %d ms, last command %.1f s ago", Rd32(d + 8) / 1000.0,
+                    u[0], u16(26), u[1], u[2], unsigned(Rd32(d + 32)), u[3], quiet / 1000.0);
+      log_(warn ? LogLevel::Warn : LogLevel::Info, "Doorman Dongle " + serial_ + b);
     }
   } else if (r[0] == kCmdChannels && r[2] == 0 && n >= 37) {
     ChannelReport c;

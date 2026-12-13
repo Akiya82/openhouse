@@ -38,7 +38,7 @@ struct Handle {
   std::string path;
   std::deque<std::vector<uint8_t>> input;
   std::vector<std::vector<uint8_t>> written;
-  bool gone = false, closed = false, writeFails = false;   // writeFails: only writes fail (interrupt OUT stuck)
+  bool gone = false, closed = false, writeFails = false, readFails = false;   // writeFails: only writes fail (interrupt OUT stuck)
 };
 // Every fake call holds this: a dongle's open and writes can run on threads of their own.
 std::recursive_mutex m;
@@ -165,7 +165,7 @@ int HID_API_CALL hid_get_feature_report(hid_device*, unsigned char*, size_t) { r
 int HID_API_CALL hid_read(hid_device* d, unsigned char* data, size_t n) {
   std::lock_guard lock(fake::m);
   auto* h = reinterpret_cast<fake::Handle*>(d);
-  if (h->gone) return -1;
+  if (h->gone || h->readFails) return -1;
   if (h->input.empty()) {
     if (fake::endPass) fake::endPass();
     return 0;
@@ -185,7 +185,7 @@ int HID_API_CALL hid_read(hid_device* d, unsigned char* data, size_t n) {
   return int(count);
 }
 // Linked instead of the real hidapi's, which would read a fake handle.
-const wchar_t* HID_API_CALL hid_error(hid_device*) { return L"fake write error"; }
+const wchar_t* HID_API_CALL hid_error(hid_device*) { return L"fake error"; }
 int HID_API_CALL hid_write(hid_device* d, const unsigned char* data, size_t n) {
   std::lock_guard lock(fake::m);
   auto* h = reinterpret_cast<fake::Handle*>(d);
@@ -267,7 +267,7 @@ std::string Serial(uint32_t id) {
 struct Sink : lh::InputSinkBase {
   lh::usb::UsbTransport* transport = nullptr;
   std::vector<std::string> attached, detached, logs;
-  int imuSamples = 0;
+  int imuSamples = 0, warns = 0;
   void OnImu(const lh::DeviceId&, const lh::ImuSample&) override { ++imuSamples; }
   void OnDeviceAttached(const lh::DeviceId& id, const std::string&) override { attached.push_back(id); }
   // SessionImpl forwards detach notifications to the transport.
@@ -281,8 +281,9 @@ struct Sink : lh::InputSinkBase {
     std::lock_guard lock(logMutex);
     inputs.emplace_back(id, r);
   }
-  void OnTransportLog(lh::LogLevel, const std::string& text) override {
+  void OnTransportLog(lh::LogLevel level, const std::string& text) override {
     std::lock_guard lock(logMutex);
+    warns += level == lh::LogLevel::Warn;
     logs.push_back(text);
   }
   size_t Count(const std::string& line) const {
@@ -2300,13 +2301,27 @@ TEST_F(Doorman, AFailedWriteLogsWhy) {
     fake::Open("A0")->writeFails = true;
   }
   Step();
-  EXPECT_EQ(sink.Count("Doorman Dongle OHDG-TESTA: a write failed (fake write error)"), 1u);
+  EXPECT_EQ(sink.Count("Doorman Dongle OHDG-TESTA: a write failed (fake error)"), 1u);
+}
+
+TEST_F(Doorman, AFailedReadLogsWhy) {
+  Plug("A", L"TESTA");
+  Step();
+  {
+    std::lock_guard lock(fake::m);
+    fake::Open("A0")->readFails = true;
+  }
+  Step();
+  EXPECT_EQ(sink.Count("Doorman Dongle OHDG-TESTA: a read failed (fake error)"), 1u);
+  EXPECT_EQ(sink.CountContaining("a write failed"), 0u);
 }
 
 TEST_F(Doorman, UsbCountersAreLoggedOnOpenAndOnChange) {
-  const auto usb = [](uint8_t seq, int asserts, int resets) {   // command 0x02's reply
+  const auto usb = [](uint8_t seq, int asserts, int resets, int quietMs = 0) {   // command 0x02's reply
     std::vector<uint8_t> r(64, 0);
     r[0] = 0x02; r[1] = seq;
+    r[3 + 8] = 0xE8; r[3 + 9] = 0x03;   // up 1 s
+    r[3 + 38] = uint8_t(quietMs); r[3 + 39] = uint8_t(quietMs >> 8);
     r[3 + 24] = uint8_t(asserts); r[3 + 26] = 0x5A; r[3 + 27] = 0x01;   // last assert: line 346
     r[3 + 28] = uint8_t(resets); r[3 + 32] = 9; r[3 + 36] = 7;
     return r;
@@ -2318,13 +2333,27 @@ TEST_F(Doorman, UsbCountersAreLoggedOnOpenAndOnChange) {
   EXPECT_EQ(Sent("A0", 0x02), 1u);   // asked right after the info reply
   Queue("A0", usb(5, 0, 1));
   Step();
-  EXPECT_EQ(sink.Count("Doorman Dongle OHDG-TESTA: usb: asserts 0 (last line 346), resets 1, suspends 0, dma defers 9, longest task gap 7 ms"), 1u);
+  EXPECT_EQ(sink.Count("Doorman Dongle OHDG-TESTA: usb: up 1.0 s, asserts 0 (last line 346), resets 1, suspends 0, dma defers 9, longest task gap 7 ms, last command 0.0 s ago"), 1u);
   Queue("A0", usb(6, 0, 1));         // nothing changed: no line
   Step();
   Queue("A0", usb(0, 2, 1));         // sent unasked: asserts rose
   Step();
   EXPECT_EQ(sink.CountContaining(": usb: "), 2u);
-  EXPECT_EQ(sink.CountContaining(": usb: asserts 2 (last line 346), resets 1"), 1u);
+  EXPECT_EQ(sink.CountContaining(": usb: up 1.0 s, asserts 2 (last line 346), resets 1"), 1u);
+  const int warns = sink.warns;
+  Queue("A0", usb(0, 2, 1, 2000));   // sent unasked, no command for 2 s: logged though no counter changed
+  Step();
+  EXPECT_EQ(sink.CountContaining(": usb: "), 3u);
+  EXPECT_EQ(sink.CountContaining("longest task gap 7 ms, last command 2.0 s ago"), 1u);
+  EXPECT_EQ(sink.warns, warns + 1);
+  Plug("B", L"TESTB");               // firmware before 0x0056: never asked, and a 0x02 reply isn't its counters
+  Step();
+  Queue("B0", Info(0x0055));
+  for (int i = 0; i < 110; ++i) Step();   // past the 30 s poll
+  Queue("B0", usb(0, 1, 1, 2000));
+  Step();
+  EXPECT_EQ(Sent("B0", 0x02), 0u);
+  EXPECT_EQ(sink.CountContaining("OHDG-TESTB: usb: "), 0u);
 }
 
 TEST_F(Doorman, ACrashRecordIsLoggedOnOpen) {

@@ -210,8 +210,7 @@ static struct hid_reply {
 } replies[REPLY_CAPACITY];
 static uint8_t reply_head, reply_count;
 static uint32_t replies_queued, reply_max_depth, reply_overflows;
-/* USB health, in CMD_STATS: TinyUSB's failed asserts (tusb_config.h) and the last one's line, bus resets, suspends,
-   deferred DMA starts (dcd_nrf5x.c), and the longest wait between tud_task() calls (a starved task fills its queue). */
+/* USB health, in CMD_STATS (protocol.md). task_gap_max: a starved tud_task() fills its event queue. */
 static uint32_t tu_asserts, tu_assert_line, usb_resets, usb_suspends, usb_defers, task_gap_max;
 /* When the last USB command came, and the gap after it that sends the next unasked CMD_STATS (0: none since boot). */
 static uint32_t cmd_ms, quiet_ms;

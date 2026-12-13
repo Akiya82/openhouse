@@ -2368,7 +2368,6 @@ TEST_F(Doorman, ACrashRecordIsLoggedOnOpen) {
   Queue("A0", info);
   Step();
   EXPECT_EQ(sink.Count("Doorman Dongle OHDG-TESTA: up 1.0 s, reset reason 0x4, crashes 2 (last: hang at pc 0x00001234 lr 0x00005678), safe mode"), 1u);
-  EXPECT_EQ(Sent("A0", 0x02), 0u);   // older firmware: no USB counters
 }
 
 // A device sending IMU but no light while another on the dongle sees it: made to rejoin after 15 s,

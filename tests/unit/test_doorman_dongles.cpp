@@ -2317,13 +2317,13 @@ TEST_F(Doorman, AFailedReadLogsWhy) {
 }
 
 TEST_F(Doorman, UsbCountersAreLoggedOnOpenAndOnChange) {
-  const auto usb = [](uint8_t seq, int asserts, int resets, int quietMs = 0) {   // command 0x02's reply
+  const auto usb = [](uint8_t seq, int asserts, int quietMs = 0) {   // command 0x02's reply
     std::vector<uint8_t> r(64, 0);
     r[0] = 0x02; r[1] = seq;
     r[3 + 8] = 0xE8; r[3 + 9] = 0x03;   // up 1 s
     r[3 + 38] = uint8_t(quietMs); r[3 + 39] = uint8_t(quietMs >> 8);
     r[3 + 24] = uint8_t(asserts); r[3 + 26] = 0x5A; r[3 + 27] = 0x01;   // last assert: line 346
-    r[3 + 28] = uint8_t(resets); r[3 + 32] = 9; r[3 + 36] = 7;
+    r[3 + 28] = 1; r[3 + 32] = 9; r[3 + 36] = 7;
     return r;
   };
   Plug("A", L"TESTA");
@@ -2331,17 +2331,17 @@ TEST_F(Doorman, UsbCountersAreLoggedOnOpenAndOnChange) {
   Queue("A0", Info(0x0056));
   Step();
   EXPECT_EQ(Sent("A0", 0x02), 1u);   // asked right after the info reply
-  Queue("A0", usb(5, 0, 1));
+  Queue("A0", usb(5, 0));
   Step();
   EXPECT_EQ(sink.Count("Doorman Dongle OHDG-TESTA: usb: up 1.0 s, asserts 0 (last line 346), resets 1, suspends 0, dma defers 9, longest task gap 7 ms, last command 0.0 s ago"), 1u);
-  Queue("A0", usb(6, 0, 1));         // nothing changed: no line
+  Queue("A0", usb(6, 0));         // nothing changed: no line
   Step();
-  Queue("A0", usb(0, 2, 1));         // sent unasked: asserts rose
+  Queue("A0", usb(0, 2));         // sent unasked: asserts rose
   Step();
   EXPECT_EQ(sink.CountContaining(": usb: "), 2u);
   EXPECT_EQ(sink.CountContaining(": usb: up 1.0 s, asserts 2 (last line 346), resets 1"), 1u);
   const int warns = sink.warns;
-  Queue("A0", usb(0, 2, 1, 2000));   // sent unasked, no command for 2 s: logged though no counter changed
+  Queue("A0", usb(0, 2, 2000));   // sent unasked, no command for 2 s: logged though no counter changed
   Step();
   EXPECT_EQ(sink.CountContaining(": usb: "), 3u);
   EXPECT_EQ(sink.CountContaining("longest task gap 7 ms, last command 2.0 s ago"), 1u);
@@ -2350,7 +2350,7 @@ TEST_F(Doorman, UsbCountersAreLoggedOnOpenAndOnChange) {
   Step();
   Queue("B0", Info(0x0055));
   for (int i = 0; i < 110; ++i) Step();   // past the 30 s poll
-  Queue("B0", usb(0, 1, 1, 2000));
+  Queue("B0", usb(0, 1, 2000));
   Step();
   EXPECT_EQ(Sent("B0", 0x02), 0u);
   EXPECT_EQ(sink.CountContaining("OHDG-TESTB: usb: "), 0u);

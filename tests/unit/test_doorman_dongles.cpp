@@ -60,6 +60,7 @@ constexpr auto kFeatureHangCap = std::chrono::seconds(15);
 // Fake dongle firmware for a test: answers each command as it's written, so the reply is there for the same
 // read pass.
 std::function<void(Handle&, const std::vector<uint8_t>&)> onWrite;
+bool oneHandleEach = false;               // a path with an open handle doesn't open again: the writer gets no handle
 
 void Reset() {
   std::lock_guard lock(m);
@@ -70,6 +71,7 @@ void Reset() {
   hangOpens.clear();
   hangFeatures.clear();
   onWrite = {};
+  oneHandleEach = false;
 }
 void ReleaseFeatures() {
   std::lock_guard lock(m);
@@ -135,7 +137,7 @@ hid_device* HID_API_CALL hid_open_path(const char* path) {
     --fake::hanging;
   }
   const bool present = std::any_of(fake::plugged.begin(), fake::plugged.end(), [&](const auto& i) { return i.path == path; });
-  if (!present) return nullptr;
+  if (!present || (fake::oneHandleEach && fake::Open(path))) return nullptr;
   fake::handles.push_back(std::make_unique<fake::Handle>());
   fake::handles.back()->path = path;
   return reinterpret_cast<hid_device*>(fake::handles.back().get());
@@ -1525,6 +1527,23 @@ TEST_F(Doorman, ADongleOpensWhenNoThreadCanBeStartedForItsOpen) {
   lh::usb::g_doormanNoOpenThread = false;
   std::lock_guard lock(fake::m);
   for (const auto& h : fake::handles) EXPECT_TRUE(h->closed) << h->path;
+}
+
+// A write failure belongs to the writer it happened on. The flag outlived it when the reopen got no writer handle,
+// and the reopened dongle was dropped on its first pass, at every reopen.
+TEST_F(Doorman, AReopenedDongleIsNotDroppedForAnOldWriteFailure) {
+  lh::usb::g_doormanInlineIo = false;
+  Plug("A", L"TESTA");
+  ASSERT_TRUE(WaitFor([&] { Step(); return sink.Count("Doorman Dongle OHDG-TESTA opened") == 1; }));
+  {
+    std::lock_guard lock(fake::m);
+    fake::Open("A0")->writeFails = true;   // the newest handle on A0: the writer's
+    fake::oneHandleEach = true;
+  }
+  ASSERT_TRUE(WaitFor([&] { Step(); return sink.Count("Doorman Dongle OHDG-TESTA opened") == 2; }));
+  for (int i = 0; i < 5; ++i) Step();
+  EXPECT_EQ(sink.CountContaining("a write failed"), 1u);
+  EXPECT_EQ(sink.Count("Doorman Dongle OHDG-TESTA closed"), 1u);
 }
 
 // A Watchman dongle that stopped answering (#149's case: two processes' device-info requests at

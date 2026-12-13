@@ -348,7 +348,6 @@ bool g_doormanInlineIo = false;
 
 void DoormanDongle::StartWriter() {
   writerStop_ = false;
-  writeFailed_ = false;
   writer_ = std::thread([this] {
     for (;;) {
       std::array<uint8_t, 65> buf;
@@ -372,6 +371,7 @@ void DoormanDongle::StopWriter() {
     }
     writeCv_.notify_all();
     writer_.join();
+    writeFailed_ = false;   // here, not at the next start: a reopen that gets no writer handle starts none
   }
   if (writeDev_) hid_close(writeDev_);
   writeDev_ = nullptr;

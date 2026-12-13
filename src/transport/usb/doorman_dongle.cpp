@@ -438,6 +438,7 @@ void DoormanDongle::Send(uint8_t cmd, const uint8_t* args, size_t n) {
     }
     writeCv_.notify_one();
   } else if (hid_write(dev_, buf.data(), buf.size()) < 0) {
+    writeEverFailed_ = true;
     log_(LogLevel::Warn, "Doorman Dongle " + serial_ + ": a write failed (" + Narrow(hid_error(dev_)) + ")");
     Drop();
   }
@@ -469,6 +470,7 @@ void DoormanDongle::SetHopTuning(const DoormanChannelPolicy::HopTuning& tuning) 
 void DoormanDongle::Pump(double now) {
   if (!dev_ && !TakeOpened()) return;   // the transport opens it again when it's listed again
   if (writeFailed_) {   // unplugged, or OUT stuck: the writer saw it first
+    writeEverFailed_ = true;
     log_(LogLevel::Warn, "Doorman Dongle " + serial_ + ": a write failed (" + Narrow(hid_error(writeDev_)) + ")");
     Drop();
     return;
@@ -921,9 +923,11 @@ void DoormanDongle::OnReport(double t, const uint8_t* r, int n, bool last) {
       log_(LogLevel::Info, "Doorman Dongle " + serial_ + b);
       if (firmware >= 0x0056) Send(kCmdUsbStats, nullptr, 0);
     }
-  } else if (r[0] == kCmdUsbStats && r[2] == 0 && n >= 45 && firmware_ >= 0x0056) {
+  } else if (r[0] == kCmdUsbStats && r[2] == 0 && n >= 45 && (firmware_ >= 0x0056 || (r[1] == 0 && writeEverFailed_))) {
     // Polled: logged when a counter changed. Sent unasked (seq 0: an assert failed, or the dongle stopped getting
     // commands): always logged. Its uptime tells a dongle that didn't reset when the info reply can't be asked for.
+    // Version unknown (OUT stuck since the driver started): only 0x0056+ sends seq 0, and it counts once a write
+    // failed; before that it may be one left from before the open (Linux reads none while the dongle is closed).
     const auto u16 = [&](int k) { return d[k] | d[k + 1] << 8; };
     const std::array<int, 4> u = {u16(24), u16(28), u16(30), u16(36)};   // asserts, resets, suspends, longest gap
     if (r[1] == 0 || u != usbLogged_) {

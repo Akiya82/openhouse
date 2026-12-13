@@ -2335,32 +2335,33 @@ TEST_F(Doorman, AFailedReadLogsWhy) {
   EXPECT_EQ(sink.CountContaining("a write failed"), 0u);
 }
 
+std::vector<uint8_t> Usb(uint8_t seq, int asserts, int quietMs = 0) {   // command 0x02's reply
+  std::vector<uint8_t> r(64, 0);
+  r[0] = 0x02; r[1] = seq;
+  r[3 + 8] = 0xE8; r[3 + 9] = 0x03;   // up 1 s
+  r[3 + 38] = uint8_t(quietMs); r[3 + 39] = uint8_t(quietMs >> 8);
+  r[3 + 24] = uint8_t(asserts); r[3 + 26] = 0x5A; r[3 + 27] = 0x01;   // last assert: line 346
+  r[3 + 28] = 1; r[3 + 32] = 9; r[3 + 36] = 7;
+  return r;
+}
+
 TEST_F(Doorman, UsbCountersAreLoggedOnOpenAndOnChange) {
-  const auto usb = [](uint8_t seq, int asserts, int quietMs = 0) {   // command 0x02's reply
-    std::vector<uint8_t> r(64, 0);
-    r[0] = 0x02; r[1] = seq;
-    r[3 + 8] = 0xE8; r[3 + 9] = 0x03;   // up 1 s
-    r[3 + 38] = uint8_t(quietMs); r[3 + 39] = uint8_t(quietMs >> 8);
-    r[3 + 24] = uint8_t(asserts); r[3 + 26] = 0x5A; r[3 + 27] = 0x01;   // last assert: line 346
-    r[3 + 28] = 1; r[3 + 32] = 9; r[3 + 36] = 7;
-    return r;
-  };
   Plug("A", L"TESTA");
   Step();
   Queue("A0", Info(0x0056));
   Step();
   EXPECT_EQ(Sent("A0", 0x02), 1u);   // asked right after the info reply
-  Queue("A0", usb(5, 0));
+  Queue("A0", Usb(5, 0));
   Step();
   EXPECT_EQ(sink.Count("Doorman Dongle OHDG-TESTA: usb: up 1.0 s, asserts 0 (last line 346), resets 1, suspends 0, dma defers 9, longest task gap 7 ms, last command 0.0 s ago"), 1u);
-  Queue("A0", usb(6, 0));         // nothing changed: no line
+  Queue("A0", Usb(6, 0));         // nothing changed: no line
   Step();
-  Queue("A0", usb(0, 2));         // sent unasked: asserts rose
+  Queue("A0", Usb(0, 2));         // sent unasked: asserts rose
   Step();
   EXPECT_EQ(sink.CountContaining(": usb: "), 2u);
   EXPECT_EQ(sink.CountContaining(": usb: up 1.0 s, asserts 2 (last line 346), resets 1"), 1u);
   const int warns = sink.warns;
-  Queue("A0", usb(0, 2, 2000));   // sent unasked, no command for 2 s: logged though no counter changed
+  Queue("A0", Usb(0, 2, 2000));   // sent unasked, no command for 2 s: logged though no counter changed
   Step();
   EXPECT_EQ(sink.CountContaining(": usb: "), 3u);
   EXPECT_EQ(sink.CountContaining("longest task gap 7 ms, last command 2.0 s ago"), 1u);
@@ -2369,10 +2370,31 @@ TEST_F(Doorman, UsbCountersAreLoggedOnOpenAndOnChange) {
   Step();
   Queue("B0", Info(0x0055));
   for (int i = 0; i < 110; ++i) Step();   // past the 30 s poll
-  Queue("B0", usb(0, 1, 2000));
+  Queue("B0", Usb(0, 1, 2000));
   Step();
   EXPECT_EQ(Sent("B0", 0x02), 0u);
   EXPECT_EQ(sink.CountContaining("OHDG-TESTB: usb: "), 0u);
+}
+
+// OUT stuck since before the driver started: the info reply never comes, so the firmware version stays unknown.
+TEST_F(Doorman, ADriverStartedWithOutStuckLogsTheDonglesReports) {
+  Plug("A", L"TESTA");
+  Step();
+  Queue("A0", Usb(0, 0, 2000));   // before any write failed: it may be one left from before the open (Linux)
+  Step();
+  EXPECT_EQ(sink.CountContaining(": usb: "), 0u);
+  {
+    std::lock_guard lock(fake::m);
+    fake::Open("A0")->writeFails = true;
+  }
+  for (int i = 0; i < 8; ++i) Step();   // the write fails, and it's opened again 2 s later
+  ASSERT_EQ(sink.Count("Doorman Dongle OHDG-TESTA opened"), 2u);
+  const int warns = sink.warns;
+  Queue("A0", Usb(0, 0, 4000));
+  Step();
+  EXPECT_EQ(sink.CountContaining("OHDG-TESTA: usb: up 1.0 s, asserts 0 "), 1u);
+  EXPECT_EQ(sink.CountContaining("last command 4.0 s ago"), 1u);
+  EXPECT_EQ(sink.warns, warns + 1);
 }
 
 TEST_F(Doorman, ACrashRecordIsLoggedOnOpen) {

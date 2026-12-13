@@ -328,6 +328,7 @@ class DoormanDongle {
   std::deque<std::array<uint8_t, 65>> writes_;
   bool writerStop_ = false;
   std::atomic<bool> writeFailed_{false};
+  bool writeEverFailed_ = false;        // since the driver started: an unasked usb report counts before the info reply
   void StartWriter();
   void StopWriter();
   // Opening runs on a thread of its own too: hid_open_path takes as long as the system does (half a

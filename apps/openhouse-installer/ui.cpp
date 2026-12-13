@@ -691,7 +691,7 @@ std::string NekoImageFor(bool sync, bool restore) {
   if (restore) return sync ? Utf8(NekoSyncStockImage()) : std::string();
   return Utf8(NekoImage(sync));
 }
-// A radio on the hub runs the synced receiver's Doorman build, which only goes on a radio that held kNekoSyncVersion.
+// A radio on the hub runs the synced receiver's Doorman build, which goes on any radio of a receiver judged synced.
 // A busy one (no board read) says so by its product string.
 bool HubRunsSyncBuild(const std::vector<NekoVrRadio>& radios, const std::string& hub) {
   return std::any_of(radios.begin(), radios.end(), [&](const NekoVrRadio& r) {

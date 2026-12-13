@@ -5,46 +5,50 @@ msgstr ""
 "X-Language-Name: 简体中文\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
-#: apps/openhouse-installer/drives.cpp:196
+#: apps/openhouse-installer/drives.cpp:197
 msgid "it's too small to be base station firmware"
 msgstr "文件太小，不是有效的基站固件"
 
-#: apps/openhouse-installer/drives.cpp:197
+#: apps/openhouse-installer/drives.cpp:198
 msgid "it's larger than the base station's 128 KiB flash"
 msgstr "固件超过基站 128 KiB 的闪存容量"
 
-#: apps/openhouse-installer/drives.cpp:205
+#: apps/openhouse-installer/drives.cpp:206
 msgid "its vector checksum is wrong (it isn't base station firmware)"
 msgstr "向量表校验失败，文件不是有效的基站固件"
 
-#: apps/openhouse-installer/drives.cpp:210
+#: apps/openhouse-installer/drives.cpp:211
 msgid "it would lock the base station's bootloader"
 msgstr "写入此文件会永久锁定基站的引导程序"
 
-#: apps/openhouse-installer/drives.cpp:220
-#: apps/openhouse-installer/drives.cpp:237
+#: apps/openhouse-installer/drives.cpp:221
+#: apps/openhouse-installer/drives.cpp:238
 msgid "couldn't open the base station's firmware.bin for writing"
 msgstr "无法打开基站上的 firmware.bin 进行写入"
 
-#: apps/openhouse-installer/drives.cpp:254
+#: apps/openhouse-installer/drives.cpp:255
 msgid "writing to the base station failed"
 msgstr "写入基站失败"
 
-#: apps/openhouse-installer/drives.cpp:330
+#: apps/openhouse-installer/drives.cpp:331
 #, c-format
 msgid "couldn't read install.uf2 from %s"
 msgstr "无法从 %s 读取 install.uf2"
 
-#: apps/openhouse-installer/drives.cpp:334
+#: apps/openhouse-installer/drives.cpp:335
 #, c-format
 msgid "invalid UF2 image in %s"
 msgstr "%s 中的 UF2 镜像无效"
 
-#: apps/openhouse-installer/drives.cpp:339
+#: apps/openhouse-installer/drives.cpp:347
+msgid "couldn't read where the SoftDevice ends (CURRENT.UF2); refusing to flash"
+msgstr "无法读取 SoftDevice 的范围 (CURRENT.UF2)，拒绝刷写"
+
+#: apps/openhouse-installer/drives.cpp:354
 msgid "couldn't write to the dongle's drive"
 msgstr "无法写入接收器的 USB 驱动器"
 
-#: apps/openhouse-installer/drives.cpp:346
+#: apps/openhouse-installer/drives.cpp:361
 msgid "the UF2 drive stopped accepting firmware blocks"
 msgstr "UF2 驱动器已停止接收固件数据块"
 

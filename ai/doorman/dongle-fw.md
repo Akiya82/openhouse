@@ -27,7 +27,7 @@ the Linux and Windows jobs package that (OPENHOUSE_FIRMWARES); `scripts/build-al
 
 | UF2 | For | App base | RAM |
 |---|---|---|---|
-| `doorman_dongle_sd.uf2` | dongles whose UF2 bootloader sits on Nordic's MBR/SoftDevice (the usual Adafruit-style bootloader) | 0x26000 (`ld/app_sd.ld`) | from 0x20003400 (SoftDevice RAM untouched) |
+| `doorman_dongle_sd.uf2` | dongles whose UF2 bootloader sits on Nordic's MBR/SoftDevice (the usual Adafruit-style bootloader) | 0x27000 (`ld/stub_sd.ld`); the installer adds a jump at the SoftDevice's own end (any version) | from 0x20003400 (SoftDevice RAM untouched) |
 | `doorman_dongle_nosd.uf2` | UF2 bootloader without SoftDevice | 0x1000 (`ld/app_nosd.ld`) | from 0x20000000 |
 
 Info (cmd 0x01) reports which variant is running, whether the SoftDevice magic is still in flash and
@@ -97,7 +97,7 @@ ceiling ≈ 8 devices per dongle (needs `DML_SLOTS` and the USB split changed); 
 * Updating tinyusb: drop the change once the new version has #4164 (merged after 0.21.0); otherwise carry it
   over, or the wedge comes back with nothing in the diff to explain it.
 
-## TinyUSB's asserts are counted (0x0052)
+## TinyUSB's asserts are counted (0x0056)
 
 * `src/tusb_config.h` defines `TU_ASSERT` (TinyUSB's `tusb_verify.h` only defines it when it isn't), so a failed
   assert counts and keeps its `__LINE__` instead of returning silently (read with CMD_STATS, `protocol.md`). It's
@@ -124,7 +124,7 @@ ceiling ≈ 8 devices per dongle (needs `DML_SLOTS` and the USB split changed); 
 
 ## Two-bank layout and self-update (0x0020, every board)
 
-* Flash: a boot stub at the app start (0x1000; 0x26000 for the Pro Micro "sd" build), with bank A's image
+* Flash: a boot stub at the app start (0x1000; 0x27000 for the "sd" build, above any SoftDevice that fits: the installer reads the installed one's end from CURRENT.UF2, word 0x3008, and puts a copy of the stub's vector table there), with bank A's image
   as payload; then bank A and bank B, each a 4 KB header page + image (`src/banks.h`):
   "std" A 0x10000 / B 0x70000 (0x60000 each), "sd" A 0x30000 / B 0x8E000 (0x5E000 each, to the pairing
   page). nRF52833: "833_uf2" A 0x10000 / B 0x30000 (0x20000 each), "833_sd" (S140 7.3.0, the stub

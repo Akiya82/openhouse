@@ -172,6 +172,10 @@ struct DongleState {
   bool haveLatency = false;
   bool lowLatency = false;
   std::array<uint8_t, kSlots> latencyRadio{};
+  // testing switches (cmd 0x4B, fw 0x0052+, RAM only): DML_TST_* bits; per slot, what its radio runs (0xFF: not known)
+  bool haveTesting = false;
+  uint8_t testFlags = 0;
+  std::array<uint8_t, kSlots> testRadio{};
   bool haveHopTuning = false;
   lh::DoormanChannelPolicy::HopTuning hopTuning;
   std::array<uint8_t, kHops> hopChannel{}, hopLoss{};
@@ -323,6 +327,8 @@ class Dongle {
   void SetRepeaterMode(bool on, Done done);
   // Low latency (0x4A, kept on the dongle): on, the radios drop frames rather than deliver them late.
   void SetLowLatency(bool on, Done done);
+  // Testing switches (0x4B, until the dongle restarts): DML_TST_* bits.
+  void SetTestFlags(uint8_t flags, Done done);
   // A repeater of this main, over the air (cmd 0x43, firmware 0x0035+ on both): its board and running bank, then
   // the firmware for its other bank, and it restarts into it. image(board, softdevice, bank) gives that firmware.
   void RepeaterBankUpdate(int satId, std::function<std::vector<uint8_t>(int board, bool softdevice, int bank)> image,

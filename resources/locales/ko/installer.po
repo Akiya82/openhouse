@@ -13,46 +13,50 @@ msgstr ""
 "X-Language-Name: 한국어\n"
 "X-Generator: Poedit 3.10\n"
 
-#: apps/openhouse-installer/drives.cpp:196
+#: apps/openhouse-installer/drives.cpp:197
 msgid "it's too small to be base station firmware"
 msgstr "베이스 스테이션 펌웨어로 보기엔 너무 작습니다"
 
-#: apps/openhouse-installer/drives.cpp:197
+#: apps/openhouse-installer/drives.cpp:198
 msgid "it's larger than the base station's 128 KiB flash"
 msgstr "베이스 스테이션의 128 KiB 플래시보다 큽니다"
 
-#: apps/openhouse-installer/drives.cpp:205
+#: apps/openhouse-installer/drives.cpp:206
 msgid "its vector checksum is wrong (it isn't base station firmware)"
 msgstr "벡터 체크섬이 잘못되었습니다 (베이스 스테이션 펌웨어가 아닙니다)"
 
-#: apps/openhouse-installer/drives.cpp:210
+#: apps/openhouse-installer/drives.cpp:211
 msgid "it would lock the base station's bootloader"
 msgstr "베이스 스테이션의 부트로더가 잠기게 됩니다"
 
-#: apps/openhouse-installer/drives.cpp:220
-#: apps/openhouse-installer/drives.cpp:237
+#: apps/openhouse-installer/drives.cpp:221
+#: apps/openhouse-installer/drives.cpp:238
 msgid "couldn't open the base station's firmware.bin for writing"
 msgstr "베이스 스테이션의 firmware.bin을 쓰기용으로 열 수 없습니다"
 
-#: apps/openhouse-installer/drives.cpp:254
+#: apps/openhouse-installer/drives.cpp:255
 msgid "writing to the base station failed"
 msgstr "베이스 스테이션에 쓰지 못했습니다"
 
-#: apps/openhouse-installer/drives.cpp:330
+#: apps/openhouse-installer/drives.cpp:331
 #, c-format
 msgid "couldn't read install.uf2 from %s"
 msgstr "%s에서 install.uf2를 읽을 수 없습니다"
 
-#: apps/openhouse-installer/drives.cpp:334
+#: apps/openhouse-installer/drives.cpp:335
 #, c-format
 msgid "invalid UF2 image in %s"
 msgstr "%s의 UF2 이미지가 잘못되었습니다"
 
-#: apps/openhouse-installer/drives.cpp:339
+#: apps/openhouse-installer/drives.cpp:347
+msgid "couldn't read where the SoftDevice ends (CURRENT.UF2); refusing to flash"
+msgstr "SoftDevice 끝 위치를 읽을 수 없습니다 (CURRENT.UF2). 플래시하지 않습니다"
+
+#: apps/openhouse-installer/drives.cpp:354
 msgid "couldn't write to the dongle's drive"
 msgstr "동글 드라이브에 쓸 수 없습니다"
 
-#: apps/openhouse-installer/drives.cpp:346
+#: apps/openhouse-installer/drives.cpp:361
 msgid "the UF2 drive stopped accepting firmware blocks"
 msgstr "UF2 드라이브에 펌웨어를 쓸 수 없습니다"
 

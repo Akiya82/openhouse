@@ -502,6 +502,15 @@ void Dongle::Poll(double now) {
         state_.haveLatency = true;
       }
     }
+    if (fwNow >= 0x0052) {
+      const uint8_t rd = 0xFF;
+      if (Command(0x4B, &rd, 1, &r) && r.status == 0) {
+        std::lock_guard lock(mutex_);
+        state_.testFlags = r.data[0];
+        for (int k = 0; k < kSlots; ++k) state_.testRadio[k] = r.data[1 + k];
+        state_.haveTesting = true;
+      }
+    }
     if (!probed_) ProbeFeatures();
     const uint8_t keep = 0xFF;
     if (Command(kLink, &keep, 1, &r)) { std::lock_guard lock(mutex_); state_.linkOn = r.data[0]; }
@@ -916,6 +925,20 @@ void Dongle::SetLowLatency(bool on, Done done) {
     if (!Command(0x4A, &a, 1, &r) || r.status != 0) { if (done) done(false, "the dongle refused it (update its firmware)"); return; }
     { std::lock_guard lock(mutex_); state_.lowLatency = r.data[0] != 0; }
     if (done) done(true, "Saved");
+  });
+}
+
+void Dongle::SetTestFlags(uint8_t flags, Done done) {
+  if (fake_) {
+    { std::lock_guard lock(mutex_); state_.testFlags = flags; }
+    if (done) done(true, "Applied");
+    return;
+  }
+  Queue([=, this] {
+    Reply r;
+    if (!Command(0x4B, &flags, 1, &r) || r.status != 0) { if (done) done(false, "the dongle refused it (update its firmware)"); return; }
+    { std::lock_guard lock(mutex_); state_.testFlags = r.data[0]; }
+    if (done) done(true, "Applied");
   });
 }
 
@@ -1371,9 +1394,13 @@ std::vector<uint8_t> Dongle::AirRequest(int slot, char sub, const std::string& p
   std::string f = std::string("\xF0", 1) + sub + payload;
   uint8_t args[62] = {uint8_t(slot), uint8_t(std::min<size_t>(f.size(), 60))};
   std::memcpy(args + 2, f.data(), args[1]);
-  for (int attempt = 0; attempt < tries && alive_ && !stop_; ++attempt) {
+  // A refused kDown is the dongle still sending the frame before (it resends until acked, longer with loss):
+  // waited out, not counted as a try. Counted, the tries went in ~80 ms and an update failed at the first loss.
+  const double giveUp = Now() + 1.5 * tries + 3.0;
+  for (int attempt = 0; attempt < tries && alive_ && !stop_ && Now() < giveUp;) {
     airSlot_ = slot; airSub_ = sub; airWant_ = want; airDone_ = false;
     if (!Command(kDown, args, 2u + args[1], nullptr)) { ReadPending(20); continue; }
+    ++attempt;
     const double until = Now() + 1.5;
     while (!airDone_ && Now() < until && alive_ && !stop_) ReadPending(5);
     if (airDone_) break;
@@ -1485,8 +1512,11 @@ DongleManager::DongleManager() {
       DongleState st;
       st.serial = "OHDG-FAKE00" + std::to_string(k);
       st.open = true;
-      st.firmware = 0x0051;
+      st.firmware = 0x0052;
       st.haveLatency = true;
+      st.haveTesting = true;
+      st.testRadio.fill(0);
+      st.testRadio[2] = 0xFF;
       st.latencyRadio.fill(0);
       st.latencyRadio[2] = 0xFF;   // one device on an older radio
       st.board = plain ? 0 : 24;

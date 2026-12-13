@@ -305,6 +305,12 @@ class SessionImpl final : public Session, public InputSinkBase {
     }
     return out;
   }
+  std::vector<std::string> AllRoomBases() const override {
+    std::lock_guard lock(mutex_);
+    std::vector<std::string> out;
+    for (const uint32_t serial : room_.AllRoomBases()) out.push_back(BaseName(serial));
+    return out;
+  }
   void SetBaseBluetooth(const std::string& serial, const std::string& name, const std::string& id) override {
     if (serial.size() != 12 || serial.rfind("LHB-", 0) != 0) return;
     const uint32_t s = uint32_t(std::strtoul(serial.c_str() + 4, nullptr, 16));

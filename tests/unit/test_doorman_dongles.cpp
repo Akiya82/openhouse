@@ -2313,7 +2313,7 @@ TEST_F(Doorman, UsbCountersAreLoggedOnOpenAndOnChange) {
   };
   Plug("A", L"TESTA");
   Step();
-  Queue("A0", Info(0x0052));
+  Queue("A0", Info(0x0056));
   Step();
   EXPECT_EQ(Sent("A0", 0x02), 1u);   // asked right after the info reply
   Queue("A0", usb(5, 0, 1));
@@ -2340,4 +2340,53 @@ TEST_F(Doorman, ACrashRecordIsLoggedOnOpen) {
   Step();
   EXPECT_EQ(sink.Count("Doorman Dongle OHDG-TESTA: up 1.0 s, reset reason 0x4, crashes 2 (last: hang at pc 0x00001234 lr 0x00005678), safe mode"), 1u);
   EXPECT_EQ(Sent("A0", 0x02), 0u);   // older firmware: no USB counters
+}
+
+// A device sending IMU but no light while another on the dongle sees it: made to rejoin after 15 s,
+// light mode commands sent to it every few seconds notwithstanding; still dark 30 s after that, the
+// dongle is restarted, once for that device.
+TEST_F(Doorman, ADeviceDarkWhileOthersSeeLightRejoinsThenRestartsTheDongleOnce) {
+  Plug("A", L"TESTA");
+  Step();
+  Connect("A", 0, kA1, 0b11);
+  Connect("A", 1, kA2, 0b11);
+  const auto light = [](int slot) {
+    std::vector<uint8_t> f(9, 0x10);
+    f[0] = 'q';
+    return Stream(slot, f);
+  };
+  const auto imu = [](int slot, uint32_t ticks) {   // timestamps stepping as a device's (not garbled)
+    std::vector<uint8_t> f(18, 0);
+    f[0] = 'p';
+    std::memcpy(f.data() + 13, &ticks, 4);
+    return Stream(slot, f);
+  };
+  const double t0 = t;
+  double nextMode = t0;
+  uint32_t ticks = 1;
+  const auto run = [&](double until) {
+    for (; t < until; t += 0.1) {
+      ticks += 4800000;
+      Queue("A0", imu(0, ticks));
+      Queue("A1", imu(1, ticks));
+      Queue("A1", light(1));
+      if (t >= nextMode) { transport->SetOpticalSubProtocol(Serial(kA1), 1); nextMode = t + 3; }
+      Access::Pump(*transport, t);
+    }
+  };
+  run(t0 + 14);
+  EXPECT_EQ(Sent("A0", 0x33), 0u) << "rejoined before 15 s";
+  run(t0 + 16);
+  EXPECT_EQ(Sent("A0", 0x33), 1u);
+  EXPECT_EQ(sink.CountContaining("(" + Serial(kA1) + "): IMU but no light for 15 s"), 1u);
+  EXPECT_EQ(Sent("A0", 0x12), 0u);
+  run(t0 + 44);
+  EXPECT_EQ(Sent("A0", 0x12), 0u) << "restarted sooner than 30 s after the rejoin";
+  run(t0 + 47);
+  EXPECT_EQ(Sent("A0", 0x12), 1u);
+  EXPECT_EQ(sink.CountContaining("still no light 30 s after the rejoin"), 1u);
+  run(t0 + 200);
+  EXPECT_EQ(Sent("A0", 0x12), 1u) << "restarted again for the same device";
+  EXPECT_LE(Sent("A0", 0x33), 4u);   // at most a rejoin a minute
+  EXPECT_EQ(sink.CountContaining("(" + Serial(kA2) + "): IMU but no light"), 0u);
 }

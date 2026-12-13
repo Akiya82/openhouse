@@ -263,6 +263,8 @@ class DoormanDongle {
     uint32_t lastImuTicks = 0; bool haveImuTicks = false; int garbledImu = 0; double garbledRejoinT = -1e9;
     int silentStage = 0; std::array<uint32_t, 15> silentRaw{};
     double lastLightT = 0, lightRejoinT = -1e9; bool streamedLight = false; int lightRejoins = 0;
+    double mcuBusyT = -1e9;   // last feature read sent: its main MCU busy answering
+    bool lightRejoined = false;   // made to rejoin for no light, and none since
     int silentRejoins = 0, garbledRejoins = 0;
     uint32_t logPolls = 0, logOk = 0, logBytes = 0, logDrops = 0; double logT = 0; bool logHave = false;   // the log line's last counters   // from feature 0x05 (devices without 'H', e.g. stock main firmware)
   };

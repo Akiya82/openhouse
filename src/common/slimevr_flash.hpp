@@ -70,8 +70,8 @@ inline void ParseSlimeVrInfo(const std::string& text, std::string* board, std::s
   if (complete) *complete = gotBoard && gotTarget;
 }
 
-// Strict UF2 SoftDevice layout validation: requires INFO_UF2.TXT to report SoftDevice status and
-// requires an exact (boardId, softDevice) firmware variant to exist (no silent fallback).
+// UF2 SoftDevice layout validation: requires INFO_UF2.TXT to report SoftDevice status (present or not, any
+// version) and an exact (boardId, softDevice) firmware variant to exist (no silent fallback).
 inline bool ValidateUf2Layout(int boardId, const std::string& description,
                               const lh::doorman_boards::Board** outBoard, std::string* error) {
   // "S140 6.1.1", or "S140 version 6.1.1" (Seeed's XIAO bootloader): the same SoftDevice
@@ -90,18 +90,64 @@ inline bool ValidateUf2Layout(int boardId, const std::string& description,
     }
     return false;
   }
-  // S140 image metadata (word at 0x3008): 6.1.1 ends at 0x26000;
-  // 7.2.0 and 7.3.0 end at 0x27000. The UF2 stub must start there.
-  if (softDevice) {
-    const bool supported = std::strcmp(exact->soc, "nrf52833") == 0
-                               ? (sd == "S140 7.2.0" || sd == "S140 7.3.0")
-                               : sd == "S140 6.1.1";
-    if (!supported) {
-      if (error) *error = lh::i18n::Fmt(TR("no verified install layout for %s on %s"), sd.c_str(), exact->display);
-      return false;
-    }
-  }
+  // Any SoftDevice version: the stub sits above the largest one that fits, and the installer adds a jump at
+  // the end of the one installed (AddSoftDeviceJump).
   if (outBoard) *outBoard = exact;
+  return true;
+}
+
+// ---- SoftDevice end and the jump to the stub (UF2 boards with a SoftDevice) ----
+// A SoftDevice starts the app at its own end, which differs between them (S132 5.x 0x23000, S140 6.x 0x26000,
+// S140 7.x 0x27000). The stub is linked at 0x27000; below it, at the SoftDevice's end, goes a copy of the
+// stub's first block: its vector table, whose entries are the stub's absolute addresses.
+
+inline uint32_t Rd32(const uint8_t* p) { return uint32_t(p[0]) | uint32_t(p[1]) << 8 | uint32_t(p[2]) << 16 | uint32_t(p[3]) << 24; }
+inline void Wr32(uint8_t* p, uint32_t v) { p[0] = uint8_t(v); p[1] = uint8_t(v >> 8); p[2] = uint8_t(v >> 16); p[3] = uint8_t(v >> 24); }
+inline bool IsUf2Block(const uint8_t* b) {
+  return Rd32(b) == 0x0A324655u && Rd32(b + 4) == 0x9E5D5157u && Rd32(b + 508) == 0x0AB16F30u;
+}
+
+// The SoftDevice's end from the bootloader's CURRENT.UF2 (the flash from 0x1000): its info struct at 0x3000
+// holds a magic at 0x3004 and the end address at 0x3008. False: no SoftDevice there, or not readable.
+inline bool SoftDeviceEnd(const std::vector<uint8_t>& currentUf2, uint32_t* end) {
+  for (size_t off = 0; off + 512 <= currentUf2.size(); off += 512) {
+    const uint8_t* b = currentUf2.data() + off;
+    if (!IsUf2Block(b)) return false;
+    const uint32_t addr = Rd32(b + 12), n = Rd32(b + 16);
+    if (n > 476 || addr > 0x3004 || addr + n < 0x300C) continue;
+    if (Rd32(b + 32 + (0x3004 - addr)) != 0x51B1E5DBu) return false;
+    const uint32_t e = Rd32(b + 32 + (0x3008 - addr));
+    if (e < 0x4000 || e > 0x80000 || e % 0x1000) return false;
+    *end = e;
+    return true;
+  }
+  return false;
+}
+
+// Adds the jump at `sdEnd` to an install image whose lowest block is the stub. Nothing to add when the
+// SoftDevice ends at the stub; refused when it reaches past it.
+inline bool AddSoftDeviceJump(std::vector<uint8_t>* uf2, uint32_t sdEnd, std::string* error) {
+  if (uf2->empty() || uf2->size() % 512) { if (error) *error = TR("invalid UF2 image"); return false; }
+  const size_t count = uf2->size() / 512;
+  size_t first = 0;
+  for (size_t i = 0; i < count; ++i) {
+    const uint8_t* b = uf2->data() + i * 512;
+    if (!IsUf2Block(b)) { if (error) *error = TR("invalid UF2 image"); return false; }
+    if (Rd32(b + 12) < Rd32(uf2->data() + first * 512 + 12)) first = i;
+  }
+  const uint32_t stub = Rd32(uf2->data() + first * 512 + 12);
+  if (sdEnd == stub) return true;
+  if (sdEnd > stub) {
+    if (error) *error = lh::i18n::Fmt(TR("this SoftDevice ends at 0x%X, past the firmware's start (0x%X)"), unsigned(sdEnd), unsigned(stub));
+    return false;
+  }
+  std::vector<uint8_t> jump(uf2->begin() + std::ptrdiff_t(first * 512), uf2->begin() + std::ptrdiff_t(first * 512 + 512));
+  Wr32(jump.data() + 12, sdEnd);
+  uf2->insert(uf2->begin(), jump.begin(), jump.end());
+  for (size_t i = 0; i <= count; ++i) {   // renumbered: the bootloader resets once it has every block
+    Wr32(uf2->data() + i * 512 + 20, uint32_t(i));
+    Wr32(uf2->data() + i * 512 + 24, uint32_t(count + 1));
+  }
   return true;
 }
 

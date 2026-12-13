@@ -140,22 +140,22 @@ holds**, trigger DFU and flash. `-v` overrides the version.
 `openhouse-installer`: Install or Update Firmware > Doorman > Dongle > **Valve Index** (and Update
 Dongles for one already running Doorman). It does what `radiotool flash` does, in
 `src/common/nordic_dfu.cpp` (`FindValveBootloaders`, `ValveBootloaderInfo`, `ValveInitPacket`,
-`ReadZipEntry`) and `apps/openhouse-installer/radio.cpp` (`FlashIndexRadio`):
+`ReadZipEntry`) and `src/common/valve_radio.cpp` (`FlashIndexRadio`; the installer's `radio.cpp` wraps it):
 
 * the reference `.dat` from SteamVR's newest `drivers/indexhmd/resources/firmware/radio/gd_*_dfu.zip`;
 * one radio only: the `-RYB` radio (Bluetooth, base station power) is flashed; the other (`-LYM` on an
   Index) is kept, since its stock firmware is also the headset microphone's USB audio ("Valve VR Radio & HMD
   Mic", Nordic `app_usbd_audio`, I2S). Base station power through SteamVR is given up. None is offered while
   one already runs Doorman (a mic radio flashed by an earlier beta is restored by hand first). Radios behind
-  a NekoVR receiver's hub (`1A86:8091` / `809E`) are left out of this page and don't count: they have their
+  a NekoVR receiver's hub (`1A86:8091` / `809E` / `1A40:0201`) are left out of this page and don't count: they have their
   own page, Doorman > Dongle > NekoVR receiver, which flashes several per receiver, one at a time
   (`FindNekoVrRadios`, `nekovr-todo.md` Done). `1A86:8091` is also WCH's CH334, a common generic 4-port
   hub, so behind it only NekoVR's app (`28DE:2102 -<port>YX`), Valve's Index app (`-RYB`), Valve's bootloader
   (`28DE:2104`, also `-RYB`) and Index- or NekoVR-build Doorman radios count as NekoVR radios (any other `28DE:2102`, such as Valve's own
-  dongles, doesn't); another board's Doorman dongle in a CH334 hub stays on its own page. A hub (either id, both
-  are generic WCH parts) counts as a receiver only with at least 3 such radios behind it (an Index- or NekoVR-build
+  dongles, doesn't); another board's Doorman dongle in a CH334 hub stays on its own page. A hub (any of the three ids,
+  all three are generic hubs) counts as a receiver only with at least 3 such radios behind it (an Index- or NekoVR-build
   Doorman radio that doesn't answer, e.g. held by SteamVR, counts too by its product string ("Doorman Valve Index
-  Radio" or "Doorman NekoVR Radio", `radio.cpp:985`), but gets no row until it answers, and the receiver's Flash all / Restore all wait for it): a headset has at most
+  Radio", "Doorman NekoVR Radio" or "Doorman NekoVR Sync Radio", `radio.cpp:933`), but gets no row until it answers, and the receiver's Flash all / Restore all wait for it): a headset has at most
   2 (`-RYB` and `-LYM`/`-LYX`), a receiver 4 or 7. A hub that passed once is remembered (by its instance id, with every
   radio serial seen behind it), so a receiver stays one while radios restart or it is still enumerating; it is
   forgotten once no radio behind it has a serial seen there before (unplugged, or another hub in that port);
@@ -169,13 +169,13 @@ Dongles for one already running Doorman). It does what `radiotool flash` does, i
   Sync Radio"). Which one is the receiver's, not the radio's: synced when any radio on its hub runs board 24 or its
   bootloader holds 1619830293 (`lh::valve_radio::kNekoSyncVersion`). The held version stays
   through Doorman installs, except when an interrupted one left no valid app: that radio is then signed at the
-  reference's version and reads as Index HMD (nekovr.md, "Synced is per receiver"). The installer reads every
-  reachable radio's bootloader first, writing nothing. `FlashIndexRadio`'s `imageFor` picks the image after
+  reference's version and reads as Index HMD (nekovr.md, "Synced is per receiver"). The installer reads reachable
+  radios' bootloaders first, writing nothing, until one says synced, and reads none when a radio runs board 24. `FlashIndexRadio`'s `imageFor` picks the image after
   `ValveBootloaderInfo`, before anything is written, and may raise the version to sign at: a synced receiver's radios
   get 1619830293 back (`NekoSignVersion`).
 - Restore puts back the receiver's own firmware: the Valve VR Radio sync build (`firmwares/radio/valve-vr-radio-sync.bin`,
-  from `doorman/valve_radio/`) on a synced receiver's radios. When no radio says synced it refuses and writes
-  nothing (SteamVR's Index firmware there would be a guess).
+  from `doorman/valve_radio/`) on a synced receiver's radios. When no radio says synced it writes nothing,
+  asks whether the receiver came with Valve VR Radio or Index HMD, and reruns with that answer.
 - Every radio of a receiver can run Doorman: up to 8 dongles run in step (firmware 0x0040, `sy_turn` in link.c).
 - The dongle manager, updater and installer show a receiver's radios as one (by hub, "Radio N" = hub port).
   `OPENHOUSE_DONGLE_FAKE_RECEIVER=N` gives the dongle manager and updater N stand-in radios for snapshots.

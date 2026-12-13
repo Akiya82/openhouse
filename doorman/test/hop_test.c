@@ -407,7 +407,7 @@ static void test_pair_import(void)
     .name = { [0] = "One", [4] = "Two", [9] = "Three" },
     .radios_magic = RADIO_MAGIC,
     .radio = { [0] = 0x6A00002B, [4] = 0x6A00002A, [9] = 0x6A000029 },
-    .r = { .rmagic = ROLE_MAGIC, .sat_mask = 3, .flags = ROLE_F_NO_AUTO }
+    .r = { .rmagic = ROLE_MAGIC, .sat_mask = 3, .flags = ROLE_F_NO_AUTO | 1u << ROLE_F_LAT_SHIFT }
   };
   for (int k = 0; k < DML_SLOTS; k++) if ((old.used >> k) & 1) dev_id(k, old.id[k]);
   memset(page, 0xFF, page_size);
@@ -580,7 +580,7 @@ static void test_tuning(void)
   CHECK(cmd_tuning(0, 0, 0, 0x01, 0) == 2 && ch_cfg.flags == 0, "flags without write bit 0x80 rejected");
   CHECK(cmd_tuning(0, 0, 0, 0x84, 0) == 2 && ch_cfg.flags == 0, "unknown flag bit rejected");
 
-  /* the default (4) catches a moderately noisy channel (7% vs 2%); a looser bad_pct of 8 ignores it */
+  /* bad_pct 4 catches a moderately noisy channel (7% vs 2%); the default (8, as in 1.0.5) ignores it */
   uint8_t mod[DML_NHOP];
   for (int k = 0; k < DML_NHOP; k++) mod[k] = 2;
   mod[3] = 7;
@@ -589,8 +589,10 @@ static void test_tuning(void)
   fixed_round(mod);
   CHECK(mask == 0xFFFF, "bad_pct=8 ignores 7%% vs 2%%: mask %04x", mask);
   CHECK(cmd_tuning(0xFF, 0, 0, 0, out) == 0 && out[0] == CH_BAD_PCT, "back to the default");
+  CHECK(cmd_tuning(4, 0, 0, 0, out) == 0 && out[0] == 4, "set bad_pct=4");
   fixed_round(mod);
-  CHECK(mask == (0xFFFF & ~(1u << 3)), "default %u%% drops the 7%% channel: mask %04x", CH_BAD_PCT, mask);
+  CHECK(mask == (0xFFFF & ~(1u << 3)), "bad_pct=4 drops the 7%% channel: mask %04x", mask);
+  CHECK(cmd_tuning(0xFF, 0, 0, 0, out) == 0 && out[0] == CH_BAD_PCT, "back to the default");
 
   /* over half the band hit by Wi-Fi (10 of 16 at 10%, 6 clean at 1%): median drops nothing,
      lower-quartile + min_on=5 narrows cleanly to the 6 clean channels (and raising min_on brings channels back) */

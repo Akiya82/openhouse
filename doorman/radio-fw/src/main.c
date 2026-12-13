@@ -79,6 +79,21 @@ static void timer_init(void)
   NRF_TIMER0->TASKS_CLEAR = 1; NRF_TIMER0->TASKS_START = 1;
 }
 static uint32_t now_us(void) { NRF_TIMER0->TASKS_CAPTURE[0] = 1; return NRF_TIMER0->CC[0]; }
+/* Testing switches from the dongle (air 'q', DML_TST_*): RAM only, so a restart is back to normal. au_held: its link
+   key set aside by DML_TST_KEYS_OFF (kept in flash and RAM, taken back when the switch goes off). */
+static uint8_t tst_flags, au_held;
+static void radio_pcnf0(void)
+{
+#ifdef DML_IDX
+  /* 16-bit preamble: ~4 points less loss at the edge of range; receivers take both lengths (any dongle). Off
+     by default (DML_TST_LONG_PRE) */
+  if (tst_flags & DML_TST_LONG_PRE) {
+    NRF_RADIO->PCNF0 = (8 << RADIO_PCNF0_LFLEN_Pos) | (RADIO_PCNF0_PLEN_16bit << RADIO_PCNF0_PLEN_Pos);
+    return;
+  }
+#endif
+  NRF_RADIO->PCNF0 = 8 << RADIO_PCNF0_LFLEN_Pos;
+}
 
 /* ---------------- watchdog / boot counter ---------------- */
 typedef struct { uint32_t magic, quick_boots, sum; } boot_rec_t;
@@ -912,6 +927,26 @@ static uint8_t late_armed, late_off = 1;
 #ifndef DML_MULTI
 static uint8_t max_resp = DML_MAXLEN;
 #endif
+/* Power saving. Left on from an answer to the next poll, the receiver drew more than the rest of the radio: with
+   rx_sleep it's off once an answer has gone out and TIMER0 starts it again (PPI, to the microsecond: the loop was
+   too late for anything shorter) rx_wake_us before the next poll is due (poll_gap_min, as late answers). The CPU
+   sleeps too while the receiver is off (cpu_sleep 3: idle_wait); with the receiver on, its sleeping cost polls.
+   Measured on an Index controller at a 2.1 ms cycle: 141.6 -> 131.4 mA, loss unchanged (Valve's radio: 128.5 mA).
+   A short cycle (one device alone on a dongle, ~0.7 ms) leaves no room to sleep: as before. Air 'W' changes these
+   and the answers' power (tx_dbm: +4 -> -8 dBm saved 2 mA for twice the loss), RAM only. Index family only: the
+   nRF51 radios were never measured. */
+static uint16_t rx_wake_us = 400;   /* air 'W' [4]: x10 us */
+#define RX_WAKE_US rx_wake_us
+#ifdef DML_IDX
+static uint8_t rx_sleep = 1, cpu_sleep = 3;
+#else
+static uint8_t rx_sleep, cpu_sleep;
+#endif
+static int8_t tx_dbm = 4;
+#ifndef DML_MULTI
+static uint32_t rx_wake_at, rx_sleeps, rx_sleep_us;
+static uint32_t rx_defer_at;                               /* arm_rx: start the receiver then (TIMER0 CC[3] -> RXEN, PPI 0) */
+#endif
 static uint32_t rng = 0x12345678u;
 enum { R_RX, R_TX } rstate;
 
@@ -1221,13 +1256,8 @@ static void radio_setup(void)
   NRF_RADIO->POWER = 1;
   NRF_PPI->CHENSET = 1u << 26;                               /* pre-set: RADIO ADDRESS -> TIMER0 CAPTURE[1] */
   NRF_RADIO->MODE = RADIO_MODE_MODE_Nrf_2Mbit;
-  NRF_RADIO->TXPOWER = RADIO_TXPOWER_TXPOWER_Pos4dBm;
-#ifdef DML_IDX
-  /* 16-bit preamble: ~4 points less loss at the edge of range; receivers take both lengths (any dongle) */
-  NRF_RADIO->PCNF0 = (8 << RADIO_PCNF0_LFLEN_Pos) | (RADIO_PCNF0_PLEN_16bit << RADIO_PCNF0_PLEN_Pos);
-#else
-  NRF_RADIO->PCNF0 = 8 << RADIO_PCNF0_LFLEN_Pos;
-#endif
+  NRF_RADIO->TXPOWER = (uint32_t)(int32_t)tx_dbm & 0xFFu;
+  radio_pcnf0();
   NRF_RADIO->PCNF1 = (DML_MAXLEN << RADIO_PCNF1_MAXLEN_Pos) | (4 << RADIO_PCNF1_BALEN_Pos) |
                      (RADIO_PCNF1_ENDIAN_Big << RADIO_PCNF1_ENDIAN_Pos);
   NRF_RADIO->CRCCNF = 2; NRF_RADIO->CRCINIT = 0xFFFF; NRF_RADIO->CRCPOLY = 0x11021;
@@ -1249,6 +1279,7 @@ static void radio_stop(void)
   rx_live = 0;
 #endif
   ans_ptr = 0;
+  NRF_PPI->CHENCLR = 1u;                                   /* a receiver start still waiting (rx_defer_at) */
   NRF_RADIO->SHORTS = 0;
   NRF_RADIO->EVENTS_DISABLED = 0; NRF_RADIO->TASKS_DISABLE = 1;
   uint32_t t = now_us(); while (!NRF_RADIO->EVENTS_DISABLED && now_us() - t < 200) {}
@@ -1272,6 +1303,17 @@ static void arm_rx(int auto_tx)
   NRF_RADIO->EVENTS_DISABLED = 0; NRF_RADIO->EVENTS_ADDRESS = 0; NRF_RADIO->EVENTS_READY = 0;
   got_addr = 0; heard = 0; isr_heard = 0;
   ans_ptr = auto_tx ? (joined ? (uint32_t)pb[armed] : (uint32_t)jreq) : 0;
+#ifndef DML_MULTI
+  if (rx_defer_at) {
+    const uint32_t at = rx_defer_at; rx_defer_at = 0;
+    NRF_PPI->CH[0].EEP = (uint32_t)&NRF_TIMER0->EVENTS_COMPARE[3];
+    NRF_PPI->CH[0].TEP = (uint32_t)&NRF_RADIO->TASKS_RXEN;
+    NRF_TIMER0->EVENTS_COMPARE[3] = 0;
+    NRF_TIMER0->CC[3] = at;
+    NRF_PPI->CHENSET = 1u;
+    if ((int32_t)(at - now_us()) < 10) { NRF_PPI->CHENCLR = 1u; NRF_RADIO->TASKS_RXEN = 1; }
+  } else
+#endif
   NRF_RADIO->TASKS_RXEN = 1;
   rstate = R_RX;
 #ifdef DML_MULTI
@@ -1325,6 +1367,9 @@ static void key_write(uint32_t page, const key_rec_t *k)   /* only ever the two 
 }
 __attribute__((noipa)) static void key_load(void)          /* at boot: the newest copy, and both copies made whole */
 {
+#ifdef AU_NO_KX
+  return;                                                  /* link keys off (doorman_link.h): a stored key is left unused */
+#endif
   const int a = key_valid(KEY_PAGE_A), b = key_valid(KEY_PAGE_B);
   if (!a && !b) return;
   const key_rec_t *ka = (const key_rec_t *)KEY_PAGE_A, *kb = (const key_rec_t *)KEY_PAGE_B;
@@ -1401,6 +1446,7 @@ static int down_auth(const uint8_t *p, int len, int *start)
       if (n < 2) return 0;
       const uint8_t op = p[i + 2];
       if (op == 'Y' || op == 'Z' || op == '[' || op == 'U' || op == 'k' || (op == 'w' && !kx)) return 0;
+      if (op == 'q' && n >= 3 && (p[i + 3] & DML_TST_KEYS_OFF)) return 0;   /* its key off: only from its dongle */
     }
     i += 1 + n;
   }
@@ -1410,6 +1456,9 @@ static void auth_air(const uint8_t *f, uint8_t n)          /* the exchange's fra
 {
   if (f[1] == 'n') AU->n_due = 1;
   else if (f[1] == 'k') { if (AU->keyed) AU->confirm_due = 1; }   /* (tagged: down_auth) its dongle saved the key */
+#ifdef AU_NO_KX
+  else if (f[1] == 'w') return;                            /* link keys off: none taken */
+#endif
   else if (f[1] == 'w' && n == 18 && auth_keyable() && joined) {   /* the key, plainly: kept once a POLL tagged */
     memcpy(AU->pend, f + 2, 16); AU->pend_ok = 1;                    /* with it shows the dongle has it too */
   }
@@ -1550,7 +1599,7 @@ static uint8_t topup_off;
 static void top_up(void)
 {
   const uint8_t b = fresh_b;
-  if (topup_off || b != armed || rstate != R_RX || heard || isr_heard || ans_ptr != (uint32_t)pb[b]) return;
+  if (topup_off || !(tst_flags & DML_TST_TOPUP) || b != armed || rstate != R_RX || heard || isr_heard || ans_ptr != (uint32_t)pb[b]) return;
   uint8_t *p = pb[b] + 1;
   int len = pb[b][0];
 #ifdef DML_IDX
@@ -1683,6 +1732,16 @@ __attribute__((noipa)) static void air_update(const uint8_t *f, uint8_t n)   /* 
     air_reply(x, 36 + 4 * OPS_N); return;
 #endif
   }
+  case 'q': {                                              /* testing switches: [DML_TST_* / 0xFF: just ask] -> them */
+    if (n > 2 && f[2] != 0xFF) {
+      tst_flags = f[2] & DML_TST_RADIO;
+      radio_pcnf0();                                       /* (read when the radio next starts) */
+      if ((tst_flags & DML_TST_KEYS_OFF) && AU->keyed) { AU->keyed = 0; au_held = 1; AU->n_due = 1; }   /* RAM only */
+      else if (!(tst_flags & DML_TST_KEYS_OFF) && au_held) { AU->keyed = 1; AU->proven = 1; au_held = 0; AU->n_due = 1; }
+    }
+    uint8_t x[3] = { DML_AIR_UPD, 'q', tst_flags };
+    air_reply(x, 3); return;
+  }
   case 'Q': {                                              /* low latency: [0 off / 1 on / other: just ask] -> state */
     if (n > 2 && f[2] <= 1) lat_level = f[2];
     uint8_t x[3] = { DML_AIR_UPD, 'Q', lat_level };
@@ -1719,6 +1778,24 @@ __attribute__((noipa)) static void air_update(const uint8_t *f, uint8_t n)   /* 
     air_reply(x, 6); return;
   }
 #endif
+  case 'W': {                                              /* power: [tx dBm, 0x7F keep][rx sleep 0/1][wake lead /10 us][cpu sleep 0-3] */
+    if (n > 2 && (uint8_t)f[2] != 0x7F) {
+      const int8_t d = (int8_t)f[2];
+      if (d == 4 || d == 3 || d == 0 || d == -4 || d == -8 || d == -12 || d == -16 || d == -20) {
+        tx_dbm = d; NRF_RADIO->TXPOWER = (uint32_t)(int32_t)tx_dbm & 0xFFu;   /* (taken at the next TX ramp-up) */
+      }
+    }
+    if (n > 3 && f[3] <= 1) rx_sleep = f[3];
+    if (n > 4 && f[4] >= 5) rx_wake_us = (uint16_t)(f[4] * 10u);
+    if (n > 5 && f[5] <= 3) { cpu_sleep = f[5]; if (cpu_sleep == 2) NRF_POWER->TASKS_CONSTLAT = 1; else NRF_POWER->TASKS_LOWPWR = 1; }
+    uint8_t x[12] = { DML_AIR_UPD, 'W', (uint8_t)tx_dbm, rx_sleep };
+#ifndef DML_MULTI
+    memcpy(x + 4, &rx_sleeps, 4);                         /* [4] sleeps u32, [8] ms asleep u24, [11] cpu_sleep */
+    { const uint32_t ms = rx_sleep_us / 1000u; memcpy(x + 8, &ms, 3); }
+#endif
+    x[11] = cpu_sleep;
+    air_reply(x, 12); return;
+  }
   case 'T': {                                              /* link timing (lt) */
     uint8_t x[2 + sizeof lt] = { DML_AIR_UPD, 'T' };
     memcpy(x + 2, &lt, sizeof lt);
@@ -1852,7 +1929,9 @@ static void radio_poll(void)
     if (joined && t - last_poll_us > 1000000) go_unjoined();          /* dongle gone */
 #ifndef DML_MULTI
     else if (joined && late_armed && rstate == R_RX && !heard && (int32_t)(t - late_at) >= 0) {
-      radio_stop(); arm_next();                            /* the poll is close: build the answer now */
+      radio_stop();                                        /* the poll is close: build the answer now */
+      if (rx_sleep && (int32_t)(rx_wake_at - now_us()) > 10) rx_defer_at = rx_wake_at;   /* (still asleep: stays so) */
+      arm_next(); rx_defer_at = 0;
     }
 #endif
     else if (joined && have_cycle && rstate == R_RX && !heard) {
@@ -1953,7 +2032,17 @@ static void radio_poll(void)
   }
   /* R_TX finished */
   if (joined) {
-    exchange_done(); arm_after_exchange();
+    exchange_done();
+#ifndef DML_MULTI
+    if (rx_sleep && have_cycle && poll_gap_min > RX_WAKE_US + 100u && (int32_t)(t_last_poll + poll_gap_min - RX_WAKE_US - now_us()) > 60) {
+      rx_defer_at = rx_wake_at = t_last_poll + poll_gap_min - RX_WAKE_US;   /* the receiver stays off until then */
+      rx_sleeps++; rx_sleep_us += rx_defer_at - now_us();
+    }
+#endif
+    arm_after_exchange();
+#ifndef DML_MULTI
+    rx_defer_at = 0;
+#endif
     const uint32_t deaf = now_us() - t_addr;
     lt.ok_n++; lt.deaf_sum += deaf;
     if (deaf > lt.deaf_max) lt.deaf_max = (uint16_t)(deaf > 0xFFFF ? 0xFFFF : deaf);
@@ -2138,6 +2227,43 @@ static void fake_poll(void)
 #endif
 
 /* ---------------- main ---------------- */
+#if defined(DML_IDX) && !defined(DML_MULTI) && !defined(DML_FAKE)
+/* CPU sleep (air 'W' [5]): the loop only polls events, so between them the CPU waits for one (WFE) instead
+   of spinning. RADIO, SPIS1 and TIMER0 CC[2] set their interrupts pending (not enabled in the NVIC: no
+   handlers) and SEVONPEND turns that into a wake; CC[2] wakes it at least every IDLE_MAX_US for everything
+   the loop does on time alone (watchdog, timeouts, button and ADC polls, a sleeping receiver's wake). */
+#define IDLE_MAX_US 200u
+static void idle_setup(void)
+{
+  NRF_RADIO->INTENSET = RADIO_INTENSET_ADDRESS_Msk | RADIO_INTENSET_DISABLED_Msk;
+  NRF_SPIS1->INTENSET = SPIS_INTENSET_END_Msk | SPIS_INTENSET_ACQUIRED_Msk;
+  NRF_TIMER0->INTENSET = TIMER_INTENSET_COMPARE2_Msk;
+  SCB->SCR |= SCB_SCR_SEVONPEND_Msk;
+}
+static void idle_wait(void)
+{
+  if (!cpu_sleep) return;
+  if (cpu_sleep == 3 && !(NRF_PPI->CHEN & 1u)) return;      /* 3: only while the receiver waits to start (rx_sleep) */
+  NRF_TIMER0->EVENTS_COMPARE[2] = 0;
+  const uint32_t t = now_us();
+  uint32_t until = t + IDLE_MAX_US;                        /* the loop's next deadline, if sooner */
+  if (late_armed && (int32_t)(late_at - until) < 0) until = late_at;
+  if ((NRF_PPI->CHEN & 1u) && (int32_t)(rx_wake_at - until) < 0) until = rx_wake_at;
+  if ((int32_t)(until - t) < 20) return;
+  NRF_TIMER0->CC[2] = until - 10u;
+  NVIC_ClearPendingIRQ(RADIO_IRQn); NVIC_ClearPendingIRQ(SPIM1_SPIS1_TWIM1_TWIS1_SPI1_TWI1_IRQn);
+  NVIC_ClearPendingIRQ(TIMER0_IRQn);
+  __SEV(); __WFE();                                        /* clear a stale event: the next WFE waits */
+  if (NVIC_GetPendingIRQ(RADIO_IRQn) || NVIC_GetPendingIRQ(SPIM1_SPIS1_TWIM1_TWIS1_SPI1_TWI1_IRQn) ||
+      NRF_RADIO->EVENTS_ADDRESS || NRF_RADIO->EVENTS_DISABLED || NRF_SPIS1->EVENTS_ACQUIRED || NRF_SPIS1->EVENTS_END)
+    return;                                                /* (one came meanwhile: its wake was taken above) */
+  __WFE();
+}
+#else
+static void idle_setup(void) {}
+static void idle_wait(void) {}
+#endif
+
 int main(void)
 {
 #ifdef DML_IDX
@@ -2147,6 +2273,7 @@ int main(void)
   boot_count();
   wdt_start();
   timer_init();
+  idle_setup();
 #ifdef DML_FAKE
   fake_init();
 #else
@@ -2205,5 +2332,6 @@ int main(void)
 #if defined(DML_IDX) && !defined(DML_FAKE)
     if (now_us() - t0 > 10000000) staging_scrub();
 #endif
+    idle_wait();
   }
 }

@@ -294,7 +294,7 @@ jobs:
             "doorman/test/ohsign_host_test.py"
             "doorman/test/ohsign_pentest.py"
             "doorman/test/auth_host_test.py"
-            "doorman/test/auth_pentest.py"
+            "doorman/test/nokeys_check.py"
             "doorman/test/inflate_test.py"
             "doorman/test/stub_emu.py"
             "doorman/test/valve_stub_emu.py doorman/dongle-fw/build/zips/idx.zip"

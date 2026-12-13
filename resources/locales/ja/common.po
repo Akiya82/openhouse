@@ -5,19 +5,19 @@ msgstr ""
 "X-Language-Name: 日本語\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
-#: apps/doorman-dongle-manager/dongle.cpp:975
-#: apps/doorman-dongle-manager/dongle.cpp:987
-#: apps/doorman-dongle-manager/dongle.cpp:1022
-#: apps/doorman-dongle-manager/dongle.cpp:1046
+#: apps/doorman-dongle-manager/dongle.cpp:998
+#: apps/doorman-dongle-manager/dongle.cpp:1010
+#: apps/doorman-dongle-manager/dongle.cpp:1045
+#: apps/doorman-dongle-manager/dongle.cpp:1069
 msgid "the dongle didn't answer"
 msgstr "ドングルから応答がありません"
 
-#: apps/doorman-dongle-manager/dongle.cpp:1357
+#: apps/doorman-dongle-manager/dongle.cpp:1380
 #: apps/openhouse-installer/radio.cpp:834
 msgid "the dongle didn't start the update"
 msgstr "ドングルの更新が開始されませんでした"
 
-#: apps/doorman-dongle-manager/dongle.cpp:1364
+#: apps/doorman-dongle-manager/dongle.cpp:1387
 #: apps/openhouse-installer/radio.cpp:841
 msgid "the new firmware didn't check out"
 msgstr "新しいファームウェアを検証できませんでした"
@@ -29,16 +29,16 @@ msgid "Yes"
 msgstr "はい"
 
 #: apps/doorman-dongle-manager/ui.cpp:154
-#: apps/doorman-dongle-manager/ui.cpp:744
+#: apps/doorman-dongle-manager/ui.cpp:747
 #: apps/openhouse-installer/ui.cpp:1363
 #: apps/openhouse-installer/ui.cpp:2490
 msgid "Cancel"
 msgstr "キャンセル"
 
 #: apps/doorman-dongle-manager/ui.cpp:365
-#: apps/doorman-dongle-manager/ui.cpp:538
-#: apps/doorman-dongle-manager/ui.cpp:829
-#: apps/doorman-dongle-manager/ui.cpp:898
+#: apps/doorman-dongle-manager/ui.cpp:539
+#: apps/doorman-dongle-manager/ui.cpp:832
+#: apps/doorman-dongle-manager/ui.cpp:901
 msgid "Empty"
 msgstr "空き"
 
@@ -49,16 +49,16 @@ msgstr "空き"
 msgid "Doorman Dongle"
 msgstr "Doorman ドングル"
 
-#: apps/doorman-dongle-manager/ui.cpp:568
-#: apps/doorman-dongle-manager/ui.cpp:575
-#: apps/doorman-dongle-manager/ui.cpp:596
-#: apps/doorman-dongle-manager/ui.cpp:690
+#: apps/doorman-dongle-manager/ui.cpp:569
+#: apps/doorman-dongle-manager/ui.cpp:576
+#: apps/doorman-dongle-manager/ui.cpp:597
+#: apps/doorman-dongle-manager/ui.cpp:693
 #, c-format
 msgid "Radio %d"
 msgstr "無線モジュール %d"
 
-#: apps/doorman-dongle-manager/ui.cpp:573
-#: apps/doorman-dongle-manager/ui.cpp:592
+#: apps/doorman-dongle-manager/ui.cpp:574
+#: apps/doorman-dongle-manager/ui.cpp:593
 #: apps/openhouse-installer/ui.cpp:2965
 #: apps/openhouse-updater/ui.cpp:690
 #, c-format
@@ -67,211 +67,211 @@ msgid_plural "%d radios"
 msgstr[0] "%d 台の無線機"
 msgstr[1] "%d 台の無線機"
 
-#: apps/doorman-dongle-manager/ui.cpp:616
-#: apps/doorman-dongle-manager/ui.cpp:764
+#: apps/doorman-dongle-manager/ui.cpp:617
+#: apps/doorman-dongle-manager/ui.cpp:767
 #: apps/openhouse-overlay/ui.cpp:320
 #: apps/openhouse-overlay/ui.cpp:566
 msgid "Overview"
 msgstr "概要"
 
-#: apps/doorman-dongle-manager/ui.cpp:618
-#: apps/doorman-dongle-manager/ui.cpp:1063
-#: apps/doorman-dongle-manager/ui.cpp:1242
-#: apps/doorman-dongle-manager/ui.cpp:1242
+#: apps/doorman-dongle-manager/ui.cpp:619
+#: apps/doorman-dongle-manager/ui.cpp:1066
+#: apps/doorman-dongle-manager/ui.cpp:1245
+#: apps/doorman-dongle-manager/ui.cpp:1245
 msgid "Radio"
 msgstr "無線"
 
-#: apps/doorman-dongle-manager/ui.cpp:619
-#: apps/doorman-dongle-manager/ui.cpp:2805
+#: apps/doorman-dongle-manager/ui.cpp:620
+#: apps/doorman-dongle-manager/ui.cpp:2861
 #: apps/openhouse-overlay/ui.cpp:1389
 msgid "Repeater"
 msgstr "リピーター"
 
-#: apps/doorman-dongle-manager/ui.cpp:620
-#: apps/doorman-dongle-manager/ui.cpp:4136
+#: apps/doorman-dongle-manager/ui.cpp:622
+#: apps/doorman-dongle-manager/ui.cpp:4192
 #: apps/openhouse-overlay/ui.cpp:323
 #: apps/openhouse-overlay/ui.cpp:1758
 msgid "About"
 msgstr "バージョン情報"
 
-#: apps/doorman-dongle-manager/ui.cpp:813
-#: apps/doorman-dongle-manager/ui.cpp:1059
-#: apps/doorman-dongle-manager/ui.cpp:1400
+#: apps/doorman-dongle-manager/ui.cpp:816
+#: apps/doorman-dongle-manager/ui.cpp:1062
+#: apps/doorman-dongle-manager/ui.cpp:1403
 #: apps/openhouse-installer/ui.cpp:3156
 msgid "Slot"
 msgstr "スロット"
 
-#: apps/doorman-dongle-manager/ui.cpp:814
-#: apps/doorman-dongle-manager/ui.cpp:1054
-#: apps/doorman-dongle-manager/ui.cpp:1241
-#: apps/doorman-dongle-manager/ui.cpp:1402
+#: apps/doorman-dongle-manager/ui.cpp:817
+#: apps/doorman-dongle-manager/ui.cpp:1057
+#: apps/doorman-dongle-manager/ui.cpp:1244
+#: apps/doorman-dongle-manager/ui.cpp:1405
 msgid "Device"
 msgstr "デバイス"
 
-#: apps/doorman-dongle-manager/ui.cpp:815
-#: apps/doorman-dongle-manager/ui.cpp:1243
+#: apps/doorman-dongle-manager/ui.cpp:818
+#: apps/doorman-dongle-manager/ui.cpp:1246
 #: apps/openhouse-overlay/ui.cpp:645
 #: apps/openhouse-overlay/ui.cpp:1391
 msgid "Status"
 msgstr "状態"
 
-#: apps/doorman-dongle-manager/ui.cpp:816
-#: apps/doorman-dongle-manager/ui.cpp:1244
+#: apps/doorman-dongle-manager/ui.cpp:819
+#: apps/doorman-dongle-manager/ui.cpp:1247
 #: apps/openhouse-overlay/ui.cpp:1392
 #: apps/openhouse-overlay/ui.cpp:1460
 msgid "Signal"
 msgstr "信号"
 
-#: apps/doorman-dongle-manager/ui.cpp:817
-#: apps/doorman-dongle-manager/ui.cpp:1245
-#: apps/doorman-dongle-manager/ui.cpp:1403
-#: apps/openhouse-overlay/ui.cpp:1461
+#: apps/doorman-dongle-manager/ui.cpp:820
+#: apps/doorman-dongle-manager/ui.cpp:1248
+#: apps/doorman-dongle-manager/ui.cpp:1406
+#: apps/doorman-dongle-manager/ui.cpp:2838
 msgid "Loss"
 msgstr "損失率"
 
-#: apps/doorman-dongle-manager/ui.cpp:833
-#: apps/doorman-dongle-manager/ui.cpp:898
-#: apps/doorman-dongle-manager/ui.cpp:1090
-#: apps/doorman-dongle-manager/ui.cpp:1243
+#: apps/doorman-dongle-manager/ui.cpp:836
+#: apps/doorman-dongle-manager/ui.cpp:901
+#: apps/doorman-dongle-manager/ui.cpp:1093
+#: apps/doorman-dongle-manager/ui.cpp:1246
 msgid "Connected"
 msgstr "接続済み"
 
-#: apps/doorman-dongle-manager/ui.cpp:833
-#: apps/doorman-dongle-manager/ui.cpp:898
-#: apps/doorman-dongle-manager/ui.cpp:1091
-#: apps/doorman-dongle-manager/ui.cpp:1264
+#: apps/doorman-dongle-manager/ui.cpp:836
+#: apps/doorman-dongle-manager/ui.cpp:901
+#: apps/doorman-dongle-manager/ui.cpp:1094
+#: apps/doorman-dongle-manager/ui.cpp:1267
 msgid "Off"
 msgstr "オフ"
 
-#: apps/doorman-dongle-manager/ui.cpp:891
-#: apps/doorman-dongle-manager/ui.cpp:3357
+#: apps/doorman-dongle-manager/ui.cpp:894
+#: apps/doorman-dongle-manager/ui.cpp:3413
 #: apps/openhouse-installer/ui.cpp:3154
 #: apps/openhouse-installer/ui.cpp:3178
 #, c-format
 msgid "Slot %d"
 msgstr "スロット %d"
 
-#: apps/doorman-dongle-manager/ui.cpp:905
-#: apps/doorman-dongle-manager/ui.cpp:1128
-#: apps/doorman-dongle-manager/ui.cpp:1238
-#: apps/doorman-dongle-manager/ui.cpp:1439
+#: apps/doorman-dongle-manager/ui.cpp:908
+#: apps/doorman-dongle-manager/ui.cpp:1131
+#: apps/doorman-dongle-manager/ui.cpp:1241
+#: apps/doorman-dongle-manager/ui.cpp:1442
 msgid "Nothing paired"
 msgstr "未ペアリング"
 
-#: apps/doorman-dongle-manager/ui.cpp:964
-#: apps/doorman-dongle-manager/ui.cpp:1104
+#: apps/doorman-dongle-manager/ui.cpp:967
+#: apps/doorman-dongle-manager/ui.cpp:1107
 #: apps/openhouse-installer/ui.cpp:2230
 #: apps/openhouse-overlay/ui.cpp:766
 msgid "Name"
 msgstr "名前"
 
-#: apps/doorman-dongle-manager/ui.cpp:1042
-#: apps/doorman-dongle-manager/ui.cpp:1312
+#: apps/doorman-dongle-manager/ui.cpp:1045
+#: apps/doorman-dongle-manager/ui.cpp:1315
 #: apps/openhouse-installer/ui.cpp:1795
 msgid "Reading..."
 msgstr "読み取り中…"
 
-#: apps/doorman-dongle-manager/ui.cpp:1061
+#: apps/doorman-dongle-manager/ui.cpp:1064
 #: apps/openhouse-installer/ui.cpp:3158
 #: apps/openhouse-overlay/ui.cpp:601
 #: apps/openhouse-overlay/ui.cpp:729
 msgid "State"
 msgstr "状態"
 
-#: apps/doorman-dongle-manager/ui.cpp:1166
+#: apps/doorman-dongle-manager/ui.cpp:1169
 #: apps/openhouse-installer/ui.cpp:1850
 #: apps/openhouse-installer/ui.cpp:1890
 #: apps/openhouse-installer/ui.cpp:2964
 msgid "NekoVR Receiver"
 msgstr "NekoVR Receiver"
 
-#: apps/doorman-dongle-manager/ui.cpp:1209
+#: apps/doorman-dongle-manager/ui.cpp:1212
 #: apps/openhouse-updater/ui.cpp:810
 msgid "Radios"
 msgstr "無線機"
 
-#: apps/doorman-dongle-manager/ui.cpp:1237
+#: apps/doorman-dongle-manager/ui.cpp:1240
 #: apps/openhouse-overlay/ui.cpp:320
 #: apps/openhouse-overlay/ui.cpp:592
 #: apps/openhouse-overlay/ui.cpp:701
 msgid "Devices"
 msgstr "デバイス"
 
-#: apps/doorman-dongle-manager/ui.cpp:1343
-#: apps/doorman-dongle-manager/ui.cpp:2571
+#: apps/doorman-dongle-manager/ui.cpp:1346
 #: apps/doorman-dongle-manager/ui.cpp:2574
-#: apps/doorman-dongle-manager/ui.cpp:3990
+#: apps/doorman-dongle-manager/ui.cpp:2577
+#: apps/doorman-dongle-manager/ui.cpp:4046
 msgid "Update"
 msgstr "更新"
 
-#: apps/doorman-dongle-manager/ui.cpp:1350
-#: apps/doorman-dongle-manager/ui.cpp:4005
-#: apps/doorman-dongle-manager/ui.cpp:4018
+#: apps/doorman-dongle-manager/ui.cpp:1353
+#: apps/doorman-dongle-manager/ui.cpp:4061
+#: apps/doorman-dongle-manager/ui.cpp:4074
 #: apps/openhouse-updater/ui.cpp:779
 msgid "Updating..."
 msgstr "更新中…"
 
-#: apps/doorman-dongle-manager/ui.cpp:1373
+#: apps/doorman-dongle-manager/ui.cpp:1376
 #: apps/openhouse-installer/ui.cpp:3078
 #: apps/openhouse-installer/ui.cpp:3100
 #: apps/openhouse-installer/ui.cpp:3107
 msgid "Updated"
 msgstr "更新済み"
 
-#: apps/doorman-dongle-manager/ui.cpp:1387
-#: apps/doorman-dongle-manager/ui.cpp:4065
-#: apps/doorman-dongle-manager/ui.cpp:4102
+#: apps/doorman-dongle-manager/ui.cpp:1390
+#: apps/doorman-dongle-manager/ui.cpp:4121
+#: apps/doorman-dongle-manager/ui.cpp:4158
 #: apps/openhouse-updater/ui.cpp:820
 #, c-format
 msgid "Update failed: %s"
 msgstr "更新に失敗しました：%s"
 
-#: apps/doorman-dongle-manager/ui.cpp:1439
+#: apps/doorman-dongle-manager/ui.cpp:1442
 #: apps/openhouse-overlay/ui.cpp:241
 #: apps/openhouse-overlay/ui.cpp:341
 #: apps/openhouse-overlay/ui.cpp:1639
 msgid "Not connected"
 msgstr "未接続"
 
-#: apps/doorman-dongle-manager/ui.cpp:1937
-#: apps/doorman-dongle-manager/ui.cpp:1963
+#: apps/doorman-dongle-manager/ui.cpp:1940
+#: apps/doorman-dongle-manager/ui.cpp:1966
 #: apps/openhouse-overlay/ui.cpp:1089
 msgid "Channel"
 msgstr "チャンネル"
 
-#: apps/doorman-dongle-manager/ui.cpp:2123
-#: apps/doorman-dongle-manager/ui.cpp:2828
+#: apps/doorman-dongle-manager/ui.cpp:2126
+#: apps/doorman-dongle-manager/ui.cpp:2826
+#: apps/doorman-dongle-manager/ui.cpp:2884
 #: apps/openhouse-installer/ui.cpp:1386
-#: apps/openhouse-installer/ui.cpp:1832
 #, c-format
 msgid "Failed: %s"
 msgstr "失敗しました：%s"
 
-#: apps/doorman-dongle-manager/ui.cpp:3091
+#: apps/doorman-dongle-manager/ui.cpp:3147
 #: apps/openhouse-installer/ui.cpp:98
 msgid "USB"
 msgstr "USB"
 
-#: apps/doorman-dongle-manager/ui.cpp:3254
-#: apps/doorman-dongle-manager/ui.cpp:3390
+#: apps/doorman-dongle-manager/ui.cpp:3310
+#: apps/doorman-dongle-manager/ui.cpp:3446
 #: apps/openhouse-overlay/ui.cpp:1141
 msgid "Placement"
 msgstr "配置"
 
-#: apps/doorman-dongle-manager/ui.cpp:3693
+#: apps/doorman-dongle-manager/ui.cpp:3749
 #: src/common/i18n.hpp:29
 #, c-format
 msgid "Mode %d pinned"
 msgstr "モード %d 固定"
 
-#: apps/doorman-dongle-manager/ui.cpp:3723
+#: apps/doorman-dongle-manager/ui.cpp:3779
 #: apps/openhouse-overlay/ui.cpp:256
 #: apps/openhouse-overlay/ui.cpp:1070
 #, c-format
 msgid "%s failed: %s"
 msgstr "%s に失敗しました：%s"
 
-#: apps/doorman-dongle-manager/ui.cpp:3963
+#: apps/doorman-dongle-manager/ui.cpp:4019
 #: apps/openhouse-installer/ui.cpp:1847
 #: apps/openhouse-installer/ui.cpp:3154
 #: apps/openhouse-installer/ui.cpp:3214
@@ -408,24 +408,29 @@ msgstr "このボード用の SoftDevice 対応版が同梱されていないた
 msgid "this board has no packaged non-SoftDevice firmware variant; refusing to flash"
 msgstr "このボード用の SoftDevice なしの版が同梱されていないため、書き込みを中止しました"
 
-#: src/common/slimevr_flash.hpp:100
-#, c-format
-msgid "no verified install layout for %s on %s"
-msgstr "%s を %s に書き込む際のメモリ配置は未検証です"
+#: src/common/slimevr_flash.hpp:130
+#: src/common/slimevr_flash.hpp:135
+msgid "invalid UF2 image"
+msgstr "無効なUF2イメージ"
 
-#: src/common/slimevr_flash.hpp:137
+#: src/common/slimevr_flash.hpp:141
+#, c-format
+msgid "this SoftDevice ends at 0x%X, past the firmware's start (0x%X)"
+msgstr "このSoftDeviceは0x%Xで終わり、ファームウェアの開始位置 (0x%X) を超えています"
+
+#: src/common/slimevr_flash.hpp:183
 msgid "multiple UF2 bootloaders appeared at once; disconnect other dongles and try again"
 msgstr "複数の UF2 ブートローダーを同時に検出しました。他のドングルを取り外してから、もう一度お試しください"
 
-#: src/common/slimevr_flash.hpp:142
+#: src/common/slimevr_flash.hpp:188
 msgid "UF2 bootloader SoC does not match the selected receiver PCB; refusing to flash"
 msgstr "UF2 ブートローダーが報告した SoC が選択した受信機基板と一致しないため、書き込みを中止しました"
 
-#: src/common/slimevr_flash.hpp:184
+#: src/common/slimevr_flash.hpp:230
 msgid "multiple Nordic DFU bootloaders appeared at once; disconnect other dongles and try again"
 msgstr "複数の Nordic DFU ブートローダーを同時に検出しました。他のドングルを取り外してから、もう一度お試しください"
 
-#: src/common/slimevr_flash.hpp:204
+#: src/common/slimevr_flash.hpp:250
 msgid "couldn't read a USB serial or physical port for this bootloader; refusing to flash because the receiver can't be verified after restart"
 msgstr "ブートローダーの USB シリアル番号も物理ポートも取得できません。再起動後に受信機を識別できないため、書き込みを中止しました"
 
@@ -457,3 +462,6 @@ msgstr "無線モジュールが応答しなくなりました。一度抜いて
 #, c-format
 msgid "this isn't an Index radio (application at 0x%X, hardware 0x%X), nothing was written"
 msgstr "これは Index の無線モジュールではありません（アプリケーション 0x%X、ハードウェア 0x%X）。何も書き込んでいません"
+
+#~ msgid "no verified install layout for %s on %s"
+#~ msgstr "%s を %s に書き込む際のメモリ配置は未検証です"

@@ -81,11 +81,11 @@ TEST(SlimeVrFlashTest, ValidateUf2LayoutRefusesUnknownOrMissingSoftDeviceVariant
   EXPECT_STREQ(chosen->name, "sk_cheesecake_recv33");
   EXPECT_FALSE(chosen->softdevice);
 
-  EXPECT_FALSE(ValidateUf2Layout(0, "S140 7.3.0", &chosen, &err));
-  EXPECT_FALSE(ValidateUf2Layout(0, "unrecognized", &chosen, &err));
+  // Any SoftDevice version: the installer jumps from its end to the stub.
+  EXPECT_TRUE(ValidateUf2Layout(0, "S140 7.3.0", &chosen, &err));
+  EXPECT_TRUE(ValidateUf2Layout(5, "S132 5.1.0", &chosen, &err));
   EXPECT_TRUE(ValidateUf2Layout(6, "S140 7.2.0", &chosen, &err));
-  EXPECT_TRUE(ValidateUf2Layout(6, "S140 7.3.0", &chosen, &err));
-  EXPECT_FALSE(ValidateUf2Layout(6, "S140 6.1.1", &chosen, &err));
+  EXPECT_TRUE(ValidateUf2Layout(6, "S140 6.1.1", &chosen, &err));
   // Seeed's XIAO bootloader says "S140 version 6.1.1"
   EXPECT_TRUE(ValidateUf2Layout(0, "S140 version 6.1.1", &chosen, &err));
   EXPECT_TRUE(ValidateUf2Layout(0, "S140 VERSION 6.1.1", &chosen, &err));
@@ -276,9 +276,12 @@ TEST(NekoVrHubTest, PortFromTheReceiverHubOnly) {
   // Windows: the hub's instance id, the radio's location path.
   EXPECT_EQ(ParseNekoVrHubPort("USB\\VID_1A86&PID_8091\\5&2A3B1C&0&3", "PCIROOT(0)#PCI(1400)#USBROOT(0)#USB(2)#USB(3)"), 3);
   EXPECT_EQ(ParseNekoVrHubPort("usb\\vid_1a86&pid_809e\\5&1&0&2", "PCIROOT(0)#PCI(1400)#USBROOT(0)#USB(2)#USB(7)"), 7);
+  // A Terminus FE 2.1 7-radio receiver (a user's, from their USB device dump).
+  EXPECT_EQ(ParseNekoVrHubPort("USB\\VID_1A40&PID_0201\\6&1abbe2eb&0&2", "PCIROOT(0)#PCI(0801)#PCI(0003)#USBROOT(0)#USB(2)#USB(6)"), 6);
   // Linux: the parent's idVendor:idProduct, the radio's sysfs dir (dots in the PCI part don't count).
   EXPECT_EQ(ParseNekoVrHubPort("1a86:8091", "/sys/devices/pci0000:00/0000:00:14.0/usb1/1-2/1-2.4"), 4);
   EXPECT_EQ(ParseNekoVrHubPort("1a86:809e", "/sys/devices/pci0000:00/0000:00:14.0/usb1/1-2/1-2.1/1-2.1.6"), 6);
+  EXPECT_EQ(ParseNekoVrHubPort("1a40:0201", "/sys/devices/pci0000:00/0000:00:14.0/usb1/1-2/1-2.3"), 3);
   // Any other parent: not a NekoVR radio.
   EXPECT_EQ(ParseNekoVrHubPort("USB\\VID_05E3&PID_0610\\5&1&0&2", "PCIROOT(0)#USBROOT(0)#USB(2)#USB(3)"), 0);
   EXPECT_EQ(ParseNekoVrHubPort("1d6b:0002", "/sys/devices/pci0000:00/0000:00:14.0/usb1/1-2"), 0);
@@ -287,3 +290,47 @@ TEST(NekoVrHubTest, PortFromTheReceiverHubOnly) {
 }
 
 }  // namespace
+
+namespace {
+std::vector<uint8_t> Block(uint32_t addr, uint32_t no, uint32_t count, uint8_t fill) {
+  std::vector<uint8_t> b(512, 0);
+  Wr32(b.data(), 0x0A324655u); Wr32(b.data() + 4, 0x9E5D5157u); Wr32(b.data() + 8, 0x2000);
+  Wr32(b.data() + 12, addr); Wr32(b.data() + 16, 256); Wr32(b.data() + 20, no); Wr32(b.data() + 24, count);
+  Wr32(b.data() + 28, 0xADA52840u); Wr32(b.data() + 508, 0x0AB16F30u);
+  for (int i = 0; i < 256; ++i) b[32 + i] = fill;
+  return b;
+}
+}  // namespace
+
+TEST(SlimeVrFlashTest, SoftDeviceEndReadsTheInfoStruct) {
+  std::vector<uint8_t> cur;
+  for (uint32_t a = 0x1000; a < 0x4000; a += 256) {
+    auto b = Block(a, 0, 0, 0xFF);
+    if (a == 0x3000) { Wr32(b.data() + 32 + 4, 0x51B1E5DBu); Wr32(b.data() + 32 + 8, 0x23000); }
+    cur.insert(cur.end(), b.begin(), b.end());
+  }
+  uint32_t end = 0;
+  ASSERT_TRUE(SoftDeviceEnd(cur, &end));
+  EXPECT_EQ(end, 0x23000u);
+  cur[32 * 512 + 32 + 4] = 0;   // magic gone: no SoftDevice
+  EXPECT_FALSE(SoftDeviceEnd(cur, &end));
+  EXPECT_FALSE(SoftDeviceEnd({}, &end));
+}
+
+TEST(SlimeVrFlashTest, AddSoftDeviceJumpCopiesTheStubVectors) {
+  std::vector<uint8_t> img;
+  for (auto b : {Block(0x27000, 0, 3, 0xAA), Block(0x27100, 1, 3, 0xBB), Block(0x8E000, 2, 3, 0xCC)}) img.insert(img.end(), b.begin(), b.end());
+  std::string err;
+  auto same = img;
+  ASSERT_TRUE(AddSoftDeviceJump(&same, 0x27000, &err));
+  EXPECT_EQ(same, img);
+  EXPECT_FALSE(AddSoftDeviceJump(&same, 0x28000, &err));
+  ASSERT_TRUE(AddSoftDeviceJump(&img, 0x23000, &err));
+  ASSERT_EQ(img.size(), 4u * 512);
+  EXPECT_EQ(Rd32(img.data() + 12), 0x23000u);
+  EXPECT_EQ(img[32], 0xAA);
+  for (uint32_t i = 0; i < 4; ++i) {
+    EXPECT_EQ(Rd32(img.data() + i * 512 + 20), i);
+    EXPECT_EQ(Rd32(img.data() + i * 512 + 24), 4u);
+  }
+}

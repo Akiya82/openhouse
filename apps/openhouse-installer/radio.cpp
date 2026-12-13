@@ -928,7 +928,7 @@ std::vector<NekoVrRadio> FindNekoVrRadios(const std::vector<std::string>& stock,
     add(kValve, 0x2104, r);
   }
   for (const auto& d : dongles) {
-    // 1A86:8091 is also WCH's generic CH334 hub: another board's dongle isn't a radio. One that didn't answer (no
+    // The receiver hubs are generic (WCH CH334 1A86:8091, ...): another board's dongle isn't a radio. One that didn't answer (no
     // firmware read) is an Index or NekoVR build by its product string. (Board 0 can't say it: that's also the UF2 board's id.)
     const bool busy = d.firmware == 0 && (d.product == "Doorman Valve Index Radio" || d.product == "Doorman NekoVR Radio" ||
                                           d.product == "Doorman NekoVR Sync Radio");
@@ -939,7 +939,7 @@ std::vector<NekoVrRadio> FindNekoVrRadios(const std::vector<std::string>& stock,
     r.dongle = d;
     add(kDoormanVid, kDoormanPid, r);
   }
-  // Both hubs are generic WCH parts too: a receiver has 4 or 7 radios behind one, a headset at most 2 (Index, Beyond,
+  // All three hubs are generic parts: a receiver has 4 or 7 radios behind one, a headset at most 2 (Index, Beyond,
   // Pimax). 3 still holds while one radio of a 4-radio receiver is away restarting.
   // One entry per hub port: the three scans can catch a radio in two states. The later list wins (a bootloader or
   // Doorman over the app it just left).

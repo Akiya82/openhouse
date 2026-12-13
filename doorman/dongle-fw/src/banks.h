@@ -10,7 +10,8 @@
    one, which then wins over the banks.
 
    Layouts: "std" (MBR only: Nordic DFU boards and the Pro Micro "nosd" build): stub at 0x1000, banks at
-   0x10000 / 0x70000. "sd" (Pro Micro with the SoftDevice area kept): stub at 0x26000, banks at 0x30000 /
+   0x10000 / 0x70000. "sd" (Pro Micro with the SoftDevice area kept): stub at 0x27000 (a smaller SoftDevice
+   jumps to its own end, where the installer puts the stub's vector table), banks at 0x30000 /
    0x8E000, ending at the pairing page (0xEC000). "833_uf2" (nRF52833, MBR only): stub at 0x1000, banks at
    0x10000 / 0x30000. "833_sd" (nRF52833 with S140 7.3.0, up to 0x27000): stub at 0x27000, banks at
    0x32000 / 0x48000, ending below the pairing page (0x5F000). "valve" (the Index HMD and NekoVR receiver radios, Valve's

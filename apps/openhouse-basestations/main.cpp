@@ -475,7 +475,7 @@ struct Station {
 
 // A station's room base: 2.0 by name (the serial itself), 1.0 by the last 4 digits of its ID ("HTC BS 92DC40"
 // is the station whose ID ends in DC40), as ShayBox's library matches them.
-std::string LinkOf(const Station& s, const std::vector<RoomBase>& bases) {
+std::string LinkOf(const Station& s, const std::vector<RoomBase>& bases, const std::vector<std::string>& known) {
   // linked before (and saved in the room map): by that name
   for (const auto& b : bases)
     if (!b.bluetooth.empty() && b.bluetooth == s.name) return b.serial;
@@ -485,6 +485,11 @@ std::string LinkOf(const Station& s, const std::vector<RoomBase>& bases) {
         Upper(s.name.substr(s.name.size() - 4)) == Upper(b.serial.substr(b.serial.size() - 4)))
       return b.serial;
   }
+  // A 1.0 station the room doesn't have (relearned while it was off): its ID from another room, SteamVR's
+  // included. Off, it can't be seen, so it never came back into the room; it can't be turned on without the ID.
+  if (s.version == 1 && s.name.size() >= 4)
+    for (const auto& k : known)
+      if (k.size() == 12 && Upper(s.name.substr(s.name.size() - 4)) == Upper(k.substr(8))) return k;
   return {};
 }
 
@@ -500,6 +505,10 @@ class Manager {
         if (x.is_object() && x.value("serial", std::string()).rfind("LHB-", 0) == 0)
           bases_.push_back({x.value("serial", std::string()), x.value("lh2", false), x.value("bluetooth", std::string()),
                             x.value("autoOn", true)});
+    known_.clear();
+    if (const auto k = j.find("known"); k != j.end() && k->is_array())
+      for (const auto& x : *k)
+        if (x.is_string() && x.get<std::string>().rfind("LHB-", 0) == 0) known_.push_back(x.get<std::string>());
     autoPower_ = j.value("autoPower", true);
     noAutoOn_.clear();
     if (const auto n = j.find("noAutoOn"); n != j.end() && n->is_array())
@@ -507,7 +516,7 @@ class Manager {
         if (x.is_string()) noAutoOn_.insert(x.get<std::string>());
     if (j.value("autoOn", false)) autoOn_ = true;
     if (!manage_ || !autoPower_) autoOn_ = false;
-    for (auto& s : stations_) s.serial = LinkOf(s, bases_);
+    for (auto& s : stations_) s.serial = LinkOf(s, bases_, known_);
     chase_.Config(manage_, autoPower_, Unchecked());
     if (manage_ && !scanned_) scanDue_ = Clock::now();
 #ifndef _WIN32
@@ -802,7 +811,7 @@ class Manager {
       }
 #endif
       s.handle = found[i];
-      s.serial = LinkOf(s, bases_);
+      s.serial = LinkOf(s, bases_, known_);
       // what was last done to it stays shown
       for (const auto& old : stations_)
         if (old.id == s.id) { s.action = old.action; s.ok = old.ok; s.error = old.error; }
@@ -969,7 +978,7 @@ class Manager {
       for (const auto& r : bases_) if (r.serial == serial) b = r;
       unchecked.push_back(b);
     }
-    return LinkOf(s, unchecked);
+    return LinkOf(s, unchecked, {});
   }
   // What an unchecked station is known by in the chase: its room serial, and its id.
   std::set<std::string> Unchecked() const {
@@ -1031,6 +1040,7 @@ class Manager {
   Handle adapter_ = 0;
   std::string adapterInfo_, error_;
   std::vector<RoomBase> bases_;
+  std::vector<std::string> known_;   // every room's stations (config "known"): a 1.0 one's ID
   std::vector<Station> stations_;
   bool manage_ = false, scanned_ = false, scanning_ = false, autoOn_ = false, dirty_ = true, waking_ = false;
   bool autoOnRetrying_ = false, autoPower_ = true;

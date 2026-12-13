@@ -34,7 +34,7 @@ class Ui {
   void SaveSettings();
 
  private:
-  enum class Page { Overview, Slots, Paired, Radio, Channels, Timing, Repeater, Firmware, About };
+  enum class Page { Overview, Slots, Paired, Radio, Channels, Timing, Repeater, Firmware, Testing, About };
   void Sidebar(float height);
   void StatusBar();
   void Overview(const DongleState& d);
@@ -64,6 +64,7 @@ class Ui {
   void TimingDevices(const DongleState& d);
   void TimingForRepeater(const DongleState& d);
   void Repeater(const DongleState& d);
+  void Testing(const DongleState& d);
   void RepeaterMain(const DongleState& d);
   void RepeaterSelf(const DongleState& d);
   void RepeaterSpare(const DongleState& d);

@@ -122,6 +122,14 @@ class RoomMap {
     }
     return out;
   }
+  // Every room's stations (SteamVR's imported ones too): a 1.0 station's full ID, which turning it on over Bluetooth
+  // needs, for one the latest room doesn't have (a room relearned without it, while it was off).
+  std::vector<uint32_t> AllRoomBases() const {
+    std::set<uint32_t> out;
+    for (const auto& r : rooms_)
+      for (const auto& [serial, b] : r.bases) out.insert(serial);
+    return {out.begin(), out.end()};
+  }
   uint64_t Revision() const { return revision_; }
   bool Dirty() const { return dirty_; }
   void ClearDirty() { dirty_ = false; }

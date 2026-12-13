@@ -414,6 +414,8 @@ class Session {
     std::string bluetoothName;
   };
   virtual std::vector<KnownBase> KnownRoomBases() const { return {}; }
+  // Every room's stations ("LHB-XXXXXXXX"), the latest room's or not.
+  virtual std::vector<std::string> AllRoomBases() const { return {}; }
   virtual void SetBaseBluetooth(const std::string& serial, const std::string& name, const std::string& id) {
     (void)serial; (void)name; (void)id;
   }

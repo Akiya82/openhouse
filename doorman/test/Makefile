@@ -2,7 +2,7 @@
 # arm-none-eabi-gcc and Python's unicorn. run.sh runs everything on a capture.
 #   make            host tools: codec_roundtrip, cycle_sim, emu/batch_ref
 #   make emu        the radio's batch path for the Cortex-M4 (build/radio_batch.elf / .bin)
-#   make check      hop_test: the dongle's link.c hopping on the host (CI runs it)
+#   make check      hop_test: the dongle's link.c hopping on the host (CI runs it; with link keys, AU_KEYS, so they stay tested)
 B = build
 COMMON = ../common
 CC ?= cc
@@ -23,7 +23,7 @@ $(B)/board_nosd.h: ../boards/nosd.json ../tools/boards.py
 	python3 ../tools/boards.py header nosd $@
 $(B)/hop_test: hop_test.c stub/nrf.h $(COMMON)/ohauth.h ../dongle-fw/src/link.c ../dongle-fw/src/dongle.h ../dongle-fw/src/banks.h $(HDRS) $(B)/board_nosd.h
 	@mkdir -p $(B)
-	$(CC) $(HOSTFLAGS) -Wno-int-to-pointer-cast -Wno-pointer-to-int-cast -Istub -I../third_party/monocypher -include $(B)/board_nosd.h $< ../third_party/monocypher/monocypher.c -o $@
+	$(CC) $(HOSTFLAGS) -DAU_KEYS -Wno-int-to-pointer-cast -Wno-pointer-to-int-cast -Istub -I../third_party/monocypher -include $(B)/board_nosd.h $< ../third_party/monocypher/monocypher.c -o $@
 
 $(B)/%: %.c $(HDRS)
 	@mkdir -p $(B)

@@ -1,6 +1,6 @@
 # NekoVR receivers: Doorman over USB
 
-NekoVR sells multi-radio SteamVR receivers: several nRF52840 radios behind a WCH USB hub (VID `1A86`), each
+NekoVR sells multi-radio SteamVR receivers: several nRF52840 radios behind a USB hub (WCH `1A86:8091`/`809E`, or Terminus `1A40:0201`), each
 running Valve's bootloader and NekoVR's build of Valve's radio app. Facts from hardware tests on `xpc` (Windows)
 on 2026-12-04/05/06, plus checks against SteamVR's files and the installer code (2026-12-06). Work items:
 `nekovr-todo.md`.
@@ -10,17 +10,19 @@ on 2026-12-04/05/06, plus checks against SteamVR's files and the installer code 
 - Valve's signing key isn't needed: the bootloader accepts our init packet (SDK 15.2 signature flaw,
 `index-radio.md`), and Doorman runs on these radios.
 - Through NekoVR's hub the transfer must be paced (PRN 1, ≤256 B writes). The installer does this since #206.
-- NekoVR's app can't be read over USB (no read opcode); the only backup path is SWD, untried. "Restore" puts Valve's Index app on, not NekoVR's.
+- We have NekoVR's synced radio app (1619830293, `doorman/valve_radio/`), from NekoVR's creator, with permission to use it
+for restoring only. Restore puts it back on a synced receiver's radios, and SteamVR's `gd_*_dfu.zip` on an Index HMD one's.
 - All 8 radios read (the 7-radio board's 7, plus `03A54FC33C`) carried the same NekoVR app: version **1619830293**, 172672 B.
 The 4-radio board's other 3 were overwritten on 12-05 without being read.
 
 ## Hardware
 
 
-| Receiver | Hub         | Radios (USB serial = chip id + `-<hub port>YX`)                                                                              | State on 12-06                                    |
+| Receiver | Hub         | Radios (USB serial = chip id + `-<hub port>YX`)                                                                              | State on 12-06 (unless dated)                     |
 | -------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
 | 4-radio  | `1A86:8091` | `41A64725E3-1YX`, `80B35AB0E0-2YX`, `03A54FC33C-3YX`, `C7B270B866-4YX`                                                       | all 4 on Doorman (Index build), NekoVR's app gone |
 | 7-radio  | `1A86:809E` | `C8721E2F1C-1YX`, `4F2971C39E-2YX`, `45284669CE-3YX`, `C2AE2470CE-4YX`, `C26D2C22E3-5YX`, `49B3D968F0-6YX`, `48C794238F-7YX` | all 7 on NekoVR's app, never written              |
+| 7-radio  | `1A40:0201` | `4A11EF7036-1YX`, `4C70D54E83-2YX`, `8541FC6C3C-3YX`, `0C37B7B0E0-4YX`, `08BF30F170-5YX`, `0D2AB5278B-6YX`, `CEA7703C76-7YX` | 12-11: a user's, all 7 on NekoVR's app (from their USB device dump) |
 
 
 **On USB with NekoVR's app** (checked on all 7 radios of the 7-radio receiver, 12-06):
@@ -104,15 +106,16 @@ the main chip, the others 0.75 ms later; a tracker sends DATA every 1.5 ms. Kotl
 USB SOF (1 ms), with no wire.
 - That README doesn't name NekoVR, and nothing has been measured on NekoVR's board.
 
-## Doorman on these radios (installer code, `master` 90b005b + #225)
+## Doorman on these radios (installer code, `NekoVR-Hub-Addition` 0a443e3)
 
-- **Two Doorman builds** use the same single-image layout (`ld/app_idx.ld`, app at `0x26000`), and both drive
-no GPIO: no `led` and no `fem` in the board JSON, so `BOARD_HAS_LED` and `BOARD_HAS_FEM` are 0. They can't
-fight the sync lines, and they ignore them.
-  - Board 4 `idx`, "Doorman Valve Index Radio". This is what the 4-radio board runs today (checked 12-06).
-  - Board 23 `nekovr` (`doorman/boards/nekovr.json`, Makefile target `nekovr`), "Doorman NekoVR Radio".
-  The installer's NekoVR Flash uses it (`NekoImage()`). Not tested on hardware yet. Flash moves radios on the
-  Index build onto it.
+- **Three Doorman builds** (`doorman_boards.hpp`) use the Valve two-bank layout: a stub at `0x26000`
+(`ld/stub_valve.ld`), banks at `0x41000`/`0x89000`. None drives GPIO: no `led` and no `fem` in the board JSON, so
+`BOARD_HAS_LED` and `BOARD_HAS_FEM` are 0. They can't fight the sync lines, and they ignore them.
+  - Board 4 `idx`, "Doorman Valve Index Radio". This is what the 4-radio board ran on 12-06.
+  - Board 23 `nekovr` (`doorman/boards/nekovr.json`), "Doorman NekoVR Radio", for an Index HMD receiver.
+  - Board 24 `nekovr_sync` (`doorman/boards/nekovr_sync.json`), "Doorman NekoVR Sync Radio", for a synced receiver.
+  - The installer's NekoVR Flash uses `NekoImage(sync)`: 24 on a synced receiver, 23 on an Index HMD one. It moves
+  radios on another build onto it.
 - **DFU** (`lh::dfu::Flash`, `src/common/nordic_dfu.cpp`):
   - With an init packet (every Valve-bootloader flash), it uses PRN 1 and writes of at most 256 B, waiting
   for each CRC receipt.
@@ -125,12 +128,12 @@ fight the sync lines, and they ignore them.
   keeps a serial seen there.
 - **NekoVR page** (`ui.cpp`, `FlashNekoVrRadios`):
   - One radio at a time, each verified on its hub port (≤20 s) before the next.
-  - Flash checks Doorman, the firmware version and the `nekovr` build. Restore flashes SteamVR's
-  newest `gd_*_dfu.zip` (`gd_1558748372` today) and checks the radio comes back as `-RYB`.
+  - Flash checks the firmware version, the build (23 or 24), `NekoSync() == sync` and `Banked()`. Restore flashes
+  `valve-vr-radio-sync.bin` on a synced receiver and SteamVR's newest `gd_*_dfu.zip` on an Index HMD one, and
+  accepts the radio back as `-nYX` or `-RYB`. It fails up front if the sync image is missing (`ui.cpp:926`).
   - It stops at the first failure, and also when a flashed radio stays Busy.
-- **The 4-of-7 rule:** Flash reaches at most 4 radios per receiver, spread as far apart as possible: ports
-1, 3, 5, 7 on the 7-radio board. Restore reaches every Doorman radio; bootloader radios only through their own
-button (Restore all skips them).
+- **Reach:** Flash reaches every radio not on the right build. Restore reaches every Doorman radio; bootloader
+radios only through their own button (Restore all skips them).
 
 ## Synced is per receiver, not per radio (12-07)
 
@@ -143,7 +146,7 @@ version = refVersion`, SteamVR's 1558748372). With no valid app the bootloader s
 Safety), so that radio holds 1558748372 for good and reads as Index HMD. 12-04 on `03A54FC33C` shows it (14:22
 type 255, 14:24 Restore "accepted the lower version"); which event hit the 2/2 receiver isn't recorded.
 - **Rule** (`NekoVrReceiverSynced`, `lh::valve_radio::NekoSignVersion`): a receiver is synced when any radio on its
-hub runs board 24 (only installed on a radio that held 1619830293) or its bootloader holds 1619830293. The
+hub runs board 24 (it goes on any radio of a receiver judged synced, signed at ≥1619830293) or its bootloader holds 1619830293. The
 installer reads each reachable radio's bootloader once before Flash/Restore (an image of `"-"`: nothing written),
 one already in its bootloader too (an interrupted install leaves exactly that), and stops at the first synced one. A
 busy radio (SteamVR, the dongle manager) counts as board 24 by its product string "Doorman NekoVR Sync Radio". With
@@ -212,11 +215,7 @@ or restore then works. Nothing bricked in 2 stalls.
 - **The version rule** didn't block anything:
   - The bootloader took the stored version for both images.
   - With the app invalid, it also took the lower 1558748372.
-- **Restore ≠ original:** NekoVR's app needs their `.bin`, or an SWD read of a 7-radio-board radio (only if
-it isn't read-protected).
-  - The supply voltage isn't known. If the board feeds USB VBUS to VDDH, VDD comes from UICR REGOUT0 (erased
-  default 1.8 V); it may have its own 3.3 V regulator. Measure before wiring a 3.3 V probe.
-- **Don't flash the 7-radio board** if it's the only remaining copy of NekoVR's app.
+- **Restore is the original** on a synced receiver: it writes NekoVR's own app (`valve-vr-radio-sync.bin`).
 
 ## Tools (outside the repo)
 
@@ -244,6 +243,6 @@ They live in `~/nekoprobe/` (Linux) and `%USERPROFILE%\nekoprobe\` (`xpc`). On W
 
 ## Open questions
 
-- **NekoVR's app:** what exactly did they change (strap pins, single HID interface, sync)? Their `.bin`
-would answer that and give a true restore.
+- **NekoVR's app:** what exactly did they change (strap pins, single HID interface, sync)? Diff their `.bin`
+(`doorman/valve_radio/`) against Valve's `gd` build.
 

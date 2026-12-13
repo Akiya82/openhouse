@@ -4,46 +4,50 @@ msgstr ""
 "Language: tr\n"
 "X-Language-Name: Türkçe\n"
 
-#: apps/openhouse-installer/drives.cpp:196
+#: apps/openhouse-installer/drives.cpp:197
 msgid "it's too small to be base station firmware"
 msgstr "Base station firmware'i olamayacak kadar küçük"
 
-#: apps/openhouse-installer/drives.cpp:197
+#: apps/openhouse-installer/drives.cpp:198
 msgid "it's larger than the base station's 128 KiB flash"
 msgstr "Base station'ın 128 KiB'lık flash'ından büyük"
 
-#: apps/openhouse-installer/drives.cpp:205
+#: apps/openhouse-installer/drives.cpp:206
 msgid "its vector checksum is wrong (it isn't base station firmware)"
 msgstr "Vektör checksum'ı yanlış (base station firmware'i değil)"
 
-#: apps/openhouse-installer/drives.cpp:210
+#: apps/openhouse-installer/drives.cpp:211
 msgid "it would lock the base station's bootloader"
 msgstr "Base station'ın bootloader'ını kilitlerdi"
 
-#: apps/openhouse-installer/drives.cpp:220
-#: apps/openhouse-installer/drives.cpp:237
+#: apps/openhouse-installer/drives.cpp:221
+#: apps/openhouse-installer/drives.cpp:238
 msgid "couldn't open the base station's firmware.bin for writing"
 msgstr "Base station'ın firmware.bin dosyası yazmak için açılamadı"
 
-#: apps/openhouse-installer/drives.cpp:254
+#: apps/openhouse-installer/drives.cpp:255
 msgid "writing to the base station failed"
 msgstr "Base station'a yazılamadı"
 
-#: apps/openhouse-installer/drives.cpp:330
+#: apps/openhouse-installer/drives.cpp:331
 #, c-format
 msgid "couldn't read install.uf2 from %s"
 msgstr "%s içinden install.uf2 okunamadı"
 
-#: apps/openhouse-installer/drives.cpp:334
+#: apps/openhouse-installer/drives.cpp:335
 #, c-format
 msgid "invalid UF2 image in %s"
 msgstr "%s içindeki UF2 dosyası geçersiz"
 
-#: apps/openhouse-installer/drives.cpp:339
+#: apps/openhouse-installer/drives.cpp:347
+msgid "couldn't read where the SoftDevice ends (CURRENT.UF2); refusing to flash"
+msgstr "SoftDevice'ın bittiği yer okunamadı (CURRENT.UF2); yükleme yapılmıyor"
+
+#: apps/openhouse-installer/drives.cpp:354
 msgid "couldn't write to the dongle's drive"
 msgstr "Dongle'ın sürücüsüne yazılamadı"
 
-#: apps/openhouse-installer/drives.cpp:346
+#: apps/openhouse-installer/drives.cpp:361
 msgid "the UF2 drive stopped accepting firmware blocks"
 msgstr "UF2 sürücüsü firmware bloklarını almayı bıraktı"
 

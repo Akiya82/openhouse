@@ -2,46 +2,50 @@ msgid ""
 msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 
-#: apps/openhouse-installer/drives.cpp:196
+#: apps/openhouse-installer/drives.cpp:197
 msgid "it's too small to be base station firmware"
 msgstr ""
 
-#: apps/openhouse-installer/drives.cpp:197
+#: apps/openhouse-installer/drives.cpp:198
 msgid "it's larger than the base station's 128 KiB flash"
 msgstr ""
 
-#: apps/openhouse-installer/drives.cpp:205
+#: apps/openhouse-installer/drives.cpp:206
 msgid "its vector checksum is wrong (it isn't base station firmware)"
 msgstr ""
 
-#: apps/openhouse-installer/drives.cpp:210
+#: apps/openhouse-installer/drives.cpp:211
 msgid "it would lock the base station's bootloader"
 msgstr ""
 
-#: apps/openhouse-installer/drives.cpp:220
-#: apps/openhouse-installer/drives.cpp:237
+#: apps/openhouse-installer/drives.cpp:221
+#: apps/openhouse-installer/drives.cpp:238
 msgid "couldn't open the base station's firmware.bin for writing"
 msgstr ""
 
-#: apps/openhouse-installer/drives.cpp:254
+#: apps/openhouse-installer/drives.cpp:255
 msgid "writing to the base station failed"
 msgstr ""
 
-#: apps/openhouse-installer/drives.cpp:330
+#: apps/openhouse-installer/drives.cpp:331
 #, c-format
 msgid "couldn't read install.uf2 from %s"
 msgstr ""
 
-#: apps/openhouse-installer/drives.cpp:334
+#: apps/openhouse-installer/drives.cpp:335
 #, c-format
 msgid "invalid UF2 image in %s"
 msgstr ""
 
-#: apps/openhouse-installer/drives.cpp:339
+#: apps/openhouse-installer/drives.cpp:347
+msgid "couldn't read where the SoftDevice ends (CURRENT.UF2); refusing to flash"
+msgstr ""
+
+#: apps/openhouse-installer/drives.cpp:354
 msgid "couldn't write to the dongle's drive"
 msgstr ""
 
-#: apps/openhouse-installer/drives.cpp:346
+#: apps/openhouse-installer/drives.cpp:361
 msgid "the UF2 drive stopped accepting firmware blocks"
 msgstr ""
 

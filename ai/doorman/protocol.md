@@ -206,6 +206,9 @@ more than 7 devices the main names the 7 to listen to in each NEED, the ones tha
 * POLL flag `DML_F_SACK` (0x20): the dongle holds the answer that came after a lost one (seq ack+2) and
   delivers both in order when the lost one arrives; a radio that knows the flag resends only the lost one.
   Older radios resend both (the dongle drops the repeat).
+* POLL flag `DML_F_SACK2` (0x40, dongle 0x0051 only): the dongle also held seq ack+3. Dropped in 0x0052: when
+  the lost one came, all held answers were decoded inline in the exchange (~320-720 us each), which overran the
+  slot, moved the POLLs late and knocked dongles in step out of it. Radios 0x6A000035 / 0x0A000028 still take it.
 * Radio queue: batches queue up to 4 answers' worth; over that, light is dropped and IMU may still use the
   whole 1 KB. An answer closes the open batch only when nothing closed is waiting.
 * Light is also dropped once the oldest queued batch is older than 3 cycles (25 ms at least), so a lossy
@@ -276,7 +279,7 @@ and `doorman_link.py`. Older two-interface firmware isn't supported.
 | cmd | meaning |
 |---|---|
 | 0x01 | info: magic, fw version, variant (sd/nosd), WDT, app base, RESETREAS, uptime, device id, crash record, quick crashes, SoftDevice present |
-| 0x02 | USB counters: data bytes 12-15 reply enqueues including replacements, 16-19 max pending reply depth, 20-23 oldest replies dropped on queue overflow (little-endian u32, since boot). Counters are sampled before this reply is enqueued. From 0x0052 (u16 unless said, since boot): 24-25 TinyUSB asserts failed, 26-27 the last one's line (`dongle-fw.md`), 28-29 bus resets, 30-31 suspends, 32-35 deferred DMA starts (u32), 36-37 longest wait between `tud_task()` calls in ms (saturating). Sent unasked (seq 0) when the assert count rises, at most once a second |
+| 0x02 | USB counters: data bytes 12-15 reply enqueues including replacements, 16-19 max pending reply depth, 20-23 oldest replies dropped on queue overflow (little-endian u32, since boot). Counters are sampled before this reply is enqueued. From 0x0056 (u16 unless said, since boot): 24-25 TinyUSB asserts failed, 26-27 the last one's line (`dongle-fw.md`), 28-29 bus resets, 30-31 suspends, 32-35 deferred DMA starts (u32), 36-37 longest wait between `tud_task()` calls in ms (saturating). Sent unasked (seq 0) when the assert count rises, at most once a second |
 | 0x03 | echo |
 | 0x10 / 0x11 | enter the UF2 / serial DFU bootloader |
 | 0x12 | reset |
@@ -306,6 +309,7 @@ and `doorman_link.py`. Older two-interface firmware isn't supported.
 | 0x48 | forget a list entry (0x003B+) `[index]`: its slot (if it has one) is freed |
 | 0x49 | set a list entry's name (0x003B+) `[index][len][UTF-8, up to 43 B]` |
 | 0x4A | low latency (0x0051+) `[0 off / 1 on, 0xFF reads]` -> `[state][each slot's radio state, 0xFF unknown]`; RAM at once, flash once nothing is connected (role flags bits 2-3, nonzero = on) |
+| 0x4B | testing switches (0x0052+) `[DML_TST_* bits, 0xFF reads]` -> `[switches][each slot's radio state, 0xFF unknown]`; RAM only. 0x01 link keys off (moot since 0x0053: keys are off by default), and from 0x0054 / radios 0x6A000038 three changes that are off by default (as in 1.0.5) turned back on: 0x02 16-bit preamble for the Index family, 0x04 radios top up answers, 0x08 channel drop at 4 points (default 8). Radios 0x6A000036+ / 0x0A000029+ take air 'q' `[bits & 0x07]` -> `'q' [state]`, RAM only |
 
 Pairing list (dongle 0x003B+): up to 64 devices paired, the 10 slots each bound to one. A device keeps its slot. A
 paired device without one (a spare) takes a free slot, else the slot whose device has been off longest (3 s at

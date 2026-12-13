@@ -401,9 +401,12 @@ void MultiDisambiguator::PushOotx(Station& st, int slot, int bit) {
     st.mode = dyn.mode;
     st.multiN = dyn.multiN;
     st.multiSlot = dyn.multiSlot;
-    st.ootxStock = !dyn.multi;
+    // N=1: a lone station with the multi mode byte set sweeps as a stock one; handling it as
+    // a multi master dropped every other sweep as out of sequence and lost tracking.
+    const bool multi = dyn.multi && dyn.multiN >= 2;
+    st.ootxStock = !multi;
     if (dyn.multiN >= 2) stationCount_ = dyn.multiN;
-    if (dyn.multi && dyn.multiSlot != slot && dyn.multiSlot >= 0 && dyn.multiSlot < kMaxSlots)
+    if (multi && dyn.multiSlot != slot && dyn.multiSlot >= 0 && dyn.multiSlot < kMaxSlots)
       pendingShift_ = dyn.multiSlot - slot;
     if (dyn.multiAll) policyAll_ = true;
     if (learned_.size() < 8) learned_.push_back({cfg, dyn, ring.Bits()});
@@ -413,13 +416,13 @@ void MultiDisambiguator::PushOotx(Station& st, int slot, int bit) {
     char buf[160];
     snprintf(buf, sizeof buf, "multi: base %08X at relative slot %d, OOTX %s N=%d slot=%d%s round 0x%x\n", cfg.serial,
              slot, dyn.multi ? "multi" : "stock", dyn.multiN, dyn.multiSlot, dyn.multiAll ? " policy ALL" : "", dyn.multiMask);
-    if (active_ || dyn.multi) Log(buf);
-    if (!dyn.multi && layoutKnown_ && mode_ == Mode::Auto) {   // the stations were set back to stock
+    if (active_ || multi) Log(buf);
+    if (!multi && layoutKnown_ && mode_ == Mode::Auto) {   // the stations were set back to stock
       layoutKnown_ = false;
       active_ = false;
       Log("stations report stock mode: multi-station layout forgotten\n");
     }
-    if (dyn.multi && !active_ && mode_ == Mode::Auto) {
+    if (multi && !active_ && mode_ == Mode::Auto) {
       active_ = true;
       layoutKnown_ = true;
       Log("multi-station layout detected (OOTX mode byte)\n");

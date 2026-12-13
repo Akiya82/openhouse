@@ -267,7 +267,7 @@ Ui::Ui() : driver_(lh::telemetry::kDefaultPort) {
     const std::string p = page;
     page_ = p == "slots" ? Page::Slots : p == "paired" ? Page::Paired : p == "radio" ? Page::Radio : p == "channels" ? Page::Channels
           : p == "timing" ? Page::Timing : p == "repeater" ? Page::Repeater : p == "firmware" ? Page::Firmware
-          : p == "about" ? Page::About : Page::Overview;
+          : p == "testing" ? Page::Testing : p == "about" ? Page::About : Page::Overview;
   }
   channelPolicy_ = lh::doorman_channels::LoadPolicyFromSettings();
 }
@@ -472,6 +472,7 @@ void Ui::Draw(float width, float height) {
         case Page::Timing: Timing(d); break;
         case Page::Repeater: Repeater(d); break;
         case Page::Firmware: Firmware(d); break;
+        case Page::Testing: Testing(d); break;
         case Page::About: break;
       }
     }
@@ -617,7 +618,8 @@ void Ui::Sidebar(float height) {
                                {Page::Paired, TR("Paired devices"), Icon::Tracker},
                                {Page::Radio, TR("Radio"), Icon::Wireless},       {Page::Channels, TR("Channels"), Icon::Channels},
                                {Page::Timing, TR("Timing"), Icon::Timing},       {Page::Repeater, TR("Repeater"), Icon::Repeater},
-                               {Page::Firmware, TR("Firmware"), Icon::Chip},     {Page::About, TR("About"), Icon::About}};
+                               {Page::Firmware, TR("Firmware"), Icon::Chip},     {Page::Testing, TR("Testing"), Icon::Wrench},
+                               {Page::About, TR("About"), Icon::About}};
   const float rowHeight = ImGui::GetFrameHeight() * 1.3f;
   // Timing, Repeater: only for firmware that has them (asked from the dongle, DongleState)
   const bool extras = s.extras;
@@ -636,6 +638,7 @@ void Ui::Sidebar(float height) {
       continue;   // the rest is each radio's own (picked above)
     if ((item.page == Page::Timing || item.page == Page::Repeater) && !extras && page_ != item.page) continue;
     if (item.page == Page::Paired && !(cur && s.pairList) && page_ != item.page) continue;   // firmware 0x003B+
+    if (item.page == Page::Testing && !(cur && s.haveTesting) && page_ != item.page) continue;   // firmware 0x0052+
     if (lh::ui::NavItem(item.label, item.icon, page_ == item.page, rowHeight)) page_ = item.page;
     if (item.page == Page::Repeater && repeaterDot.w > 0) {
       const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
@@ -2800,6 +2803,59 @@ void Ui::StartReturn(const std::string& serial) {
 }
 
 // ---- the page ----
+
+// Testing (fw 0x0052+): switches that each turn off one recent protocol change, until the dongle restarts,
+// with each device's loss beside them so the effect shows as it happens.
+void Ui::Testing(const DongleState& d) {
+  Title(TR("Testing"), Icon::Wrench);
+  DongleStrip(d);
+  if (!d.haveTesting) { ImGui::TextDisabled(TR("Needs a dongle firmware update")); return; }
+  {
+    ImGui::TextDisabled(TR("Recent changes, off by default. Off again when the dongle restarts."));
+    struct Switch { uint8_t bit; const char* label; };
+    const Switch switches[] = {
+        {0x02, TR("Long preamble")},
+        {0x04, TR("Answer top-up")},
+        {0x08, TR("Earlier channel drop (4 %)")},
+    };
+    for (const auto& sw : switches) {
+      bool on = (d.testFlags & sw.bit) != 0;
+      if (ImGui::Checkbox(sw.label, &on))
+        if (const auto dongle = Current()) {
+          const uint8_t flags = uint8_t(on ? d.testFlags | sw.bit : d.testFlags & ~sw.bit);
+          dongle->SetTestFlags(flags, [this](bool ok, const std::string& msg) { Post(ok ? msg : lh::i18n::Fmt(TR("Failed: %s"), msg.c_str()), ok); });
+        }
+    }
+    const uint8_t radioWant = d.testFlags & 0x07;
+    double loss = 0;
+    int n = 0;
+    for (int k = 0; k < d.slotCount && k < kSlots; ++k)
+      if (d.slots[k].active && d.slots[k].lossPercent >= 0) { loss += d.slots[k].lossPercent; ++n; }
+    if (n) ImGui::TextColored(LossColor(loss / n), TR("Average loss: %.1f %%"), loss / n);
+    else ImGui::TextDisabled(TR("No devices connected"));
+    if (n && ImGui::BeginTable("testing", 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_SizingStretchProp)) {
+      ImGui::TableSetupColumn(TR("Device"));
+      ImGui::TableSetupColumn(TR("Loss"), ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 5);
+      ImGui::TableSetupColumn(TR("Radio"), ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 8);
+      ImGui::TableHeadersRow();
+      for (int k = 0; k < d.slotCount && k < kSlots; ++k) {
+        const auto& s = d.slots[k];
+        if (!s.active) continue;
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::TextUnformatted(DeviceLabel(s).c_str());
+        ImGui::TableNextColumn();
+        if (s.lossPercent >= 0) ImGui::TextColored(LossColor(s.lossPercent), "%.1f %%", s.lossPercent); else ImGui::TextDisabled("-");
+        ImGui::TableNextColumn();
+        const uint8_t got = d.testRadio[k];
+        if (got == 0xFF) ImGui::TextColored(kWarn, TR("Needs update"));
+        else if (got == radioWant) ImGui::TextColored(kGood, TR("Applied"));
+        else ImGui::TextDisabled(TR("Applying"));
+      }
+      ImGui::EndTable();
+    }
+  }
+}
 
 void Ui::Repeater(const DongleState& d) {
   Title(TR("Repeater"), Icon::Repeater);

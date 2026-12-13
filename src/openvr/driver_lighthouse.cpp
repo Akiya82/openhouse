@@ -2427,6 +2427,7 @@ class Provider : public IServerTrackedDeviceProvider {
     if (now - lastKnownBases_ >= 1.0 || knownBases_.empty()) {
       lastKnownBases_ = now;
       knownBases_ = session_ ? session_->KnownRoomBases() : std::vector<lh::Session::KnownBase>{};
+      allRoomBases_ = session_ ? session_->AllRoomBases() : std::vector<std::string>{};
     }
     nlohmann::json bases = nlohmann::json::array();
     std::set<std::string> listed;
@@ -2439,8 +2440,18 @@ class Provider : public IServerTrackedDeviceProvider {
     for (const auto& b : snapshot_.bases)
       if (b.serial.rfind("LHB-", 0) == 0 && !listed.count(b.serial))
         bases.push_back({{"serial", b.serial}, {"lh2", b.lh2}, {"bluetooth", ""}, {"autoOn", !baseSettings_.noAutoOn.count(b.serial)}});
-    baseList_ = bases;
     const nlohmann::json st = baseStations_->Status();
+    // 1.0 stations the helper linked through another room (AllRoomBases): managed like the room's, so they're
+    // turned on with it and lit, put back in the room.
+    if (const auto it = st.find("stations"); it != st.end() && it->is_array())
+      for (const auto& x : *it) {
+        const std::string serial = x.value("serial", std::string());
+        if (serial.rfind("LHB-", 0) != 0 || x.value("version", 0) != 1 || listed.count(serial)) continue;
+        bases.push_back({{"serial", serial}, {"lh2", false}, {"bluetooth", x.value("name", std::string())},
+                         {"autoOn", !baseSettings_.noAutoOn.count(serial)}});
+        listed.insert(serial);
+      }
+    baseList_ = bases;
     // Under Monado, a desktop notification while stations are turned on (under SteamVR the overlay shows a
     // SteamVR one: drivers can't).
     bool waking = st.value("waking", false);
@@ -2466,7 +2477,7 @@ class Provider : public IServerTrackedDeviceProvider {
       }
     // noAutoOn as well: with no room saved there are no bases, and the stations heard are matched against it.
     nlohmann::json config = {{"manage", baseSettings_.manage}, {"bases", bases}, {"autoPower", baseSettings_.autoPower},
-                             {"noAutoOn", baseSettings_.noAutoOn}};
+                             {"noAutoOn", baseSettings_.noAutoOn}, {"known", allRoomBases_}};
     // On at start: the first time management is on in this session, with power-up set.
     const bool autoOn = baseSettings_.manage && baseSettings_.autoPower && !baseAutoOnSent_;
     if (autoOn) config["autoOn"] = true;
@@ -2758,6 +2769,7 @@ class Provider : public IServerTrackedDeviceProvider {
   bool baseAutoOnSent_ = false;
   double lastBaseSettingsRead_ = -1, lastKnownBases_ = -1e9;
   std::vector<lh::Session::KnownBase> knownBases_;
+  std::vector<std::string> allRoomBases_;   // every room's stations (a 1.0 one's full ID for the helper)
   nlohmann::json baseList_ = nlohmann::json::array();   // the stations sent to the helper, for the overlay
   std::map<std::string, std::string> savedLinks_;
   bool wakingShown_ = false;   // links saved to the room map this session   // openhouse-updater started for an automatic radio update

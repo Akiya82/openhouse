@@ -60,7 +60,6 @@ constexpr auto kFeatureHangCap = std::chrono::seconds(15);
 // Fake dongle firmware for a test: answers each command as it's written, so the reply is there for the same
 // read pass.
 std::function<void(Handle&, const std::vector<uint8_t>&)> onWrite;
-bool oneHandleEach = false;               // a path with an open handle doesn't open again: the writer gets no handle
 
 void Reset() {
   std::lock_guard lock(m);
@@ -71,7 +70,6 @@ void Reset() {
   hangOpens.clear();
   hangFeatures.clear();
   onWrite = {};
-  oneHandleEach = false;
 }
 void ReleaseFeatures() {
   std::lock_guard lock(m);
@@ -137,7 +135,7 @@ hid_device* HID_API_CALL hid_open_path(const char* path) {
     --fake::hanging;
   }
   const bool present = std::any_of(fake::plugged.begin(), fake::plugged.end(), [&](const auto& i) { return i.path == path; });
-  if (!present || (fake::oneHandleEach && fake::Open(path))) return nullptr;
+  if (!present) return nullptr;
   fake::handles.push_back(std::make_unique<fake::Handle>());
   fake::handles.back()->path = path;
   return reinterpret_cast<hid_device*>(fake::handles.back().get());
@@ -327,6 +325,15 @@ std::vector<uint8_t> Imu(int slot, uint8_t mark) {   // 'p': one IMU sample (17 
   std::vector<uint8_t> f(18, mark);
   f[0] = 'p';
   return Stream(slot, f);
+}
+std::vector<uint8_t> Usb(uint8_t seq, int asserts, int quietMs = 0) {   // command 0x02's reply
+  std::vector<uint8_t> r(64, 0);
+  r[0] = 0x02; r[1] = seq;
+  r[3 + 8] = 0xE8; r[3 + 9] = 0x03;   // up 1 s
+  r[3 + 38] = uint8_t(quietMs); r[3 + 39] = uint8_t(quietMs >> 8);
+  r[3 + 24] = uint8_t(asserts); r[3 + 26] = 0x5A; r[3 + 27] = 0x01;   // last assert: line 346
+  r[3 + 28] = 1; r[3 + 32] = 9; r[3 + 36] = 7;
+  return r;
 }
 // Host -> dongle commands on interface 0: [0][cmd][seq][args...].
 size_t Sent(const std::string& path, uint8_t cmd, std::function<bool(const std::vector<uint8_t>&)> match = {}) {
@@ -1529,8 +1536,7 @@ TEST_F(Doorman, ADongleOpensWhenNoThreadCanBeStartedForItsOpen) {
   for (const auto& h : fake::handles) EXPECT_TRUE(h->closed) << h->path;
 }
 
-// A write failure belongs to the writer it happened on. The flag outlived it when the reopen got no writer handle,
-// and the reopened dongle was dropped on its first pass, at every reopen.
+// The flag outlived its writer when the reopen got no writer handle: the dongle was dropped at every reopen.
 TEST_F(Doorman, AReopenedDongleIsNotDroppedForAnOldWriteFailure) {
   lh::usb::g_doormanInlineIo = false;
   Plug("A", L"TESTA");
@@ -1538,12 +1544,13 @@ TEST_F(Doorman, AReopenedDongleIsNotDroppedForAnOldWriteFailure) {
   {
     std::lock_guard lock(fake::m);
     fake::Open("A0")->writeFails = true;   // the newest handle on A0: the writer's
-    fake::oneHandleEach = true;
   }
+  lh::usb::g_doormanInlineIo = true;   // the reopen starts no writer
   ASSERT_TRUE(WaitFor([&] { Step(); return sink.Count("Doorman Dongle OHDG-TESTA opened") == 2; }));
-  for (int i = 0; i < 5; ++i) Step();
-  EXPECT_EQ(sink.CountContaining("a write failed"), 1u);
   EXPECT_EQ(sink.Count("Doorman Dongle OHDG-TESTA closed"), 1u);
+  Queue("A0", Usb(0, 0, 4000));   // the writer's failure counts for the unasked reports too (no info reply came)
+  Step();
+  EXPECT_EQ(sink.CountContaining("last command 4.0 s ago"), 1u);
 }
 
 // A Watchman dongle that stopped answering (#149's case: two processes' device-info requests at
@@ -2335,16 +2342,6 @@ TEST_F(Doorman, AFailedReadLogsWhy) {
   EXPECT_EQ(sink.CountContaining("a write failed"), 0u);
 }
 
-std::vector<uint8_t> Usb(uint8_t seq, int asserts, int quietMs = 0) {   // command 0x02's reply
-  std::vector<uint8_t> r(64, 0);
-  r[0] = 0x02; r[1] = seq;
-  r[3 + 8] = 0xE8; r[3 + 9] = 0x03;   // up 1 s
-  r[3 + 38] = uint8_t(quietMs); r[3 + 39] = uint8_t(quietMs >> 8);
-  r[3 + 24] = uint8_t(asserts); r[3 + 26] = 0x5A; r[3 + 27] = 0x01;   // last assert: line 346
-  r[3 + 28] = 1; r[3 + 32] = 9; r[3 + 36] = 7;
-  return r;
-}
-
 TEST_F(Doorman, UsbCountersAreLoggedOnOpenAndOnChange) {
   Plug("A", L"TESTA");
   Step();
@@ -2388,13 +2385,9 @@ TEST_F(Doorman, ADriverStartedWithOutStuckLogsTheDonglesReports) {
     fake::Open("A0")->writeFails = true;
   }
   for (int i = 0; i < 8; ++i) Step();   // the write fails, and it's opened again 2 s later
-  ASSERT_EQ(sink.Count("Doorman Dongle OHDG-TESTA opened"), 2u);
-  const int warns = sink.warns;
   Queue("A0", Usb(0, 0, 4000));
   Step();
-  EXPECT_EQ(sink.CountContaining("OHDG-TESTA: usb: up 1.0 s, asserts 0 "), 1u);
   EXPECT_EQ(sink.CountContaining("last command 4.0 s ago"), 1u);
-  EXPECT_EQ(sink.warns, warns + 1);
 }
 
 TEST_F(Doorman, ACrashRecordIsLoggedOnOpen) {

@@ -112,9 +112,8 @@ ceiling ≈ 8 devices per dongle (needs `DML_SLOTS` and the USB split changed); 
 * Telling a closed dongle's cases apart in a log: assert line 346 with `dma defers` rising is tinyusb #4059; an
   unasked `usb:` line (`last command 2.0 s ago`, then 4, 8 ...) with no new assert and `up` still counting is OUT
   stuck with TinyUSB healthy (the host side, or the DCD); nothing after `a read failed`, then a boot line with a
-  small `up`, is a reset. A driver started with OUT already stuck (no info reply, version unknown) logs the unasked
-  lines only after its first `a write failed`; the gap doubles with no command to reset it, so the next line can
-  take as long as the dongle has already been stuck.
+  small `up`, is a reset. A driver started with OUT already stuck (no info reply) logs the unasked lines only after its
+  first `a write failed`, and the next can take as long as the dongle has already been stuck.
 * Updating TinyUSB: these lines move. Update this table with it (`grep -n TU_ASSERT` over the files in the Makefile).
 
 ## Kuroshin dongle (nRF52840, Nordic SDK open USB bootloader)

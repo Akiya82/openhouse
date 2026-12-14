@@ -82,6 +82,28 @@ TEST(TrackerCore, SyntheticBootstrapOpticalImuAndLoss) {
   EXPECT_EQ(tracker.Pose()->status, lh::TrackingStatus::Lost);
 }
 
+// A device that never converges (live: an idle original Vive headset) ran leave-one-out
+// on every frame and multi-start about once a second, starving the USB thread.
+TEST(TrackerCore, ANeverConvergingDeviceRetriesTheCostlySolvesRarely) {
+  const auto model = Object();
+  lh::LighthouseDirect tracker(model);
+  tracker.SetImprovements(true, 0);
+  lh::BaseConfig base;
+  base.valid = true; base.serial = 123; base.cal.resize(14);
+  tracker.OnBaseConfig(base, {});
+  size_t solves = 0;
+  for (int step = 0; step < 120 * 20; ++step) {  // 20 s
+    auto f = Frame(model, step);
+    for (size_t i = 0; i < f.samples.size(); ++i) f.samples[i].angle += (i % 2 ? 0.01 : -0.01) * (step % 3 + 1);
+    tracker.OnFrame(f);
+    if (step == 120 * 8) solves = tracker.FallbackSolves();
+  }
+  EXPECT_FALSE(tracker.Bootstrapped());
+  EXPECT_GT(solves, 2u);  // it does retry
+  // Backed off by 8 s: leave-one-out every 2 s, multi-start every 8 s or more (it was every frame).
+  EXPECT_LE(tracker.FallbackSolves() - solves, 12 / 2 + 12 / 8 + 2u);
+}
+
 TEST(TrackerCore, AddsASecondaryBaseWithoutChangingPrimaryFrame) {
   const auto model = Object();
   lh::LighthouseDirect tracker(model);

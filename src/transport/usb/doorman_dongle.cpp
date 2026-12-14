@@ -37,6 +37,7 @@ constexpr uint8_t kCmdChannels = 0x27, kCmdHopTuning = 0x30, kCmdHome = 0x36, kC
 constexpr size_t kNameMax = 59;   // what the dongle keeps (link.c DML_NAME_MAX): 43 from 0x003B (its pairing list)
 size_t NameMax(int firmware) { return firmware >= 0x003B ? 43 : kNameMax; }
 constexpr uint8_t kCmdRole = 0x3F, kCmdRepStatus = 0x3D, kCmdRelay = 0x3E, kCmdSync = 0x44;   // repeaters (ai/doorman/protocol.md)
+constexpr uint8_t kCmdUsbStats = 0x02;   // the dongle's own USB counters (not kCmdStats, a slot's link)
 constexpr uint8_t kCmdDown = 0x21, kCmdStats = 0x23, kCmdPair = 0x24, kCmdSlots = 0x25, kCmdLive = 0x29, kCmdIdent = 0x2A;
 
 uint32_t Rd32(const uint8_t* p) { uint32_t v; std::memcpy(&v, p, 4); return v; }
@@ -338,6 +339,7 @@ bool DoormanDongle::TakeOpened() {
   satTotals_ = slotTotals_[0] = slotTotals_[1] = heardTotals_ = {};
   repPage0_ = repInWindow_ = false;
   syncSeq_ = syncMode_ = -1; nextSync_ = 0; haveSync_ = false;
+  logBoot_ = true; usbLogged_ = {-1, -1, -1, -1};
   log_(LogLevel::Info, "Doorman Dongle " + serial_ + " opened");
   return true;
 }
@@ -346,7 +348,6 @@ bool g_doormanInlineIo = false;
 
 void DoormanDongle::StartWriter() {
   writerStop_ = false;
-  writeFailed_ = false;
   writer_ = std::thread([this] {
     for (;;) {
       std::array<uint8_t, 65> buf;
@@ -370,6 +371,7 @@ void DoormanDongle::StopWriter() {
     }
     writeCv_.notify_all();
     writer_.join();
+    writeFailed_ = false;   // here, not at the next start: a reopen that gets no writer handle starts none
   }
   if (writeDev_) hid_close(writeDev_);
   writeDev_ = nullptr;
@@ -436,6 +438,8 @@ void DoormanDongle::Send(uint8_t cmd, const uint8_t* args, size_t n) {
     }
     writeCv_.notify_one();
   } else if (hid_write(dev_, buf.data(), buf.size()) < 0) {
+    outSuspect_ = true;
+    log_(LogLevel::Warn, "Doorman Dongle " + serial_ + ": a write failed (" + Narrow(hid_error(dev_)) + ")");
     Drop();
   }
 }
@@ -465,7 +469,12 @@ void DoormanDongle::SetHopTuning(const DoormanChannelPolicy::HopTuning& tuning) 
 
 void DoormanDongle::Pump(double now) {
   if (!dev_ && !TakeOpened()) return;   // the transport opens it again when it's listed again
-  if (writeFailed_) { Drop(); return; }   // unplugged: the writer saw it first
+  if (writeFailed_) {   // unplugged, or OUT stuck: the writer saw it first
+    outSuspect_ = true;
+    log_(LogLevel::Warn, "Doorman Dongle " + serial_ + ": a write failed (" + Narrow(hid_error(writeDev_)) + ")");
+    Drop();
+    return;
+  }
   for (int i = 0; i < slotCount_; ++i) RunRadioUpdate(i, now);
   if (watchChannels_ && firmware_ >= 0x002F && now >= nextChannels_) {
     nextChannels_ = now + 2.0;   // the dongle's own round
@@ -558,6 +567,7 @@ void DoormanDongle::Pump(double now) {
   if (now >= nextLinkLog_) {           // each connected slot's link over the last 30 s, for logs sent in by users
     const bool first = nextLinkLog_ == 0;
     nextLinkLog_ = now + 30;
+    if (firmware_ >= 0x0056) Send(kCmdUsbStats, nullptr, 0);
     std::string line;
     for (int i = 0; i < kSlots; ++i) {
       Slot& s = slots_[i];
@@ -732,7 +742,11 @@ void DoormanDongle::Pump(double now) {
     return n[cur] >= 0;
   };
   for (auto* d : devs_)
-    if (d && !drain(d)) { Drop(); return; }
+    if (d && !drain(d)) {   // unplugged or reset, as a rule
+      log_(LogLevel::Warn, "Doorman Dongle " + serial_ + ": a read failed (" + Narrow(hid_error(d)) + ")");
+      Drop();
+      return;
+    }
 }
 
 void DoormanDongle::OnReport(double t, const uint8_t* r, int n, bool last) {
@@ -886,6 +900,7 @@ void DoormanDongle::OnReport(double t, const uint8_t* r, int n, bool last) {
     }
   } else if (r[0] == kCmdInfo && n >= 64 && std::memcmp(r + 3, "OHDG", 4) == 0) {
     slotCount_ = r[63] >= 1 && r[63] <= kSlots ? r[63] : 8;
+    outSuspect_ = false;   // it took a command
     board_ = r[3 + 57];   // 0 from firmware before 0x002A: 8 slots
     const int firmware = r[7] | r[8] << 8;
     if (firmware != firmware_) {
@@ -896,6 +911,37 @@ void DoormanDongle::OnReport(double t, const uint8_t* r, int n, bool last) {
                     DongleOutdated(firmware) ? " (not this openhouse's; the Doorman Firmware Updater installs it)" : "");
       log_(DongleOutdated(firmware) ? LogLevel::Warn : LogLevel::Info, "Doorman Dongle " + serial_ + b);
       if (firmware >= 0x002C) Send(kCmdRadios, nullptr, 0);   // the radios it remembers, devices off too
+    }
+    if (std::exchange(logBoot_, false)) {   // each open: did it reset or crash (a stuck dongle doesn't)
+      static const char* const kCrash[] = {"?", "hard fault", "memory fault", "bus fault", "usage fault", "watchdog", "hang"};
+      const uint32_t crashes = Rd32(d + 28), type = Rd32(d + 32);
+      char b[200];
+      int k = std::snprintf(b, sizeof b, ": up %.1f s, reset reason 0x%X", Rd32(d + 16) / 1000.0, unsigned(Rd32(d + 12)));
+      if (crashes)
+        k += std::snprintf(b + k, sizeof b - k, ", crashes %u (last: %s at pc 0x%08X lr 0x%08X)", unsigned(crashes),
+                           kCrash[type < 7 ? type : 0], unsigned(Rd32(d + 36)), unsigned(Rd32(d + 40)));
+      if (d[58]) std::snprintf(b + k, sizeof b - k, ", safe mode");
+      log_(LogLevel::Info, "Doorman Dongle " + serial_ + b);
+      if (firmware >= 0x0056) Send(kCmdUsbStats, nullptr, 0);
+    }
+  } else if (r[0] == kCmdUsbStats && r[2] == 0 && n >= 45 &&
+             (r[1] ? firmware_ >= 0x0056 : outSuspect_ || (firmware_ >= 0x0056 && !logBoot_))) {
+    // Polled: logged when a counter changed. Sent unasked (seq 0: an assert failed, or the dongle stopped getting
+    // commands): always logged. Its uptime tells a dongle that didn't reset when the info reply can't be asked for.
+    // An unasked one counts after this open's info reply: before it, it may be one left from before the open (Linux
+    // reads none while the dongle is closed). With no info reply (OUT stuck), it counts once a write failed: only
+    // 0x0056+ sends seq 0.
+    const auto u16 = [&](int k) { return d[k] | d[k + 1] << 8; };
+    const std::array<int, 4> u = {u16(24), u16(28), u16(30), u16(36)};   // asserts, resets, suspends, longest gap
+    if (r[1] == 0 || u != usbLogged_) {
+      const uint32_t quiet = Rd32(d + 38);   // ms since its last command
+      const bool warn = u[0] > std::max(usbLogged_[0], 0) || quiet >= 2000;
+      usbLogged_ = u;
+      char b[240];
+      std::snprintf(b, sizeof b, ": usb: up %.1f s, asserts %d (last line %d), resets %d, suspends %d, dma defers %u, "
+                    "longest task gap %d ms, last command %.1f s ago", Rd32(d + 8) / 1000.0,
+                    u[0], u16(26), u[1], u[2], unsigned(Rd32(d + 32)), u[3], quiet / 1000.0);
+      log_(warn ? LogLevel::Warn : LogLevel::Info, "Doorman Dongle " + serial_ + b);
     }
   } else if (r[0] == kCmdChannels && r[2] == 0 && n >= 37) {
     ChannelReport c;

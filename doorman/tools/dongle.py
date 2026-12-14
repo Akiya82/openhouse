@@ -356,6 +356,8 @@ def main():
     elif c == "stats":
         h = open_dev(); st, d = cmd(h, 0x02)
         print(dict(zip("usb_rx usb_tx uptime_ms".split(), struct.unpack_from("<3I", d))))
+        print(dict(zip("asserts last_assert_line bus_resets suspends dma_defers max_task_gap_ms ms_since_command".split(),   # 0 before 0x0056
+                       struct.unpack_from("<4HIHI", d, 24))))
         for k in range(6):
             s = slot_stats(h, k)
             if s["polls"]: print(f"slot {k}:", s)

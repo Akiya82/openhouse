@@ -70,6 +70,22 @@ inline void ParseSlimeVrInfo(const std::string& text, std::string* board, std::s
   if (complete) *complete = gotBoard && gotTarget;
 }
 
+// Without a manual board choice, never let the order of kBoards decide between conflicting identifiers.
+inline const lh::doorman_boards::Board* AutoDetectBoard(const std::string& board, const std::string& target) {
+  if (board.empty() || target.empty() || !lh::doorman_boards::SlimeVrUnsupportedReason(board, target).empty()) return nullptr;
+  const auto* fromBoard = lh::doorman_boards::BySlimeVrBoard(board, "");
+  const auto* fromTarget = lh::doorman_boards::BySlimeVrBoard("", target);
+  if (fromBoard && fromTarget && fromBoard->id != fromTarget->id) return nullptr;
+  const auto* match = fromBoard ? fromBoard : fromTarget;
+  if (!match) return nullptr;
+
+  // A Zephyr Target can qualify the board with its SoC (board/nrf52833/uf2).
+  const std::string path = "/" + Upper(Trim(target)) + "/";
+  if ((path.find("/NRF52833/") != std::string::npos && std::strcmp(match->soc, "nrf52833") != 0) ||
+      (path.find("/NRF52840/") != std::string::npos && std::strcmp(match->soc, "nrf52840") != 0)) return nullptr;
+  return match;
+}
+
 // UF2 SoftDevice layout validation: requires INFO_UF2.TXT to report SoftDevice status (present or not, any
 // version) and an exact (boardId, softDevice) firmware variant to exist (no silent fallback).
 inline bool ValidateUf2Layout(int boardId, const std::string& description,

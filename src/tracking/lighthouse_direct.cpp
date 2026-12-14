@@ -255,9 +255,7 @@ bool BootstrapPoseInRange(const solver::Pose& pose) {
 // misses the stock convergence test, retry without each sensor in turn and keep
 // the best result that converges under the unchanged stock threshold. The
 // dropped sensor is removed from `older` too, so the velocity solve matches.
-// The retry costs one solve per sensor (~33 for a headset); a device that never
-// converges ran it on every frame and starved the USB thread, so it is gated per
-// base by `last`/`wait` (0.25 s doubling to 2 s, reset when it converges).
+// One solve per sensor (~33 for a headset), so it is rate-limited per base (RetryDue, max 2 s).
 solver::Result SolveBootstrap(const TrackedObjectModel& model, const BaseConfig& base,
                               std::vector<OpticalSample>* newer, std::vector<OpticalSample>* older,
                               double time, double& last, double& wait, size_t* tries) {
@@ -300,11 +298,9 @@ bool LighthouseDirect::Bootstrap(const OpticalFrame& frame, const BaseConfig& ba
   if (!history.Select(&older, &newer)) return false;
   ++bootstrapAttempts_;
   const double time = newer.front().time + newer.front().width * 0.5;
-  double& lastLeaveOneOut = lastLeaveOneOut_[base.serial];
-  double& leaveOneOutWait = leaveOneOutWait_[base.serial];
   if (slots_[0] && CanSwitchPrimary(base.serial)) {
     if (!PredictTo(time)) return false;
-    const auto solved = SolveBootstrap(model_, base, &newer, &older, time, lastLeaveOneOut, leaveOneOutWait, &fallbackSolves_);
+    const auto solved = SolveBootstrap(model_, base, &newer, &older, time, lastLeaveOneOut_[base.serial], leaveOneOutWait_[base.serial], &fallbackSolves_);
     if (solved.status != 0 || !std::isfinite(solved.cost) ||
         !std::all_of(solved.pose.p.begin(), solved.pose.p.end(), [](double v) { return std::isfinite(v); }) ||
         !std::all_of(solved.pose.q.begin(), solved.pose.q.end(), [](double v) { return std::isfinite(v); })) return false;
@@ -323,13 +319,13 @@ bool LighthouseDirect::Bootstrap(const OpticalFrame& frame, const BaseConfig& ba
     while (!imu_.empty() && imu_.front().time < time) imu_.pop_front();
     return true;
   }
-  auto solved = SolveBootstrap(model_, base, &newer, &older, time, lastLeaveOneOut, leaveOneOutWait, &fallbackSolves_);
+  auto solved = SolveBootstrap(model_, base, &newer, &older, time, lastLeaveOneOut_[base.serial], leaveOneOutWait_[base.serial], &fallbackSolves_);
   // The stock start failed: try every start, backing off from 0.25 s per base (not stock;
   // see solver::SolveMultiStart). An ambiguous fit is not taken.
   if (solved.status == 1 && !slots_[0] && multiStart_) {
     double& wait = multiStartWait_[base.serial];
-    // Backs off to 30 s while it keeps failing: each try is 70-140 ms on the USB thread
-    // for a headset that never bootstraps (live: an idle original Vive headset).
+    // Each try is 70-140 ms on the USB thread for a headset that never bootstraps
+    // (live: an idle original Vive headset).
     // shortcut: a device that never bootstraps still stalls every device once per 30 s
     // per base; move the solve off the session lock if that hitch matters.
     if (RetryDue(time, lastMultiStart_[base.serial], wait, 30.0)) {

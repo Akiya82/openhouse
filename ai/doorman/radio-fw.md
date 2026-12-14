@@ -133,6 +133,9 @@ controller rebooted.
   PPI channel 0, `rx_wake_us` (400) before the poll is due. Started from the main loop it needed more: 250 us lost
   1-3 %, 180 us half the polls.
 * The CPU sleeps (WFE, SEVONPEND) only while the receiver is off: sleeping with it on lost 30-40 % of the polls.
+  `idle_setup` runs after `radio_setup`/`spis_init` (they clear the INTENs that wake it) and turns off the NVIC
+  enables and PPI channels a bootloader left on (ch 27 moved CC[2]: no wake). Tracker 3.0 with sleep on reset
+  (DOG/LOCKUP) before this; not re-tested yet. Anomaly 109 (SPIS + sleep) is still open.
 * A short cycle left no room: so dongle 0x0055 never cycles faster than 2 ms (`MIN_CYCLE_US`, link.c). Alone on it, the
   controller: 141.6 -> 131.0 mA (497 polls/s). With three Tracker 1.0s beside it (~3.4 ms): 145 -> 133 mA. Loss 0.2-0.6 %.
   The Tracker 1.0 (nRF51) build doesn't sleep yet: not measured.

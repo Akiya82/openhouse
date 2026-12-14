@@ -937,11 +937,9 @@ static uint8_t max_resp = DML_MAXLEN;
    nRF51 radios were never measured. */
 static uint16_t rx_wake_us = 400;   /* air 'W' [4]: x10 us */
 #define RX_WAKE_US rx_wake_us
-#ifdef DML_IDX
-static uint8_t rx_sleep = 1, cpu_sleep = 3;
-#else
+/* Off until air 'W' turns them on: with several dongles in step on xpc (2026-12-13) 0x6A000039's sleep lost
+   30-55 % of the answers and devices kept dropping, from the stale wake time fixed in handle_poll(). */
 static uint8_t rx_sleep, cpu_sleep;
-#endif
 static int8_t tx_dbm = 4;
 #ifndef DML_MULTI
 static uint32_t rx_wake_at, rx_sleeps, rx_sleep_us;
@@ -1845,8 +1843,11 @@ __attribute__((noipa)) static void handle_poll(const uint8_t *p, int len)   /* n
 {
   uint8_t cyc = p[3];
 #ifndef DML_MULTI
-  if (have_cycle && (uint8_t)(cyc - last_cycle) == 1) {    /* the gap to the previous poll, one cycle */
-    const uint32_t gap = t_addr - t_last_poll;
+  const uint8_t cycles = (uint8_t)(cyc - last_cycle);
+  if (have_cycle && cycles >= 1 && cycles <= 8) {          /* the gap per cycle since the previous poll */
+    /* Across missed polls too: a cycle that got shorter while the receiver slept has its first poll missed, and
+       only ever measuring two polls in a row kept the old wake time, so every other poll was missed for good. */
+    const uint32_t gap = (t_addr - t_last_poll) / cycles;
     if (!poll_gap_min || gap < poll_gap_min) poll_gap_min = gap;
     else poll_gap_min += 2;                                /* ~0.4 ms/s back up after a cycle got longer */
   }

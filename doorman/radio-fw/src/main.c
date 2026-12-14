@@ -2035,8 +2035,11 @@ static void radio_poll(void)
   if (joined) {
     exchange_done();
 #ifndef DML_MULTI
-    if (rx_sleep && have_cycle && poll_gap_min > RX_WAKE_US + 100u && (int32_t)(t_last_poll + poll_gap_min - RX_WAKE_US - now_us()) > 60) {
-      rx_defer_at = rx_wake_at = t_last_poll + poll_gap_min - RX_WAKE_US;   /* the receiver stays off until then */
+    /* No later than the cycle the dongle announces (period/50 rounds down: early, never late): cycles that vary
+       from one to the next average out in poll_gap_min and could leave it long. */
+    const uint32_t gap = poll_gap_min < period_us ? poll_gap_min : period_us;
+    if (rx_sleep && have_cycle && gap > RX_WAKE_US + 100u && (int32_t)(t_last_poll + gap - RX_WAKE_US - now_us()) > 60) {
+      rx_defer_at = rx_wake_at = t_last_poll + gap - RX_WAKE_US;   /* the receiver stays off until then */
       rx_sleeps++; rx_sleep_us += rx_defer_at - now_us();
     }
 #endif

@@ -141,4 +141,5 @@ controller rebooted.
 * Off by default from 0x6A00003A. On 0x6A000039, with four dongles in step (their cycle changing every few seconds),
   devices lost 30-55 % of their answers and kept dropping: a cycle that got shorter had its first poll come while the
   receiver slept, and the wake time was only ever learned from two polls in a row, so every other poll was missed for
-  good. The gap is now measured across missed polls too; try it again with air `W` before turning it back on.
+  good. The gap is now measured across missed polls too (`doorman/test/poll_gap_check.py`), and the receiver wakes no
+  later than the cycle each POLL announces; try it again with air `W` before turning it back on.

@@ -995,6 +995,34 @@ msgstr "正在刷写"
 msgid "couldn't find the receiver in its bootloader. Flash again and pick its board and port"
 msgstr "在其 bootloader 中未找到接收器。请再次刷写并选择其板卡和端口"
 
+#: apps/openhouse-installer/ui.cpp:2191
+msgid "Detected receivers"
+msgstr "已检测到的接收器"
+
+#: apps/openhouse-installer/ui.cpp:2206
+msgid "Waiting for a receiver running SlimeVR firmware..."
+msgstr "等待连接运行 SlimeVR 固件的接收器…"
+
+#: apps/openhouse-installer/ui.cpp:2225
+msgid "No response. Retrying..."
+msgstr "无响应，正在重试…"
+
+#: apps/openhouse-installer/ui.cpp:2241
+msgid "Unknown board"
+msgstr "未知板型"
+
+#: apps/openhouse-installer/ui.cpp:2241
+msgid "Unsupported board"
+msgstr "暂不支持此板型"
+
+#: apps/openhouse-installer/ui.cpp:2247
+msgid "Missing USB identity"
+msgstr "缺少 USB 识别信息"
+
+#: apps/openhouse-installer/ui.cpp:2252
+msgid "Install Doorman"
+msgstr "安装 Doorman"
+
 #: apps/openhouse-installer/ui.cpp:2174
 msgid "Dongle Firmware"
 msgstr "接收器固件"
@@ -1042,6 +1070,10 @@ msgstr "其他接收器"
 #: apps/openhouse-installer/ui.cpp:2188
 msgid "Generic and community-added dongles for nRF52840 and nRF52833. Not all dongles are tested"
 msgstr "适用于 nRF52840 和 nRF52833 的通用及社区添加的接收器。并非所有接收器都经过测试"
+
+#: apps/openhouse-installer/ui.cpp:2293
+msgid "Select a board manually"
+msgstr "手动选择板型"
 
 #: apps/openhouse-installer/ui.cpp:2230
 msgid "Chip"

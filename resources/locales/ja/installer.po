@@ -995,6 +995,34 @@ msgstr "書き込み中"
 msgid "couldn't find the receiver in its bootloader. Flash again and pick its board and port"
 msgstr "ブートローダー状態のドングルが見つかりませんでした。もう一度書き込みを行い、ボードとポートを選択してください"
 
+#: apps/openhouse-installer/ui.cpp:2191
+msgid "Detected receivers"
+msgstr "検出されたレシーバー"
+
+#: apps/openhouse-installer/ui.cpp:2206
+msgid "Waiting for a receiver running SlimeVR firmware..."
+msgstr "SlimeVR ファームウェアで動作するレシーバーの接続を待っています..."
+
+#: apps/openhouse-installer/ui.cpp:2225
+msgid "No response. Retrying..."
+msgstr "応答がありません。再試行中..."
+
+#: apps/openhouse-installer/ui.cpp:2241
+msgid "Unknown board"
+msgstr "不明なボード"
+
+#: apps/openhouse-installer/ui.cpp:2241
+msgid "Unsupported board"
+msgstr "未対応のボード"
+
+#: apps/openhouse-installer/ui.cpp:2247
+msgid "Missing USB identity"
+msgstr "USB 識別情報なし"
+
+#: apps/openhouse-installer/ui.cpp:2252
+msgid "Install Doorman"
+msgstr "Doorman をインストール"
+
 #: apps/openhouse-installer/ui.cpp:2174
 msgid "Dongle Firmware"
 msgstr "ドングルのファームウェア"
@@ -1042,6 +1070,10 @@ msgstr "その他のドングル"
 #: apps/openhouse-installer/ui.cpp:2188
 msgid "Generic and community-added dongles for nRF52840 and nRF52833. Not all dongles are tested"
 msgstr "nRF52840 / nRF52833 向けの汎用・コミュニティ追加ドングル。すべてのドングルの動作確認を行っているわけではありません"
+
+#: apps/openhouse-installer/ui.cpp:2293
+msgid "Select a board manually"
+msgstr "ボードを手動で選択"
 
 #: apps/openhouse-installer/ui.cpp:2230
 msgid "Chip"

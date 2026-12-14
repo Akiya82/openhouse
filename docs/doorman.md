@@ -102,7 +102,9 @@ The Kuroshin has no button, so it has to be opened once. With the chip side up a
 
 ### Other Dongles
 
-Generic nRF52840 and nRF52833 dongles and SlimeVR receivers are under **Other Dongles**. Pick yours from the list. A SlimeVR receiver is found by itself (it shows up as **SlimeVR receiver**), and the installer puts it into DFU mode and flashes it. For a generic dongle, put it into DFU mode (check instructions for your specific dongle). To add a dongle or a device to the list of supported dongles for Doorman, check out [ADDING_DEVICES.md](../doorman/boards/ADDING_DEVICES.md).
+For a receiver running SlimeVR firmware, open **SlimeVR Receivers** and plug it in. Under **Detected receivers**, check the model and port, then click **Install Doorman** on the receiver you want to flash. The installer puts it into DFU mode for you. If it's already in DFU mode, select its board manually.
+
+For a generic nRF52840 or nRF52833 dongle, pick your board under **Other Dongles** and put it into DFU mode following the instructions for your dongle. To add a dongle or a device to the list of supported dongles for Doorman, check out [ADDING_DEVICES.md](../doorman/boards/ADDING_DEVICES.md).
 
 ### Valve Index
 

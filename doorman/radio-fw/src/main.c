@@ -2265,7 +2265,7 @@ static void idle_wait(void)
   NVIC_ClearPendingIRQ(TIMER0_IRQn);
   __SEV(); __WFE();                                        /* clear a stale event: the next WFE waits */
   if (NVIC_GetPendingIRQ(RADIO_IRQn) || NVIC_GetPendingIRQ(SPIM1_SPIS1_TWIM1_TWIS1_SPI1_TWI1_IRQn) ||
-      NVIC_GetPendingIRQ(TIMER0_IRQn) || NRF_TIMER0->EVENTS_COMPARE[2] ||
+      NRF_TIMER0->EVENTS_COMPARE[2] ||
       NRF_RADIO->EVENTS_ADDRESS || NRF_RADIO->EVENTS_DISABLED || NRF_SPIS1->EVENTS_ACQUIRED || NRF_SPIS1->EVENTS_END)
     return;                                                /* (one came meanwhile: its wake was taken above) */
   __WFE();

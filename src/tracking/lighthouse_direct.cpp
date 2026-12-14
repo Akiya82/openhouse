@@ -255,7 +255,7 @@ bool BootstrapPoseInRange(const solver::Pose& pose) {
 // misses the stock convergence test, retry without each sensor in turn and keep
 // the best result that converges under the unchanged stock threshold. The
 // dropped sensor is removed from `older` too, so the velocity solve matches.
-// One solve per sensor (~33 for a headset), so it is rate-limited per base (RetryDue, max 2 s).
+// One solve per sensor (~33 for a headset), so it is rate-limited per base.
 solver::Result SolveBootstrap(const TrackedObjectModel& model, const BaseConfig& base,
                               std::vector<OpticalSample>* newer, std::vector<OpticalSample>* older,
                               double time, double& last, double& wait, size_t* tries) {
@@ -324,10 +324,9 @@ bool LighthouseDirect::Bootstrap(const OpticalFrame& frame, const BaseConfig& ba
   // see solver::SolveMultiStart). An ambiguous fit is not taken.
   if (solved.status == 1 && !slots_[0] && multiStart_) {
     double& wait = multiStartWait_[base.serial];
-    // Each try is 70-140 ms on the USB thread for a headset that never bootstraps
-    // (live: an idle original Vive headset).
-    // shortcut: a device that never bootstraps still stalls every device once per 30 s
-    // per base; move the solve off the session lock if that hitch matters.
+    // shortcut: each try is 70-140 ms on the USB thread, so a device that never bootstraps
+    // (live: an idle original Vive headset) still stalls every device once per 30 s per
+    // base; move the solve off the session lock if that hitch matters.
     if (RetryDue(time, lastMultiStart_[base.serial], wait, 30.0)) {
       ++fallbackSolves_;
       bool ambiguous = false;

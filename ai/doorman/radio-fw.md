@@ -138,3 +138,4 @@ controller rebooted.
   The Tracker 1.0 (nRF51) build doesn't sleep yet: not measured.
 * Transmit power +4 -> -8 dBm saved ~2 mA for twice the loss: kept at +4.
 * Air `W` switches all of it live (RAM only): `F0 'W' [tx dBm, 0x7F keeps][rx sleep 0/1][lead /10 us][cpu sleep 0-3]`.
+* `doorman/tools/wm3_power.py` samples the current, `wm3_console.py` runs console lines; both `--via doorman|watchman`.

@@ -117,6 +117,11 @@ bool LighthouseDirect::PredictTo(double time) {
 bool LighthouseDirect::ImuUpdate(const ImuSample& sample) {
   if (!slots_[0]) return false;
   const double dt = sample.time - time_;
+  // Not stock: the IMU silent this long (a headset's USB stream stopped ~1 s, now and then) leaves the
+  // orientation stale by however far the head turned: gravity then leaked into the acceleration, the
+  // velocity grew to 4 m/s, every station's light was refused as contradicting it, and the headset flew
+  // off. Reacquired from the light instead (HealthCheck).
+  if (dt > kImuGapReset && filter_.updateCount >= 101) imuGap_ = std::max(imuGap_, dt);
   if (!(0 <= dt && dt <= 0.25)) return false;
   std::vector<Residual> residuals;
   std::vector<double> measurements, variances;
@@ -222,6 +227,31 @@ bool LighthouseDirect::ImuUpdate(const ImuSample& sample) {
     const double speed = std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
     const double k = (speed > kBlindMaxSpeed ? kBlindMaxSpeed / speed : 1.0) * std::exp(-dt / kBlindFade);
     for (int i = 3; i < 9; ++i) filter_.x[i] *= k;   // velocity and acceleration
+  }
+  // Not stock: an IMU at rest says the device isn't moving, but a constant velocity doesn't show in it. A
+  // foot tracker seen by one 1.0 station (~14 sensor hits) slid at 0.2-0.3 m/s for 16 s while its IMU read
+  // still, 5 m away until out of bounds: that station's light alone held its distance poorly. Lit by one
+  // station and still for a moment, the velocity and acceleration fade out. (vrchat-01 from 0/60/150 s:
+  // out of bounds 87/126/118 -> 65/12/10, jumps > 2 cm 5203/6040/9708 -> 3260/1630/952; with any two
+  // stations lit it cost a headset 22 -> 536 jumps, so one station only. fastmotion*, wandfast-01,
+  // testswing about unchanged; ms4-01 out of bounds 4 -> 1.)
+  int lit = 0;  // stations whose light was used in the last 0.3 s
+  for (double used : slotUsed_) lit += used > 0 && sample.time - used < 0.3;
+  const bool oneBase = lit <= 1;
+  if (swing_ && dt > 0 && oneBase) {
+    const auto& g = sample.gyro;
+    const auto& a = sample.accel;
+    const double turn = std::sqrt(g[0] * g[0] + g[1] * g[1] + g[2] * g[2]);
+    const double accel = std::sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]);
+    if (turn < kStillGyro && std::fabs(accel - 9.80665) < kStillAccel && !sample.saturated) {
+      if (stillSince_ < 0) stillSince_ = sample.time;
+      if (sample.time - stillSince_ >= kStillAfter) {
+        const double k = std::exp(-dt / kStillFade);
+        for (int i = 3; i < 9; ++i) filter_.x[i] *= k;
+      }
+    } else {
+      stillSince_ = -1;
+    }
   }
   time_ = sample.time;
   return true;
@@ -915,7 +945,10 @@ std::string LighthouseDirect::HealthCheck(double now) const {
   const double* x = filter_.x;
   char text[160];
   std::string reason;
-  if (!imuDisabled_ && (std::fabs(x[16]) > 3.9269908169872414 || std::fabs(x[17]) > 3.9269908169872414)) {
+  if (imuGap_ > 0) {
+    std::snprintf(text, sizeof text, "no IMU data for %dms", int(imuGap_ * 1000));
+    reason = text;
+  } else if (!imuDisabled_ && (std::fabs(x[16]) > 3.9269908169872414 || std::fabs(x[17]) > 3.9269908169872414)) {
     std::snprintf(text, sizeof text, "bad base station orientation ( %.4g, %.4g )", x[16] * 57.29577951308232,
                   x[17] * 57.29577951308232);
     reason = text;

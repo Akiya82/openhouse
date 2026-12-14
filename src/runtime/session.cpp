@@ -1834,7 +1834,7 @@ SessionSnapshot SessionImpl::Snapshot() const {
     s.seen = b.seen;
     s.mode = b.dynamic.mode;
     // lhbs multi channels are its slot (1-4 on the display), stock ones A, b, c.
-    s.lh2 = b.dynamic.sobChannel >= 0;
+    s.lh2 = b.dynamic.sobChannel >= 0 || (b.config.valid && b.config.model != 1);
     s.channelObservedAt = b.channelObservedAt;
     if (b.dynamic.sobChannel >= 0) s.channel = std::to_string(b.dynamic.sobChannel + 1);  // LH2: 1-16
     else if (b.dynamic.multiSlot >= 0) s.channel = std::to_string(b.dynamic.multiSlot + 1);

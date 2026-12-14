@@ -49,6 +49,10 @@ class LighthouseDirect {
   // Blind (no light for kBlindAfter s): velocity capped at kBlindMaxSpeed m/s and faded with
   // the time constant kBlindFade s (see ImuUpdate).
   static constexpr double kBlindAfter = 0.1, kBlindMaxSpeed = 6.0, kBlindFade = 0.2;
+  // Still (gyro under kStillGyro rad/s and |accel| within kStillAccel m/s/s of 1 g for kStillAfter s): the
+  // velocity and acceleration fade with kStillFade s (see ImuUpdate).
+  static constexpr double kStillGyro = 0.12, kStillAccel = 0.4, kStillAfter = 0.25, kStillFade = 0.05;
+  static constexpr double kImuGapReset = 0.75;  // s of IMU silence while tracking: reacquire (radio gaps reach ~0.5 s)
   explicit LighthouseDirect(TrackedObjectModel model, double opticalTimeout = 0.5);
   // Not stock, off by default (the oracle tests compare against the original):
   // multi-start acquisition (solver::SolveMultiStart) and per-row innovation gating
@@ -194,6 +198,8 @@ class LighthouseDirect {
   uint32_t slots_[4]{};
   double slotUsed_[4] = {-1e300, -1e300, -1e300, -1e300};  // SlotToGiveUp: or when the base got the slot
   double time_ = 0, lastOpticalTime_ = 0, opticalTimeout_ = 0.5;
+  double imuGap_ = 0;
+  double stillSince_ = -1;  // device time the IMU went still, -1 moving  // the IMU went silent this long while tracking (s): HealthCheck resets
   bool swing_ = false;
   bool imuDisabled_ = false;
   double accelClippedAt_ = -1e300;  // the last sample with an accelerometer axis clipped

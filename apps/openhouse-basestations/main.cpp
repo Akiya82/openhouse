@@ -731,6 +731,14 @@ class Manager {
 
   void CheckAdapter(Clock::time_point now) {
     adapterCheck_ = now + std::chrono::seconds(10);
+    // Each discovery makes the library a new Bluetooth manager that it never frees (on Linux a system bus
+    // connection and a task reading it), so the adapter held is only asked whether it still answers.
+    if (adapter_) {
+      const std::string info = lib_.Take(lib_.adapterInfo, adapter_);
+      if (!info.empty() && info == adapterInfo_) return;
+    } else if (adapterTries_++ > 0) {
+      adapterCheck_ = now + std::chrono::seconds(60);   // none yet: looked for less often
+    }
     Handle list[8]{};
     uint32_t n = 8;
     const bool had = adapter_ != 0;
@@ -751,6 +759,7 @@ class Manager {
     }
     Drop();
     adapter_ = list[0];
+    adapterTries_ = 0;
     for (uint32_t i = 1; i < n; ++i) lib_.release(list[i]);
     adapterInfo_ = info;
     error_.clear();
@@ -1099,6 +1108,7 @@ class Manager {
   }
 #endif
   Clock::time_point adapterCheck_{}, scanDue_{}, nextStatus_{};
+  int adapterTries_ = 0;   // discoveries with no adapter found, since the last one was
   InstanceLock* lock_ = nullptr;
   bool waiting_ = false;   // for the previous helper (WaitForPrevious)
   Clock::time_point waitSince_{}, nextLockTry_{};

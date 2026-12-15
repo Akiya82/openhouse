@@ -4,69 +4,69 @@ msgstr ""
 "Language: tr\n"
 "X-Language-Name: Türkçe\n"
 
-#: apps/doorman-dongle-manager/dongle.cpp:113
+#: apps/doorman-dongle-manager/dongle.cpp:117
 msgid "Name saved on the dongle"
 msgstr "İsim dongle'a kaydedildi"
 
-#: apps/doorman-dongle-manager/dongle.cpp:113
+#: apps/doorman-dongle-manager/dongle.cpp:117
 msgid "the dongle didn't take the name"
 msgstr "Dongle ismi almadı"
 
-#: apps/doorman-dongle-manager/dongle.cpp:870
+#: apps/doorman-dongle-manager/dongle.cpp:874
 msgid "the repeater didn't answer (update its firmware by cable once)"
 msgstr "Repeater cevap vermedi (firmware'ini bir kere kabloyla güncelle)"
 
-#: apps/doorman-dongle-manager/dongle.cpp:897
+#: apps/doorman-dongle-manager/dongle.cpp:901
 msgid "the new firmware didn't check out; it keeps its firmware"
 msgstr "Yeni firmware doğrulanamadı, eski firmware'i kalıyor"
 
-#: apps/doorman-dongle-manager/dongle.cpp:898
+#: apps/doorman-dongle-manager/dongle.cpp:902
 msgid "Done: the repeater restarts with the new firmware"
 msgstr "Tamam: repeater yeni firmware ile yeniden başlıyor"
 
-#: apps/doorman-dongle-manager/dongle.cpp:1010
+#: apps/doorman-dongle-manager/dongle.cpp:1014
 msgid "Pairing stopped"
 msgstr "Eşleştirme durduruldu"
 
-#: apps/doorman-dongle-manager/dongle.cpp:1045
+#: apps/doorman-dongle-manager/dongle.cpp:1049
 msgid "Unpaired"
 msgstr "Eşleşme kaldırıldı"
 
-#: apps/doorman-dongle-manager/dongle.cpp:1069
+#: apps/doorman-dongle-manager/dongle.cpp:1073
 msgid "Renamed"
 msgstr "Adı değiştirildi"
 
-#: apps/doorman-dongle-manager/dongle.cpp:1077
+#: apps/doorman-dongle-manager/dongle.cpp:1081
 msgid "Every slot unpaired"
 msgstr "Bütün slotların eşleşmesi kaldırıldı"
 
-#: apps/doorman-dongle-manager/dongle.cpp:1077
+#: apps/doorman-dongle-manager/dongle.cpp:1081
 #, c-format
 msgid "Slot %d unpaired"
 msgstr "Slot %d'nin eşleşmesi kaldırıldı"
 
-#: apps/doorman-dongle-manager/dongle.cpp:1085
+#: apps/doorman-dongle-manager/dongle.cpp:1089
 #, c-format
 msgid "Power off sent to slot %d"
 msgstr "Slot %d'ye kapatma gönderildi"
 
-#: apps/doorman-dongle-manager/dongle.cpp:1361
+#: apps/doorman-dongle-manager/dongle.cpp:1379
 msgid "Dongle restarting"
 msgstr "Dongle yeniden başlıyor"
 
-#: apps/doorman-dongle-manager/dongle.cpp:1368
+#: apps/doorman-dongle-manager/dongle.cpp:1386
 msgid "Dongle in update mode"
 msgstr "Dongle güncelleme modunda"
 
-#: apps/doorman-dongle-manager/dongle.cpp:1384
+#: apps/doorman-dongle-manager/dongle.cpp:1402
 msgid "writing failed"
 msgstr "Yazılamadı"
 
-#: apps/doorman-dongle-manager/dongle.cpp:1388
+#: apps/doorman-dongle-manager/dongle.cpp:1406
 msgid "Done: the dongle restarts with the new firmware"
 msgstr "Tamam: dongle yeni firmware ile yeniden başlıyor"
 
-#: apps/doorman-dongle-manager/dongle.cpp:1418
+#: apps/doorman-dongle-manager/dongle.cpp:1436
 msgid "the device didn't answer (is it on?)"
 msgstr "Cihaz cevap vermedi (açık mı?)"
 
@@ -1152,8 +1152,8 @@ msgid "Three-way channel split restored"
 msgstr "Üçlü kanal bölmeye dönüldü"
 
 #: apps/doorman-dongle-manager/ui.cpp:2028
-msgid "For a receiver with 4 or more radios carrying devices (NekoVR and similar). Each radio gets 4 channels of its own, but has no spare to drop when Wi-Fi hits one. Needs dongle firmware 0x003A; older dongles keep all 16 channels until updated."
-msgstr "Cihaz taşıyan 4 veya daha fazla radyosu olan receiver'lar için (NekoVR ve benzerleri). Her radyo kendine ait 4 kanal alır, ama Wi-Fi birine denk gelince bırakacak yedeği olmaz. Dongle firmware 0x003A gerekir; eski dongle'lar güncellenene kadar 16 kanalın hepsini kullanır."
+msgid "For a receiver with 4 or more radios carrying devices (a Multi Receiver). Each radio gets 4 channels of its own, but has no spare to drop when Wi-Fi hits one. Needs dongle firmware 0x003A; older dongles keep all 16 channels until updated."
+msgstr "Cihaz taşıyan 4 veya daha fazla radyosu olan receiver'lar için (Multi Receiver). Her radyo kendine ait 4 kanal alır, ama Wi-Fi birine denk gelince bırakacak yedeği olmaz. Dongle firmware 0x003A gerekir; eski dongle'lar güncellenene kadar 16 kanalın hepsini kullanır."
 
 #: apps/doorman-dongle-manager/ui.cpp:2032
 #, c-format

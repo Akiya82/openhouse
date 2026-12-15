@@ -5,20 +5,20 @@ msgstr ""
 "X-Language-Name: 日本語\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
-#: apps/doorman-dongle-manager/dongle.cpp:998
-#: apps/doorman-dongle-manager/dongle.cpp:1010
-#: apps/doorman-dongle-manager/dongle.cpp:1045
-#: apps/doorman-dongle-manager/dongle.cpp:1069
+#: apps/doorman-dongle-manager/dongle.cpp:1002
+#: apps/doorman-dongle-manager/dongle.cpp:1014
+#: apps/doorman-dongle-manager/dongle.cpp:1049
+#: apps/doorman-dongle-manager/dongle.cpp:1073
 msgid "the dongle didn't answer"
 msgstr "ドングルから応答がありません"
 
-#: apps/doorman-dongle-manager/dongle.cpp:1380
-#: apps/openhouse-installer/radio.cpp:834
+#: apps/doorman-dongle-manager/dongle.cpp:1398
+#: apps/openhouse-installer/radio.cpp:844
 msgid "the dongle didn't start the update"
 msgstr "ドングルの更新が開始されませんでした"
 
-#: apps/doorman-dongle-manager/dongle.cpp:1387
-#: apps/openhouse-installer/radio.cpp:841
+#: apps/doorman-dongle-manager/dongle.cpp:1405
+#: apps/openhouse-installer/radio.cpp:851
 msgid "the new firmware didn't check out"
 msgstr "新しいファームウェアを検証できませんでした"
 
@@ -30,8 +30,8 @@ msgstr "はい"
 
 #: apps/doorman-dongle-manager/ui.cpp:154
 #: apps/doorman-dongle-manager/ui.cpp:747
-#: apps/openhouse-installer/ui.cpp:1363
-#: apps/openhouse-installer/ui.cpp:2490
+#: apps/openhouse-installer/ui.cpp:1364
+#: apps/openhouse-installer/ui.cpp:2578
 msgid "Cancel"
 msgstr "キャンセル"
 
@@ -44,7 +44,7 @@ msgstr "空き"
 
 #: apps/doorman-dongle-manager/ui.cpp:439
 #: apps/openhouse-installer/ui.cpp:726
-#: apps/openhouse-installer/ui.cpp:3214
+#: apps/openhouse-installer/ui.cpp:3303
 #: apps/openhouse-updater/ui.cpp:216
 msgid "Doorman Dongle"
 msgstr "Doorman ドングル"
@@ -59,7 +59,7 @@ msgstr "無線モジュール %d"
 
 #: apps/doorman-dongle-manager/ui.cpp:574
 #: apps/doorman-dongle-manager/ui.cpp:593
-#: apps/openhouse-installer/ui.cpp:2965
+#: apps/openhouse-installer/ui.cpp:3054
 #: apps/openhouse-updater/ui.cpp:690
 #, c-format
 msgid "%d radio"
@@ -97,7 +97,7 @@ msgstr "バージョン情報"
 #: apps/doorman-dongle-manager/ui.cpp:816
 #: apps/doorman-dongle-manager/ui.cpp:1062
 #: apps/doorman-dongle-manager/ui.cpp:1403
-#: apps/openhouse-installer/ui.cpp:3156
+#: apps/openhouse-installer/ui.cpp:3245
 msgid "Slot"
 msgstr "スロット"
 
@@ -145,8 +145,8 @@ msgstr "オフ"
 
 #: apps/doorman-dongle-manager/ui.cpp:894
 #: apps/doorman-dongle-manager/ui.cpp:3413
-#: apps/openhouse-installer/ui.cpp:3154
-#: apps/openhouse-installer/ui.cpp:3178
+#: apps/openhouse-installer/ui.cpp:3243
+#: apps/openhouse-installer/ui.cpp:3267
 #, c-format
 msgid "Slot %d"
 msgstr "スロット %d"
@@ -160,30 +160,30 @@ msgstr "未ペアリング"
 
 #: apps/doorman-dongle-manager/ui.cpp:967
 #: apps/doorman-dongle-manager/ui.cpp:1107
-#: apps/openhouse-installer/ui.cpp:2230
+#: apps/openhouse-installer/ui.cpp:2320
 #: apps/openhouse-overlay/ui.cpp:766
 msgid "Name"
 msgstr "名前"
 
 #: apps/doorman-dongle-manager/ui.cpp:1045
 #: apps/doorman-dongle-manager/ui.cpp:1315
-#: apps/openhouse-installer/ui.cpp:1795
+#: apps/openhouse-installer/ui.cpp:1796
 msgid "Reading..."
 msgstr "読み取り中…"
 
 #: apps/doorman-dongle-manager/ui.cpp:1064
-#: apps/openhouse-installer/ui.cpp:3158
+#: apps/openhouse-installer/ui.cpp:3247
 #: apps/openhouse-overlay/ui.cpp:601
 #: apps/openhouse-overlay/ui.cpp:729
 msgid "State"
 msgstr "状態"
 
 #: apps/doorman-dongle-manager/ui.cpp:1169
-#: apps/openhouse-installer/ui.cpp:1850
-#: apps/openhouse-installer/ui.cpp:1890
-#: apps/openhouse-installer/ui.cpp:2964
-msgid "NekoVR Receiver"
-msgstr "NekoVR Receiver"
+#: apps/openhouse-installer/ui.cpp:1851
+#: apps/openhouse-installer/ui.cpp:1891
+#: apps/openhouse-installer/ui.cpp:3053
+msgid "Multi Receiver"
+msgstr "Multi Receiver"
 
 #: apps/doorman-dongle-manager/ui.cpp:1212
 #: apps/openhouse-updater/ui.cpp:810
@@ -212,9 +212,9 @@ msgid "Updating..."
 msgstr "更新中…"
 
 #: apps/doorman-dongle-manager/ui.cpp:1376
-#: apps/openhouse-installer/ui.cpp:3078
-#: apps/openhouse-installer/ui.cpp:3100
-#: apps/openhouse-installer/ui.cpp:3107
+#: apps/openhouse-installer/ui.cpp:3167
+#: apps/openhouse-installer/ui.cpp:3189
+#: apps/openhouse-installer/ui.cpp:3196
 msgid "Updated"
 msgstr "更新済み"
 
@@ -242,7 +242,7 @@ msgstr "チャンネル"
 #: apps/doorman-dongle-manager/ui.cpp:2126
 #: apps/doorman-dongle-manager/ui.cpp:2826
 #: apps/doorman-dongle-manager/ui.cpp:2884
-#: apps/openhouse-installer/ui.cpp:1386
+#: apps/openhouse-installer/ui.cpp:1387
 #, c-format
 msgid "Failed: %s"
 msgstr "失敗しました：%s"
@@ -272,9 +272,9 @@ msgid "%s failed: %s"
 msgstr "%s に失敗しました：%s"
 
 #: apps/doorman-dongle-manager/ui.cpp:4019
-#: apps/openhouse-installer/ui.cpp:1847
-#: apps/openhouse-installer/ui.cpp:3154
-#: apps/openhouse-installer/ui.cpp:3214
+#: apps/openhouse-installer/ui.cpp:1848
+#: apps/openhouse-installer/ui.cpp:3243
+#: apps/openhouse-installer/ui.cpp:3303
 msgid "Dongle"
 msgstr "ドングル"
 
@@ -289,97 +289,97 @@ msgid "the radio didn't come up in its bootloader: unplug the receiver, plug it 
 msgstr "無線モジュールがブートローダー状態になりませんでした。レシーバーを一度抜いてから差し直し、もう一度お試しください"
 
 #: apps/openhouse-installer/ui.cpp:926
-#: apps/openhouse-installer/ui.cpp:2140
-#: apps/openhouse-installer/ui.cpp:2366
-#: apps/openhouse-installer/ui.cpp:2522
+#: apps/openhouse-installer/ui.cpp:2146
+#: apps/openhouse-installer/ui.cpp:2459
+#: apps/openhouse-installer/ui.cpp:2611
 msgid "firmware not found in the firmwares folder"
 msgstr "firmwares フォルダーにファームウェアがありません"
 
-#: apps/openhouse-installer/ui.cpp:1475
-#: apps/openhouse-installer/ui.cpp:2967
+#: apps/openhouse-installer/ui.cpp:1476
+#: apps/openhouse-installer/ui.cpp:3056
 #: apps/openhouse-overlay/ui.cpp:488
 #: apps/openhouse-overlay/ui.cpp:495
 msgid "Update available"
 msgstr "更新あり"
 
-#: apps/openhouse-installer/ui.cpp:1476
-#: apps/openhouse-installer/ui.cpp:2967
-#: apps/openhouse-installer/ui.cpp:3048
-#: apps/openhouse-installer/ui.cpp:3200
+#: apps/openhouse-installer/ui.cpp:1477
+#: apps/openhouse-installer/ui.cpp:3056
+#: apps/openhouse-installer/ui.cpp:3137
+#: apps/openhouse-installer/ui.cpp:3289
 msgid "Up to date"
 msgstr "最新"
 
-#: apps/openhouse-installer/ui.cpp:1532
+#: apps/openhouse-installer/ui.cpp:1533
 #: apps/openhouse-overlay/ui.cpp:1777
 msgid "Reinstall"
 msgstr "再インストール"
 
-#: apps/openhouse-installer/ui.cpp:1604
+#: apps/openhouse-installer/ui.cpp:1605
 #: apps/openhouse-overlay/ui.cpp:520
 msgid "Your room and settings are kept"
 msgstr "ルーム情報と設定は保持されます"
 
-#: apps/openhouse-installer/ui.cpp:1622
+#: apps/openhouse-installer/ui.cpp:1623
 #: apps/openhouse-overlay/driver_check.cpp:319
 #: apps/openhouse-overlay/ui.cpp:523
 msgid "Uninstall"
 msgstr "アンインストール"
 
-#: apps/openhouse-installer/ui.cpp:1797
+#: apps/openhouse-installer/ui.cpp:1798
 #: apps/openhouse-overlay/ui.cpp:73
 msgid "Controller"
 msgstr "コントローラー"
 
-#: apps/openhouse-installer/ui.cpp:1797
+#: apps/openhouse-installer/ui.cpp:1798
 #: apps/openhouse-overlay/ui.cpp:73
 msgid "Tracker"
 msgstr "トラッカー"
 
-#: apps/openhouse-installer/ui.cpp:1864
-#: apps/openhouse-installer/ui.cpp:1876
+#: apps/openhouse-installer/ui.cpp:1865
+#: apps/openhouse-installer/ui.cpp:1877
 #: apps/openhouse-overlay/ui.cpp:1293
 msgid "Wireless"
 msgstr "無線"
 
-#: apps/openhouse-installer/ui.cpp:2186
+#: apps/openhouse-installer/ui.cpp:2271
 #: apps/openhouse-overlay/ui.cpp:1204
 msgid "Kuroshin"
 msgstr "Kuroshin"
 
-#: apps/openhouse-installer/ui.cpp:2953
+#: apps/openhouse-installer/ui.cpp:3042
 #: apps/openhouse-updater/ui.cpp:667
 msgid "Select the dongle"
 msgstr "ドングルを選択してください"
 
-#: apps/openhouse-installer/ui.cpp:2991
+#: apps/openhouse-installer/ui.cpp:3080
 #: apps/openhouse-updater/ui.cpp:634
 msgid "No Doorman Dongles plugged in"
 msgstr "Doorman ドングルが接続されていません"
 
-#: apps/openhouse-installer/ui.cpp:2991
+#: apps/openhouse-installer/ui.cpp:3080
 #: apps/openhouse-updater/ui.cpp:634
 msgid "Looking for dongles..."
 msgstr "ドングルを検索中…"
 
-#: apps/openhouse-installer/ui.cpp:3035
-#: apps/openhouse-installer/ui.cpp:3050
-#: apps/openhouse-installer/ui.cpp:3095
+#: apps/openhouse-installer/ui.cpp:3124
+#: apps/openhouse-installer/ui.cpp:3139
+#: apps/openhouse-installer/ui.cpp:3184
 #: apps/openhouse-updater/ui.cpp:889
 msgid "Updating"
 msgstr "更新中"
 
-#: apps/openhouse-installer/ui.cpp:3181
+#: apps/openhouse-installer/ui.cpp:3270
 #: apps/openhouse-updater/ui.cpp:261
 msgid "Paired device"
 msgstr "ペアリング済みデバイス"
 
-#: apps/openhouse-installer/ui.cpp:3191
+#: apps/openhouse-installer/ui.cpp:3280
 #: apps/openhouse-updater/ui.cpp:897
 msgid "Off, up to date"
 msgstr "オフ、最新"
 
-#: apps/openhouse-installer/ui.cpp:3256
-#: apps/openhouse-installer/ui.cpp:3259
+#: apps/openhouse-installer/ui.cpp:3345
+#: apps/openhouse-installer/ui.cpp:3348
 #: apps/openhouse-updater/ui.cpp:643
 #: apps/openhouse-updater/ui.cpp:646
 msgid "Devices off"
@@ -396,41 +396,41 @@ msgstr "ベースステーションを管理"
 msgid "Repeaters"
 msgstr "リピーター"
 
-#: src/common/slimevr_flash.hpp:82
+#: src/common/slimevr_flash.hpp:98
 msgid "couldn't determine SoftDevice layout from INFO_UF2.TXT; refusing to flash"
 msgstr "INFO_UF2.TXT から SoftDevice の配置を確認できないため、書き込みを中止しました"
 
-#: src/common/slimevr_flash.hpp:88
+#: src/common/slimevr_flash.hpp:104
 msgid "this board has no packaged SoftDevice firmware variant; refusing to flash"
 msgstr "このボード用の SoftDevice 対応版が同梱されていないため、書き込みを中止しました"
 
-#: src/common/slimevr_flash.hpp:89
+#: src/common/slimevr_flash.hpp:105
 msgid "this board has no packaged non-SoftDevice firmware variant; refusing to flash"
 msgstr "このボード用の SoftDevice なしの版が同梱されていないため、書き込みを中止しました"
 
-#: src/common/slimevr_flash.hpp:130
-#: src/common/slimevr_flash.hpp:135
+#: src/common/slimevr_flash.hpp:146
+#: src/common/slimevr_flash.hpp:151
 msgid "invalid UF2 image"
 msgstr "無効なUF2イメージ"
 
-#: src/common/slimevr_flash.hpp:141
+#: src/common/slimevr_flash.hpp:157
 #, c-format
 msgid "this SoftDevice ends at 0x%X, past the firmware's start (0x%X)"
 msgstr "このSoftDeviceは0x%Xで終わり、ファームウェアの開始位置 (0x%X) を超えています"
 
-#: src/common/slimevr_flash.hpp:183
+#: src/common/slimevr_flash.hpp:199
 msgid "multiple UF2 bootloaders appeared at once; disconnect other dongles and try again"
 msgstr "複数の UF2 ブートローダーを同時に検出しました。他のドングルを取り外してから、もう一度お試しください"
 
-#: src/common/slimevr_flash.hpp:188
+#: src/common/slimevr_flash.hpp:204
 msgid "UF2 bootloader SoC does not match the selected receiver PCB; refusing to flash"
 msgstr "UF2 ブートローダーが報告した SoC が選択した受信機基板と一致しないため、書き込みを中止しました"
 
-#: src/common/slimevr_flash.hpp:230
+#: src/common/slimevr_flash.hpp:246
 msgid "multiple Nordic DFU bootloaders appeared at once; disconnect other dongles and try again"
 msgstr "複数の Nordic DFU ブートローダーを同時に検出しました。他のドングルを取り外してから、もう一度お試しください"
 
-#: src/common/slimevr_flash.hpp:250
+#: src/common/slimevr_flash.hpp:266
 msgid "couldn't read a USB serial or physical port for this bootloader; refusing to flash because the receiver can't be verified after restart"
 msgstr "ブートローダーの USB シリアル番号も物理ポートも取得できません。再起動後に受信機を識別できないため、書き込みを中止しました"
 

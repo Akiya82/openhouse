@@ -1203,7 +1203,7 @@ const char* BoardName(int board) {
     case 2: return TR("PCA10059");
     case 3: return TR("Kuroshin");
     case 23:
-    case 24: return TR("NekoVR Receiver");
+    case 24: return TR("Multi Receiver");
     default: return TR("Dongle");
   }
 }
@@ -1544,7 +1544,7 @@ void Ui::ReceiverCard(const std::string& hub, const std::vector<std::string>& ra
   }
   ImGui::PushID(hub.c_str());
   char head[256];
-  const std::string name = TR("NekoVR Receiver");
+  const std::string name = TR("Multi Receiver");
   if (linked) std::snprintf(head, sizeof head, TR("%s   %d connected, %.1f kB/s###card"), name.c_str(), linked, kbps);
   else std::snprintf(head, sizeof head, TR("%s   none connected###card"), name.c_str());
   if (!ImGui::CollapsingHeader(head, ImGuiTreeNodeFlags_DefaultOpen)) { ImGui::PopID(); return; }
@@ -1612,7 +1612,7 @@ void Ui::ReceiverCard(const std::string& hub, const std::vector<std::string>& ra
   if (pairOn) {
     ImGui::SameLine();
     if (ImGui::SmallButton(TR("Pair")))
-      Send(json{{"cmd", "pair"}, {"receiver", pairOn->serial}, {"seconds", 30}}.dump(), TR("Pairing on the NekoVR Receiver"));
+      Send(json{{"cmd", "pair"}, {"receiver", pairOn->serial}, {"seconds", 30}}.dump(), TR("Pairing on the Multi Receiver"));
     Tip(TR("Hold the device's power button until it blinks"));
   }
   if (old) ImGui::TextColored(kWarn, "%s", TR("Firmware needs an update"));

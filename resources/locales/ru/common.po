@@ -5,20 +5,20 @@ msgstr ""
 "X-Language-Name: Русский\n"
 "Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<12 || n%100>14) ? 1 : 2);\n"
 
-#: apps/doorman-dongle-manager/dongle.cpp:998
-#: apps/doorman-dongle-manager/dongle.cpp:1010
-#: apps/doorman-dongle-manager/dongle.cpp:1045
-#: apps/doorman-dongle-manager/dongle.cpp:1069
+#: apps/doorman-dongle-manager/dongle.cpp:1002
+#: apps/doorman-dongle-manager/dongle.cpp:1014
+#: apps/doorman-dongle-manager/dongle.cpp:1049
+#: apps/doorman-dongle-manager/dongle.cpp:1073
 msgid "the dongle didn't answer"
 msgstr "донгл не ответил"
 
-#: apps/doorman-dongle-manager/dongle.cpp:1380
-#: apps/openhouse-installer/radio.cpp:834
+#: apps/doorman-dongle-manager/dongle.cpp:1398
+#: apps/openhouse-installer/radio.cpp:844
 msgid "the dongle didn't start the update"
 msgstr "донгл не начал обновление"
 
-#: apps/doorman-dongle-manager/dongle.cpp:1387
-#: apps/openhouse-installer/radio.cpp:841
+#: apps/doorman-dongle-manager/dongle.cpp:1405
+#: apps/openhouse-installer/radio.cpp:851
 msgid "the new firmware didn't check out"
 msgstr "новая прошивка не прошла проверку"
 
@@ -30,8 +30,8 @@ msgstr "Да"
 
 #: apps/doorman-dongle-manager/ui.cpp:154
 #: apps/doorman-dongle-manager/ui.cpp:747
-#: apps/openhouse-installer/ui.cpp:1363
-#: apps/openhouse-installer/ui.cpp:2490
+#: apps/openhouse-installer/ui.cpp:1364
+#: apps/openhouse-installer/ui.cpp:2578
 msgid "Cancel"
 msgstr "Отмена"
 
@@ -44,7 +44,7 @@ msgstr "Пусто"
 
 #: apps/doorman-dongle-manager/ui.cpp:439
 #: apps/openhouse-installer/ui.cpp:726
-#: apps/openhouse-installer/ui.cpp:3214
+#: apps/openhouse-installer/ui.cpp:3303
 #: apps/openhouse-updater/ui.cpp:216
 msgid "Doorman Dongle"
 msgstr "Донгл Doorman"
@@ -59,7 +59,7 @@ msgstr "Радиомодуль %d"
 
 #: apps/doorman-dongle-manager/ui.cpp:574
 #: apps/doorman-dongle-manager/ui.cpp:593
-#: apps/openhouse-installer/ui.cpp:2965
+#: apps/openhouse-installer/ui.cpp:3054
 #: apps/openhouse-updater/ui.cpp:690
 #, c-format
 msgid "%d radio"
@@ -97,7 +97,7 @@ msgstr "О программе"
 #: apps/doorman-dongle-manager/ui.cpp:816
 #: apps/doorman-dongle-manager/ui.cpp:1062
 #: apps/doorman-dongle-manager/ui.cpp:1403
-#: apps/openhouse-installer/ui.cpp:3156
+#: apps/openhouse-installer/ui.cpp:3245
 msgid "Slot"
 msgstr "Слот"
 
@@ -145,8 +145,8 @@ msgstr "Выключено"
 
 #: apps/doorman-dongle-manager/ui.cpp:894
 #: apps/doorman-dongle-manager/ui.cpp:3413
-#: apps/openhouse-installer/ui.cpp:3154
-#: apps/openhouse-installer/ui.cpp:3178
+#: apps/openhouse-installer/ui.cpp:3243
+#: apps/openhouse-installer/ui.cpp:3267
 #, c-format
 msgid "Slot %d"
 msgstr "Слот %d"
@@ -160,30 +160,30 @@ msgstr "Нет сопряжённых устройств"
 
 #: apps/doorman-dongle-manager/ui.cpp:967
 #: apps/doorman-dongle-manager/ui.cpp:1107
-#: apps/openhouse-installer/ui.cpp:2230
+#: apps/openhouse-installer/ui.cpp:2320
 #: apps/openhouse-overlay/ui.cpp:766
 msgid "Name"
 msgstr "Имя"
 
 #: apps/doorman-dongle-manager/ui.cpp:1045
 #: apps/doorman-dongle-manager/ui.cpp:1315
-#: apps/openhouse-installer/ui.cpp:1795
+#: apps/openhouse-installer/ui.cpp:1796
 msgid "Reading..."
 msgstr "Чтение…"
 
 #: apps/doorman-dongle-manager/ui.cpp:1064
-#: apps/openhouse-installer/ui.cpp:3158
+#: apps/openhouse-installer/ui.cpp:3247
 #: apps/openhouse-overlay/ui.cpp:601
 #: apps/openhouse-overlay/ui.cpp:729
 msgid "State"
 msgstr "Состояние"
 
 #: apps/doorman-dongle-manager/ui.cpp:1169
-#: apps/openhouse-installer/ui.cpp:1850
-#: apps/openhouse-installer/ui.cpp:1890
-#: apps/openhouse-installer/ui.cpp:2964
-msgid "NekoVR Receiver"
-msgstr "NekoVR Receiver"
+#: apps/openhouse-installer/ui.cpp:1851
+#: apps/openhouse-installer/ui.cpp:1891
+#: apps/openhouse-installer/ui.cpp:3053
+msgid "Multi Receiver"
+msgstr "Multi Receiver"
 
 #: apps/doorman-dongle-manager/ui.cpp:1212
 #: apps/openhouse-updater/ui.cpp:810
@@ -212,9 +212,9 @@ msgid "Updating..."
 msgstr "Обновление…"
 
 #: apps/doorman-dongle-manager/ui.cpp:1376
-#: apps/openhouse-installer/ui.cpp:3078
-#: apps/openhouse-installer/ui.cpp:3100
-#: apps/openhouse-installer/ui.cpp:3107
+#: apps/openhouse-installer/ui.cpp:3167
+#: apps/openhouse-installer/ui.cpp:3189
+#: apps/openhouse-installer/ui.cpp:3196
 msgid "Updated"
 msgstr "Обновлено"
 
@@ -242,7 +242,7 @@ msgstr "Канал"
 #: apps/doorman-dongle-manager/ui.cpp:2126
 #: apps/doorman-dongle-manager/ui.cpp:2826
 #: apps/doorman-dongle-manager/ui.cpp:2884
-#: apps/openhouse-installer/ui.cpp:1386
+#: apps/openhouse-installer/ui.cpp:1387
 #, c-format
 msgid "Failed: %s"
 msgstr "Ошибка: %s"
@@ -272,9 +272,9 @@ msgid "%s failed: %s"
 msgstr "%s — ошибка: %s"
 
 #: apps/doorman-dongle-manager/ui.cpp:4019
-#: apps/openhouse-installer/ui.cpp:1847
-#: apps/openhouse-installer/ui.cpp:3154
-#: apps/openhouse-installer/ui.cpp:3214
+#: apps/openhouse-installer/ui.cpp:1848
+#: apps/openhouse-installer/ui.cpp:3243
+#: apps/openhouse-installer/ui.cpp:3303
 msgid "Dongle"
 msgstr "Донгл"
 
@@ -289,97 +289,97 @@ msgid "the radio didn't come up in its bootloader: unplug the receiver, plug it 
 msgstr "радиомодуль не перешёл в режим загрузчика. Отключите приёмник, подключите его снова и повторите попытку"
 
 #: apps/openhouse-installer/ui.cpp:926
-#: apps/openhouse-installer/ui.cpp:2140
-#: apps/openhouse-installer/ui.cpp:2366
-#: apps/openhouse-installer/ui.cpp:2522
+#: apps/openhouse-installer/ui.cpp:2146
+#: apps/openhouse-installer/ui.cpp:2459
+#: apps/openhouse-installer/ui.cpp:2611
 msgid "firmware not found in the firmwares folder"
 msgstr "прошивка не найдена в папке firmwares"
 
-#: apps/openhouse-installer/ui.cpp:1475
-#: apps/openhouse-installer/ui.cpp:2967
+#: apps/openhouse-installer/ui.cpp:1476
+#: apps/openhouse-installer/ui.cpp:3056
 #: apps/openhouse-overlay/ui.cpp:488
 #: apps/openhouse-overlay/ui.cpp:495
 msgid "Update available"
 msgstr "Доступно обновление"
 
-#: apps/openhouse-installer/ui.cpp:1476
-#: apps/openhouse-installer/ui.cpp:2967
-#: apps/openhouse-installer/ui.cpp:3048
-#: apps/openhouse-installer/ui.cpp:3200
+#: apps/openhouse-installer/ui.cpp:1477
+#: apps/openhouse-installer/ui.cpp:3056
+#: apps/openhouse-installer/ui.cpp:3137
+#: apps/openhouse-installer/ui.cpp:3289
 msgid "Up to date"
 msgstr "Последняя версия"
 
-#: apps/openhouse-installer/ui.cpp:1532
+#: apps/openhouse-installer/ui.cpp:1533
 #: apps/openhouse-overlay/ui.cpp:1777
 msgid "Reinstall"
 msgstr "Переустановить"
 
-#: apps/openhouse-installer/ui.cpp:1604
+#: apps/openhouse-installer/ui.cpp:1605
 #: apps/openhouse-overlay/ui.cpp:520
 msgid "Your room and settings are kept"
 msgstr "Комната и настройки сохранятся"
 
-#: apps/openhouse-installer/ui.cpp:1622
+#: apps/openhouse-installer/ui.cpp:1623
 #: apps/openhouse-overlay/driver_check.cpp:319
 #: apps/openhouse-overlay/ui.cpp:523
 msgid "Uninstall"
 msgstr "Удалить"
 
-#: apps/openhouse-installer/ui.cpp:1797
+#: apps/openhouse-installer/ui.cpp:1798
 #: apps/openhouse-overlay/ui.cpp:73
 msgid "Controller"
 msgstr "Контроллер"
 
-#: apps/openhouse-installer/ui.cpp:1797
+#: apps/openhouse-installer/ui.cpp:1798
 #: apps/openhouse-overlay/ui.cpp:73
 msgid "Tracker"
 msgstr "Трекер"
 
-#: apps/openhouse-installer/ui.cpp:1864
-#: apps/openhouse-installer/ui.cpp:1876
+#: apps/openhouse-installer/ui.cpp:1865
+#: apps/openhouse-installer/ui.cpp:1877
 #: apps/openhouse-overlay/ui.cpp:1293
 msgid "Wireless"
 msgstr "Беспроводное подключение"
 
-#: apps/openhouse-installer/ui.cpp:2186
+#: apps/openhouse-installer/ui.cpp:2271
 #: apps/openhouse-overlay/ui.cpp:1204
 msgid "Kuroshin"
 msgstr "Kuroshin"
 
-#: apps/openhouse-installer/ui.cpp:2953
+#: apps/openhouse-installer/ui.cpp:3042
 #: apps/openhouse-updater/ui.cpp:667
 msgid "Select the dongle"
 msgstr "Выберите донгл"
 
-#: apps/openhouse-installer/ui.cpp:2991
+#: apps/openhouse-installer/ui.cpp:3080
 #: apps/openhouse-updater/ui.cpp:634
 msgid "No Doorman Dongles plugged in"
 msgstr "Донглы Doorman не подключены"
 
-#: apps/openhouse-installer/ui.cpp:2991
+#: apps/openhouse-installer/ui.cpp:3080
 #: apps/openhouse-updater/ui.cpp:634
 msgid "Looking for dongles..."
 msgstr "Поиск донглов…"
 
-#: apps/openhouse-installer/ui.cpp:3035
-#: apps/openhouse-installer/ui.cpp:3050
-#: apps/openhouse-installer/ui.cpp:3095
+#: apps/openhouse-installer/ui.cpp:3124
+#: apps/openhouse-installer/ui.cpp:3139
+#: apps/openhouse-installer/ui.cpp:3184
 #: apps/openhouse-updater/ui.cpp:889
 msgid "Updating"
 msgstr "Обновление"
 
-#: apps/openhouse-installer/ui.cpp:3181
+#: apps/openhouse-installer/ui.cpp:3270
 #: apps/openhouse-updater/ui.cpp:261
 msgid "Paired device"
 msgstr "Сопряжённое устройство"
 
-#: apps/openhouse-installer/ui.cpp:3191
+#: apps/openhouse-installer/ui.cpp:3280
 #: apps/openhouse-updater/ui.cpp:897
 msgid "Off, up to date"
 msgstr "Выключено, версия актуальна"
 
-#: apps/openhouse-installer/ui.cpp:3256
-#: apps/openhouse-installer/ui.cpp:3259
+#: apps/openhouse-installer/ui.cpp:3345
+#: apps/openhouse-installer/ui.cpp:3348
 #: apps/openhouse-updater/ui.cpp:643
 #: apps/openhouse-updater/ui.cpp:646
 msgid "Devices off"
@@ -396,41 +396,41 @@ msgstr "Управление базовыми станциями"
 msgid "Repeaters"
 msgstr "Ретрансляторы"
 
-#: src/common/slimevr_flash.hpp:82
+#: src/common/slimevr_flash.hpp:98
 msgid "couldn't determine SoftDevice layout from INFO_UF2.TXT; refusing to flash"
 msgstr "не удалось определить разметку памяти SoftDevice по INFO_UF2.TXT; прошивка отменена"
 
-#: src/common/slimevr_flash.hpp:88
+#: src/common/slimevr_flash.hpp:104
 msgid "this board has no packaged SoftDevice firmware variant; refusing to flash"
 msgstr "для этой платы нет варианта прошивки с SoftDevice; прошивка отменена"
 
-#: src/common/slimevr_flash.hpp:89
+#: src/common/slimevr_flash.hpp:105
 msgid "this board has no packaged non-SoftDevice firmware variant; refusing to flash"
 msgstr "для этой платы нет варианта прошивки без SoftDevice; прошивка отменена"
 
-#: src/common/slimevr_flash.hpp:130
-#: src/common/slimevr_flash.hpp:135
+#: src/common/slimevr_flash.hpp:146
+#: src/common/slimevr_flash.hpp:151
 msgid "invalid UF2 image"
 msgstr "неверный образ UF2"
 
-#: src/common/slimevr_flash.hpp:141
+#: src/common/slimevr_flash.hpp:157
 #, c-format
 msgid "this SoftDevice ends at 0x%X, past the firmware's start (0x%X)"
 msgstr "этот SoftDevice заканчивается на 0x%X, после начала прошивки (0x%X)"
 
-#: src/common/slimevr_flash.hpp:183
+#: src/common/slimevr_flash.hpp:199
 msgid "multiple UF2 bootloaders appeared at once; disconnect other dongles and try again"
 msgstr "одновременно появилось несколько загрузчиков UF2; отсоедините другие донглы и повторите попытку"
 
-#: src/common/slimevr_flash.hpp:188
+#: src/common/slimevr_flash.hpp:204
 msgid "UF2 bootloader SoC does not match the selected receiver PCB; refusing to flash"
 msgstr "SoC загрузчика UF2 не соответствует выбранной плате приёмника; прошивка отменена"
 
-#: src/common/slimevr_flash.hpp:230
+#: src/common/slimevr_flash.hpp:246
 msgid "multiple Nordic DFU bootloaders appeared at once; disconnect other dongles and try again"
 msgstr "одновременно появилось несколько загрузчиков Nordic DFU; отсоедините другие донглы и повторите попытку"
 
-#: src/common/slimevr_flash.hpp:250
+#: src/common/slimevr_flash.hpp:266
 msgid "couldn't read a USB serial or physical port for this bootloader; refusing to flash because the receiver can't be verified after restart"
 msgstr "не удалось прочитать серийный номер USB или физический порт этого загрузчика; прошивка отменена, так как приёмник нельзя будет проверить после перезапуска"
 

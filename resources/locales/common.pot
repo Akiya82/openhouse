@@ -2,20 +2,20 @@ msgid ""
 msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 
-#: apps/doorman-dongle-manager/dongle.cpp:998
-#: apps/doorman-dongle-manager/dongle.cpp:1010
-#: apps/doorman-dongle-manager/dongle.cpp:1045
-#: apps/doorman-dongle-manager/dongle.cpp:1069
+#: apps/doorman-dongle-manager/dongle.cpp:1002
+#: apps/doorman-dongle-manager/dongle.cpp:1014
+#: apps/doorman-dongle-manager/dongle.cpp:1049
+#: apps/doorman-dongle-manager/dongle.cpp:1073
 msgid "the dongle didn't answer"
 msgstr ""
 
-#: apps/doorman-dongle-manager/dongle.cpp:1380
-#: apps/openhouse-installer/radio.cpp:834
+#: apps/doorman-dongle-manager/dongle.cpp:1398
+#: apps/openhouse-installer/radio.cpp:844
 msgid "the dongle didn't start the update"
 msgstr ""
 
-#: apps/doorman-dongle-manager/dongle.cpp:1387
-#: apps/openhouse-installer/radio.cpp:841
+#: apps/doorman-dongle-manager/dongle.cpp:1405
+#: apps/openhouse-installer/radio.cpp:851
 msgid "the new firmware didn't check out"
 msgstr ""
 
@@ -27,8 +27,8 @@ msgstr ""
 
 #: apps/doorman-dongle-manager/ui.cpp:154
 #: apps/doorman-dongle-manager/ui.cpp:747
-#: apps/openhouse-installer/ui.cpp:1363
-#: apps/openhouse-installer/ui.cpp:2490
+#: apps/openhouse-installer/ui.cpp:1364
+#: apps/openhouse-installer/ui.cpp:2578
 msgid "Cancel"
 msgstr ""
 
@@ -41,7 +41,7 @@ msgstr ""
 
 #: apps/doorman-dongle-manager/ui.cpp:439
 #: apps/openhouse-installer/ui.cpp:726
-#: apps/openhouse-installer/ui.cpp:3214
+#: apps/openhouse-installer/ui.cpp:3303
 #: apps/openhouse-updater/ui.cpp:216
 msgid "Doorman Dongle"
 msgstr ""
@@ -56,7 +56,7 @@ msgstr ""
 
 #: apps/doorman-dongle-manager/ui.cpp:574
 #: apps/doorman-dongle-manager/ui.cpp:593
-#: apps/openhouse-installer/ui.cpp:2965
+#: apps/openhouse-installer/ui.cpp:3054
 #: apps/openhouse-updater/ui.cpp:690
 #, c-format
 msgid "%d radio"
@@ -94,7 +94,7 @@ msgstr ""
 #: apps/doorman-dongle-manager/ui.cpp:816
 #: apps/doorman-dongle-manager/ui.cpp:1062
 #: apps/doorman-dongle-manager/ui.cpp:1403
-#: apps/openhouse-installer/ui.cpp:3156
+#: apps/openhouse-installer/ui.cpp:3245
 msgid "Slot"
 msgstr ""
 
@@ -142,8 +142,8 @@ msgstr ""
 
 #: apps/doorman-dongle-manager/ui.cpp:894
 #: apps/doorman-dongle-manager/ui.cpp:3413
-#: apps/openhouse-installer/ui.cpp:3154
-#: apps/openhouse-installer/ui.cpp:3178
+#: apps/openhouse-installer/ui.cpp:3243
+#: apps/openhouse-installer/ui.cpp:3267
 #, c-format
 msgid "Slot %d"
 msgstr ""
@@ -157,29 +157,29 @@ msgstr ""
 
 #: apps/doorman-dongle-manager/ui.cpp:967
 #: apps/doorman-dongle-manager/ui.cpp:1107
-#: apps/openhouse-installer/ui.cpp:2230
+#: apps/openhouse-installer/ui.cpp:2320
 #: apps/openhouse-overlay/ui.cpp:766
 msgid "Name"
 msgstr ""
 
 #: apps/doorman-dongle-manager/ui.cpp:1045
 #: apps/doorman-dongle-manager/ui.cpp:1315
-#: apps/openhouse-installer/ui.cpp:1795
+#: apps/openhouse-installer/ui.cpp:1796
 msgid "Reading..."
 msgstr ""
 
 #: apps/doorman-dongle-manager/ui.cpp:1064
-#: apps/openhouse-installer/ui.cpp:3158
+#: apps/openhouse-installer/ui.cpp:3247
 #: apps/openhouse-overlay/ui.cpp:601
 #: apps/openhouse-overlay/ui.cpp:729
 msgid "State"
 msgstr ""
 
 #: apps/doorman-dongle-manager/ui.cpp:1169
-#: apps/openhouse-installer/ui.cpp:1850
-#: apps/openhouse-installer/ui.cpp:1890
-#: apps/openhouse-installer/ui.cpp:2964
-msgid "NekoVR Receiver"
+#: apps/openhouse-installer/ui.cpp:1851
+#: apps/openhouse-installer/ui.cpp:1891
+#: apps/openhouse-installer/ui.cpp:3053
+msgid "Multi Receiver"
 msgstr ""
 
 #: apps/doorman-dongle-manager/ui.cpp:1212
@@ -209,9 +209,9 @@ msgid "Updating..."
 msgstr ""
 
 #: apps/doorman-dongle-manager/ui.cpp:1376
-#: apps/openhouse-installer/ui.cpp:3078
-#: apps/openhouse-installer/ui.cpp:3100
-#: apps/openhouse-installer/ui.cpp:3107
+#: apps/openhouse-installer/ui.cpp:3167
+#: apps/openhouse-installer/ui.cpp:3189
+#: apps/openhouse-installer/ui.cpp:3196
 msgid "Updated"
 msgstr ""
 
@@ -239,7 +239,7 @@ msgstr ""
 #: apps/doorman-dongle-manager/ui.cpp:2126
 #: apps/doorman-dongle-manager/ui.cpp:2826
 #: apps/doorman-dongle-manager/ui.cpp:2884
-#: apps/openhouse-installer/ui.cpp:1386
+#: apps/openhouse-installer/ui.cpp:1387
 #, c-format
 msgid "Failed: %s"
 msgstr ""
@@ -269,9 +269,9 @@ msgid "%s failed: %s"
 msgstr ""
 
 #: apps/doorman-dongle-manager/ui.cpp:4019
-#: apps/openhouse-installer/ui.cpp:1847
-#: apps/openhouse-installer/ui.cpp:3154
-#: apps/openhouse-installer/ui.cpp:3214
+#: apps/openhouse-installer/ui.cpp:1848
+#: apps/openhouse-installer/ui.cpp:3243
+#: apps/openhouse-installer/ui.cpp:3303
 msgid "Dongle"
 msgstr ""
 
@@ -286,97 +286,97 @@ msgid "the radio didn't come up in its bootloader: unplug the receiver, plug it 
 msgstr ""
 
 #: apps/openhouse-installer/ui.cpp:926
-#: apps/openhouse-installer/ui.cpp:2140
-#: apps/openhouse-installer/ui.cpp:2366
-#: apps/openhouse-installer/ui.cpp:2522
+#: apps/openhouse-installer/ui.cpp:2146
+#: apps/openhouse-installer/ui.cpp:2459
+#: apps/openhouse-installer/ui.cpp:2611
 msgid "firmware not found in the firmwares folder"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1475
-#: apps/openhouse-installer/ui.cpp:2967
+#: apps/openhouse-installer/ui.cpp:1476
+#: apps/openhouse-installer/ui.cpp:3056
 #: apps/openhouse-overlay/ui.cpp:488
 #: apps/openhouse-overlay/ui.cpp:495
 msgid "Update available"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1476
-#: apps/openhouse-installer/ui.cpp:2967
-#: apps/openhouse-installer/ui.cpp:3048
-#: apps/openhouse-installer/ui.cpp:3200
+#: apps/openhouse-installer/ui.cpp:1477
+#: apps/openhouse-installer/ui.cpp:3056
+#: apps/openhouse-installer/ui.cpp:3137
+#: apps/openhouse-installer/ui.cpp:3289
 msgid "Up to date"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1532
+#: apps/openhouse-installer/ui.cpp:1533
 #: apps/openhouse-overlay/ui.cpp:1777
 msgid "Reinstall"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1604
+#: apps/openhouse-installer/ui.cpp:1605
 #: apps/openhouse-overlay/ui.cpp:520
 msgid "Your room and settings are kept"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1622
+#: apps/openhouse-installer/ui.cpp:1623
 #: apps/openhouse-overlay/driver_check.cpp:319
 #: apps/openhouse-overlay/ui.cpp:523
 msgid "Uninstall"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1797
+#: apps/openhouse-installer/ui.cpp:1798
 #: apps/openhouse-overlay/ui.cpp:73
 msgid "Controller"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1797
+#: apps/openhouse-installer/ui.cpp:1798
 #: apps/openhouse-overlay/ui.cpp:73
 msgid "Tracker"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1864
-#: apps/openhouse-installer/ui.cpp:1876
+#: apps/openhouse-installer/ui.cpp:1865
+#: apps/openhouse-installer/ui.cpp:1877
 #: apps/openhouse-overlay/ui.cpp:1293
 msgid "Wireless"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:2186
+#: apps/openhouse-installer/ui.cpp:2271
 #: apps/openhouse-overlay/ui.cpp:1204
 msgid "Kuroshin"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:2953
+#: apps/openhouse-installer/ui.cpp:3042
 #: apps/openhouse-updater/ui.cpp:667
 msgid "Select the dongle"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:2991
+#: apps/openhouse-installer/ui.cpp:3080
 #: apps/openhouse-updater/ui.cpp:634
 msgid "No Doorman Dongles plugged in"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:2991
+#: apps/openhouse-installer/ui.cpp:3080
 #: apps/openhouse-updater/ui.cpp:634
 msgid "Looking for dongles..."
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:3035
-#: apps/openhouse-installer/ui.cpp:3050
-#: apps/openhouse-installer/ui.cpp:3095
+#: apps/openhouse-installer/ui.cpp:3124
+#: apps/openhouse-installer/ui.cpp:3139
+#: apps/openhouse-installer/ui.cpp:3184
 #: apps/openhouse-updater/ui.cpp:889
 msgid "Updating"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:3181
+#: apps/openhouse-installer/ui.cpp:3270
 #: apps/openhouse-updater/ui.cpp:261
 msgid "Paired device"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:3191
+#: apps/openhouse-installer/ui.cpp:3280
 #: apps/openhouse-updater/ui.cpp:897
 msgid "Off, up to date"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:3256
-#: apps/openhouse-installer/ui.cpp:3259
+#: apps/openhouse-installer/ui.cpp:3345
+#: apps/openhouse-installer/ui.cpp:3348
 #: apps/openhouse-updater/ui.cpp:643
 #: apps/openhouse-updater/ui.cpp:646
 msgid "Devices off"
@@ -393,41 +393,41 @@ msgstr ""
 msgid "Repeaters"
 msgstr ""
 
-#: src/common/slimevr_flash.hpp:82
+#: src/common/slimevr_flash.hpp:98
 msgid "couldn't determine SoftDevice layout from INFO_UF2.TXT; refusing to flash"
 msgstr ""
 
-#: src/common/slimevr_flash.hpp:88
+#: src/common/slimevr_flash.hpp:104
 msgid "this board has no packaged SoftDevice firmware variant; refusing to flash"
 msgstr ""
 
-#: src/common/slimevr_flash.hpp:89
+#: src/common/slimevr_flash.hpp:105
 msgid "this board has no packaged non-SoftDevice firmware variant; refusing to flash"
 msgstr ""
 
-#: src/common/slimevr_flash.hpp:130
-#: src/common/slimevr_flash.hpp:135
+#: src/common/slimevr_flash.hpp:146
+#: src/common/slimevr_flash.hpp:151
 msgid "invalid UF2 image"
 msgstr ""
 
-#: src/common/slimevr_flash.hpp:141
+#: src/common/slimevr_flash.hpp:157
 #, c-format
 msgid "this SoftDevice ends at 0x%X, past the firmware's start (0x%X)"
 msgstr ""
 
-#: src/common/slimevr_flash.hpp:183
+#: src/common/slimevr_flash.hpp:199
 msgid "multiple UF2 bootloaders appeared at once; disconnect other dongles and try again"
 msgstr ""
 
-#: src/common/slimevr_flash.hpp:188
+#: src/common/slimevr_flash.hpp:204
 msgid "UF2 bootloader SoC does not match the selected receiver PCB; refusing to flash"
 msgstr ""
 
-#: src/common/slimevr_flash.hpp:230
+#: src/common/slimevr_flash.hpp:246
 msgid "multiple Nordic DFU bootloaders appeared at once; disconnect other dongles and try again"
 msgstr ""
 
-#: src/common/slimevr_flash.hpp:250
+#: src/common/slimevr_flash.hpp:266
 msgid "couldn't read a USB serial or physical port for this bootloader; refusing to flash because the receiver can't be verified after restart"
 msgstr ""
 

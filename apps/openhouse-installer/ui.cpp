@@ -792,14 +792,14 @@ uint16_t NekoVersion() {   // both NekoVR builds come from the same firmware: ei
 
 // Where a NekoVR receiver's radios are, from the Index page.
 const char* NekoVrPageHint(bool restoreOnly) {
-  return restoreOnly ? TR("A NekoVR Receiver's radios are on their own page: Restore Firmware > NekoVR Receiver")
-                     : TR("A NekoVR Receiver's radios are on their own page: Install or Update Firmware > Doorman > NekoVR Receiver");
+  return restoreOnly ? TR("A Multi Receiver's radios are on their own page: Restore Firmware > Multi Receiver")
+                     : TR("A Multi Receiver's radios are on their own page: Install or Update Firmware > Doorman > Multi Receiver");
 }
 
 // A NekoVR radio's state, as its row shows it.
 std::string NekoVrState(const NekoVrRadio& r) {
   switch (r.state) {
-    case NekoVrRadio::State::NekoVr: return TR("NekoVR's firmware");
+    case NekoVrRadio::State::NekoVr: return TR("Original firmware");
     case NekoVrRadio::State::Valve: return TR("Valve's Index firmware");
     case NekoVrRadio::State::Bootloader: return TR("In its bootloader");
     case NekoVrRadio::State::Doorman: return r.dongle.firmware ? lh::i18n::Fmt(TR("Doorman (firmware %04X)"), r.dongle.firmware) : TR("Doorman");
@@ -1848,7 +1848,7 @@ void Ui::DoormanMenu() {
   switch (Tiles({{Icon::Dongle, TR("Dongle"), TR("Flashes the Doorman firmware to your dongle")},
                  {Icon::Tracker, TR("Trackers & Controllers"), TR("Flashes the Doorman radio firmware to your devices")},
                  {Icon::Headset, TR("Valve Index"), TR("Use Valve Index as a Doorman Dongle"), Tint::Yellow},
-                 {Icon::Dongle, TR("NekoVR Receiver"), TR("Use NekoVR Receiver as a Doorman Dongle"), Tint::Yellow}})) {
+                 {Icon::Dongle, TR("Multi Receiver"), TR("Use a Multi Receiver as a Doorman Dongle"), Tint::Yellow}})) {
     case 0: Go(Page::Dongle); break;
     case 1: Go(Page::RadioMenu); break;
     case 2: Go(Page::Dongle); confirmedIndex_ = false; indexRestoreOnly_ = false; dongleStep_ = DongleStep::IndexWarning; break;
@@ -1888,7 +1888,7 @@ void Ui::RestoreMenu() {
   switch (Tiles({{Icon::BaseStation, TR("1.0 Base Stations"), TR("Puts Valve's base station firmware back")},
                  {Icon::Tracker, TR("Trackers & Controllers"), TR("Puts the original radio firmware back")},
                  {Icon::Headset, TR("Valve Index"), TR("Puts SteamVR's radio firmware back")},
-                 {Icon::Dongle, TR("NekoVR Receiver"), TR("Puts its original radio firmware back")}})) {
+                 {Icon::Dongle, TR("Multi Receiver"), TR("Puts its original radio firmware back")}})) {
     case 0: Go(Page::RestoreBase); break;
     case 1: Go(Page::RestoreRadioMenu); break;
     case 2: Go(Page::Dongle); WatchDongles(4); indexRestoreOnly_ = true; break;
@@ -2700,7 +2700,7 @@ void Ui::DonglePage() {
         while (end < radios.size() && radios[end].hub == radios[i].hub) ++end;
         const std::vector<NekoVrRadio> board(radios.begin() + long(i), radios.begin() + long(end));
         ImGui::PushID(radios[i].hub.c_str());
-        ImGui::SeparatorText(lh::i18n::Fmt(TRN("NekoVR Receiver, %d radio", "NekoVR Receiver, %d radios", int(board.size())), int(board.size())).c_str());
+        ImGui::SeparatorText(lh::i18n::Fmt(TRN("Multi Receiver, %d radio", "Multi Receiver, %d radios", int(board.size())), int(board.size())).c_str());
         // Busy radios count toward the receiver but get no row: the "all" buttons wait for every radio to answer.
         const int busy = int(std::count_if(board.begin(), board.end(), [](const NekoVrRadio& r) { return r.state == NekoVrRadio::State::Busy; }));
         if (busy)
@@ -2746,9 +2746,9 @@ void Ui::DonglePage() {
         i = end;
       }
       ImGui::EndChild();
-      if (openPopup) ImGui::OpenPopup(TR("Flash the NekoVR Receiver?"));
+      if (openPopup) ImGui::OpenPopup(TR("Flash the Multi Receiver?"));
       ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-      if (ImGui::BeginPopupModal(TR("Flash the NekoVR Receiver?"), nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoTitleBar)) {
+      if (ImGui::BeginPopupModal(TR("Flash the Multi Receiver?"), nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoTitleBar)) {
         ImGui::PushTextWrapPos(fs * 30);
         ImGui::TextUnformatted(lh::i18n::Fmt(indexRestore_ ? TRN("Its original firmware goes back on %d radio, one at a time.",
                                                                  "Their original firmware goes back on %d radios, one at a time.", nekoCount_)
@@ -2795,7 +2795,7 @@ void Ui::DonglePage() {
         ImGui::TextColored(kBad, TR("Failed: %s"), job_.Error().c_str());
         if (nekoJob_ && nekoAsk_) {   // no radio said which firmware the receiver came with: the same job, with the answer
           ImGui::Spacing();
-          ImGui::TextUnformatted(TR("Which did this receiver come with? Your NekoVR order lists it."));
+          ImGui::TextUnformatted(TR("Which did this receiver come with? Your order lists it."));
           for (const bool sync : {true, false}) {
             if (BigButton(sync ? NOTR("Valve VR Radio") : NOTR("Index HMD"), ImGui::GetFontSize() * 12)) {
               nekoChosen_ = sync;
@@ -3050,7 +3050,7 @@ void Ui::DongleUpdatePick() {
     ++shown;
     const bool update = std::any_of(radios.begin(), radios.end(), [](const DoormanDongleInfo& d) { return HasUpdate(d); });
     const auto* b = radios.front().Board();
-    const std::string title = std::string(b ? b->display : TR("NekoVR Receiver")) + "  " +
+    const std::string title = std::string(b ? b->display : TR("Multi Receiver")) + "  " +
                               lh::i18n::Fmt(TRN("%d radio", "%d radios", int(radios.size())), int(radios.size()));
     ImGui::PushID(hub.c_str());
     if (TileGrid({{Icon::Dongle, title.c_str(), update ? TR("Update available") : TR("Up to date"), update ? Tint::Yellow : Tint::None}}, 1) == 0) {
@@ -3169,7 +3169,7 @@ void Ui::StartDongleUpdate(const std::vector<DongleSlot>& slots) {
         error = TR("it didn't come back with the new firmware");
       }
       j.Log("Radio: " + error);
-      set(-1, 3, neko ? TR("Failed. Unplug the receiver, plug it back in and try again from Install or Update Firmware > Doorman > NekoVR Receiver")
+      set(-1, 3, neko ? TR("Failed. Unplug the receiver, plug it back in and try again from Install or Update Firmware > Doorman > Multi Receiver")
                       : TR("Failed. Unplug the radio (or power cycle the headset), plug it back in and try again from Install or Update Firmware > Doorman > Valve Index"));
       j.Fail(TR("the radio wasn't updated"));
       return false;

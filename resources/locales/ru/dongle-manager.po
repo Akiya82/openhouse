@@ -5,69 +5,69 @@ msgstr ""
 "X-Language-Name: Русский\n"
 "Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<12 || n%100>14) ? 1 : 2);\n"
 
-#: apps/doorman-dongle-manager/dongle.cpp:113
+#: apps/doorman-dongle-manager/dongle.cpp:117
 msgid "Name saved on the dongle"
 msgstr "Имя сохранено на донгле"
 
-#: apps/doorman-dongle-manager/dongle.cpp:113
+#: apps/doorman-dongle-manager/dongle.cpp:117
 msgid "the dongle didn't take the name"
 msgstr "донгл не принял имя"
 
-#: apps/doorman-dongle-manager/dongle.cpp:870
+#: apps/doorman-dongle-manager/dongle.cpp:874
 msgid "the repeater didn't answer (update its firmware by cable once)"
 msgstr "ретранслятор не ответил (один раз обновите его прошивку по кабелю)"
 
-#: apps/doorman-dongle-manager/dongle.cpp:897
+#: apps/doorman-dongle-manager/dongle.cpp:901
 msgid "the new firmware didn't check out; it keeps its firmware"
 msgstr "новая прошивка не прошла проверку; осталась прежняя прошивка"
 
-#: apps/doorman-dongle-manager/dongle.cpp:898
+#: apps/doorman-dongle-manager/dongle.cpp:902
 msgid "Done: the repeater restarts with the new firmware"
 msgstr "Готово: ретранслятор перезапустится с новой прошивкой"
 
-#: apps/doorman-dongle-manager/dongle.cpp:1010
+#: apps/doorman-dongle-manager/dongle.cpp:1014
 msgid "Pairing stopped"
 msgstr "Сопряжение остановлено"
 
-#: apps/doorman-dongle-manager/dongle.cpp:1045
+#: apps/doorman-dongle-manager/dongle.cpp:1049
 msgid "Unpaired"
 msgstr "Сопряжение отменено"
 
-#: apps/doorman-dongle-manager/dongle.cpp:1069
+#: apps/doorman-dongle-manager/dongle.cpp:1073
 msgid "Renamed"
 msgstr "Переименовано"
 
-#: apps/doorman-dongle-manager/dongle.cpp:1077
+#: apps/doorman-dongle-manager/dongle.cpp:1081
 msgid "Every slot unpaired"
 msgstr "Все слоты отвязаны"
 
-#: apps/doorman-dongle-manager/dongle.cpp:1077
+#: apps/doorman-dongle-manager/dongle.cpp:1081
 #, c-format
 msgid "Slot %d unpaired"
 msgstr "Слот %d отвязан"
 
-#: apps/doorman-dongle-manager/dongle.cpp:1085
+#: apps/doorman-dongle-manager/dongle.cpp:1089
 #, c-format
 msgid "Power off sent to slot %d"
 msgstr "Команда выключения отправлена в слот %d"
 
-#: apps/doorman-dongle-manager/dongle.cpp:1361
+#: apps/doorman-dongle-manager/dongle.cpp:1379
 msgid "Dongle restarting"
 msgstr "Перезапуск донгла"
 
-#: apps/doorman-dongle-manager/dongle.cpp:1368
+#: apps/doorman-dongle-manager/dongle.cpp:1386
 msgid "Dongle in update mode"
 msgstr "Донгл в режиме обновления"
 
-#: apps/doorman-dongle-manager/dongle.cpp:1384
+#: apps/doorman-dongle-manager/dongle.cpp:1402
 msgid "writing failed"
 msgstr "ошибка записи"
 
-#: apps/doorman-dongle-manager/dongle.cpp:1388
+#: apps/doorman-dongle-manager/dongle.cpp:1406
 msgid "Done: the dongle restarts with the new firmware"
 msgstr "Готово: донгл перезапустится с новой прошивкой"
 
-#: apps/doorman-dongle-manager/dongle.cpp:1418
+#: apps/doorman-dongle-manager/dongle.cpp:1436
 msgid "the device didn't answer (is it on?)"
 msgstr "устройство не ответило (оно включено?)"
 
@@ -1154,8 +1154,8 @@ msgid "Three-way channel split restored"
 msgstr "Возвращено деление каналов на три"
 
 #: apps/doorman-dongle-manager/ui.cpp:2028
-msgid "For a receiver with 4 or more radios carrying devices (NekoVR and similar). Each radio gets 4 channels of its own, but has no spare to drop when Wi-Fi hits one. Needs dongle firmware 0x003A; older dongles keep all 16 channels until updated."
-msgstr "Для приёмника с 4 и более радиомодулями с устройствами (NekoVR и подобные). Каждый модуль получает 4 своих канала, но без запасного на случай помех Wi-Fi. Нужна прошивка донгла 0x003A; старые донглы до обновления используют все 16 каналов."
+msgid "For a receiver with 4 or more radios carrying devices (a Multi Receiver). Each radio gets 4 channels of its own, but has no spare to drop when Wi-Fi hits one. Needs dongle firmware 0x003A; older dongles keep all 16 channels until updated."
+msgstr "Для приёмника с 4 и более радиомодулями с устройствами (Multi Receiver). Каждый модуль получает 4 своих канала, но без запасного на случай помех Wi-Fi. Нужна прошивка донгла 0x003A; старые донглы до обновления используют все 16 каналов."
 
 #: apps/doorman-dongle-manager/ui.cpp:2032
 #, c-format

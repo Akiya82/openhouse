@@ -9,7 +9,6 @@
 #include <pthread.h>
 #include <sched.h>
 #include <sys/resource.h>
-#include <sys/syscall.h>
 #include <unistd.h>
 
 #include <cerrno>
@@ -27,8 +26,6 @@ constexpr int kNice = -10;
 // RealtimeKit only serves a process whose realtime threads are cut off at this much CPU without sleeping
 // (its RTTimeUSecMax default): a thread stuck in a loop gets SIGXCPU instead of freezing the machine.
 constexpr rlim_t kRtTimeUsec = 200000;
-
-pid_t Tid() { return pid_t(syscall(SYS_gettid)); }
 
 // org.freedesktop.RealtimeKit1 over the system bus, through libsystemd's sd-bus when it's there (no link
 // dependency: the library is opened when it's needed). method: MakeThreadRealtime (tu) or
@@ -64,9 +61,9 @@ bool RealtimeKit(const char* method, uint64_t tid, int value, std::string* why) 
 }
 
 std::string Nice(int value, const std::string& before) {
-  if (setpriority(PRIO_PROCESS, id_t(Tid()), value) == 0) return "nice " + std::to_string(value);
+  if (setpriority(PRIO_PROCESS, id_t(gettid()), value) == 0) return "nice " + std::to_string(value);
   std::string why;
-  if (RealtimeKit("MakeThreadHighPriority", uint64_t(Tid()), value, &why))
+  if (RealtimeKit("MakeThreadHighPriority", uint64_t(gettid()), value, &why))
     return "nice " + std::to_string(value) + " (RealtimeKit)";
   return "default (" + (before.empty() ? std::string() : before + "; ") + "nice: " + std::strerror(errno) + "; " + why + ")";
 }
@@ -92,7 +89,7 @@ std::string RaiseThreadPriority(ThreadPriority want) {
     rt.rlim_cur = rt.rlim_max = kRtTimeUsec;
     setrlimit(RLIMIT_RTTIME, &rt);
   }
-  if (RealtimeKit("MakeThreadRealtime", uint64_t(Tid()), kFifoPriority, &why))
+  if (RealtimeKit("MakeThreadRealtime", uint64_t(gettid()), kFifoPriority, &why))
     return "realtime (SCHED_FIFO " + std::to_string(kFifoPriority) + ", RealtimeKit)";
   return Nice(kNice, std::string("SCHED_FIFO: ") + std::strerror(direct) + "; " + why);
 #endif

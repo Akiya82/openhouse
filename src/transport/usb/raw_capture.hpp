@@ -9,6 +9,10 @@
 // before still open. Several such files joined end to end (gzip members, each "LHRAW001" and its
 // endpoints) read as one: the recent capture's segments (SetRecent) are saved that way.
 //
+// The recent capture is kept in memory (~20 MB for 5 minutes of 7 devices), never on disk while it records:
+// the reader threads write it, and a file write held up (an antivirus scanning the new segment, a busy disk)
+// stopped every device's reads with it, for seconds.
+//
 // File: "LHRAW001" then records:
 //   u8 type
 //   type 1 (Endpoint):  u16 ep, u16 vid, u16 pid, u8 iface, u8 kind, str serial,
@@ -18,6 +22,7 @@
 #pragma once
 
 #include <atomic>
+#include <condition_variable>
 #include <cstdint>
 #include <cstdio>
 #include <deque>
@@ -26,6 +31,7 @@
 #include <mutex>
 #include <functional>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace lh::usb {
@@ -52,7 +58,7 @@ struct RawReport {
 
 class RawCaptureWriter {
  public:
-  RawCaptureWriter() = default;
+  RawCaptureWriter();
   RawCaptureWriter(const RawCaptureWriter&) = delete;
   RawCaptureWriter& operator=(const RawCaptureWriter&) = delete;
   ~RawCaptureWriter();
@@ -61,13 +67,18 @@ class RawCaptureWriter {
   void WriteEndpoint(const EndpointInfo& e);
   void WriteReport(double hostTime, uint16_t ep, bool last, const uint8_t* data, size_t len);
   bool IsOpen() const;
+  // WriteEndpoint and WriteReport only queue: the compressing and any file writes are a thread of the
+  // writer's own, so a reader thread never waits on the disk. Past kMaxQueued bytes behind, reports are
+  // dropped (the recording has a hole; the devices' reads don't stop).
+  static constexpr size_t kMaxQueued = 64u << 20;
   // Includes buffered write/close failures; safe to poll from another thread.
   bool Healthy() const { return !failed_.load(); }
 
   // The recent capture: besides any Open() file, always the last `keep` segments of `seconds` each, in
-  // `dir` (recent-N.lhraw), each starting with every endpoint seen so far. Empty dir: off.
-  void SetRecent(const std::string& dir, double seconds = 60, int keep = 6);
-  // The recent capture so far (oldest segment first), as one file; false when there's none.
+  // memory, each starting with every endpoint seen so far. seconds <= 0: off.
+  void SetRecent(double seconds = 60, int keep = 6);
+  // The recent capture so far (oldest segment first), as one file; false when there's none. The file is
+  // written with no lock held: recording goes on meanwhile.
   bool SaveRecent(const std::string& path, std::string* error = nullptr);
 
  private:
@@ -76,16 +87,33 @@ class RawCaptureWriter {
     std::string path;
     ~File();
   };
+  struct Segment;  // one gzip member being compressed into memory
+  struct Item {  // one queued record
+    bool endpoint = false;
+    EndpointInfo e;     // endpoint
+    double hostTime = 0;  // report
+    std::string record;   // report: the encoded record
+  };
+  void Run();
+  void Drain();  // waits until the thread has written everything queued so far
+  void Apply(Item& item);  // under mutex_
   void Put(File& f, const void* data, size_t n);
-  void PutEndpoint(File& f, const EndpointInfo& e);
   void Rotate(double hostTime);
-  mutable std::mutex mutex_;  // the USB thread and Doorman dongles write; the driver saves
-  std::unique_ptr<File> main_, recent_;
+  void EndSegment();
+  std::mutex queueMutex_;
+  std::condition_variable queueCv_, drainedCv_;
+  std::vector<Item> queue_;
+  size_t queuedBytes_ = 0;
+  bool busy_ = false, stop_ = false;
+  std::atomic<bool> active_{false};  // a file open or the recent capture on: worth queueing
+  std::thread thread_;
+  mutable std::mutex mutex_;  // what's recorded: the writer's thread, and Open/Close/SetRecent/SaveRecent
+  std::unique_ptr<File> main_;
+  std::unique_ptr<Segment> recent_;
   std::map<uint16_t, EndpointInfo> endpoints_;  // every one seen: each recent segment starts with them
-  std::string recentDir_;
-  double recentSeconds_ = 60, recentStart_ = -1;
-  int recentKeep_ = 6, recentIndex_ = 0;
-  std::deque<std::string> recentFiles_;
+  double recentSeconds_ = 0, recentStart_ = -1;
+  int recentKeep_ = 6;
+  std::deque<std::shared_ptr<const std::string>> recentDone_;  // finished segments, oldest first
   std::atomic<bool> failed_{false};
 };
 

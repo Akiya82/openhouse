@@ -46,7 +46,7 @@ struct UsbTransportOptions {
   // Where to find SteamVR's cached device configs (lhr-xxxxxxxx/config.json).
   std::string steamLighthouseConfigDir;  // empty = $HOME/.local/share/Steam/config/lighthouse
   std::string capturePath;               // non-empty: write .lhraw capture
-  std::string recentCaptureDir;          // non-empty: keep the last minutes (SaveRecentCapture)
+  bool recentCapture = false;            // keep the last minutes in memory (SaveRecentCapture)
   // Called on the reader thread after dispatch. Never called with a transport lock held.
   std::function<void(const DeviceCommandResult&)> onCommandResult;
   bool fetchConfigIfMissing = true;      // feature 0x10/0x11 + zlib; cache remains preferred
@@ -134,6 +134,9 @@ class DecodeQueue {
     double busy = 0;                      // s spent decoding
   };
   Stats TakeStats();   // since the last call
+  // The decoding thread's priority once it has set it (RaiseThreadPriority's text); empty before.
+  std::string Priority() const { std::lock_guard l(mutex_); return priority_; }
+  bool Threaded() const { std::lock_guard l(mutex_); return threaded_; }
 
  private:
   struct Item {
@@ -153,11 +156,12 @@ class DecodeQueue {
   IInputSink* sink_;
   ReportDecoder decoder_;   // the decoding thread's (the caller's when not started)
   std::thread thread_;
-  std::mutex mutex_;
+  mutable std::mutex mutex_;
   std::condition_variable cv_;
   std::vector<Item> queue_;
   bool stop_ = false, threaded_ = false;
   Stats stats_;          // under mutex_
+  std::string priority_;  // under mutex_
   mutable std::mutex stateMutex_;
   std::map<uint16_t, EpState> states_;
 };

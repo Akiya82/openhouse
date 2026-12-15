@@ -73,7 +73,8 @@ find_package(Threads REQUIRED)
 
 # ---- tracking: no hardware dependencies ---------------------------------------
 # ---- lh_common: what every layer shares (log levels) ---------------------------
-add_library(lh_common STATIC src/runtime/log_level.cpp src/common/net.cpp src/common/host_load.cpp)
+add_library(lh_common STATIC src/runtime/log_level.cpp src/common/net.cpp src/common/host_load.cpp src/common/thread_priority.cpp)
+target_link_libraries(lh_common PRIVATE ${CMAKE_DL_LIBS})
 # Translations for the apps (src/common/i18n.hpp): resources/locales/<lang>/*.po, embedded.
 file(GLOB LH_LOCALE_CATALOGS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/resources/locales/*/*.po")
 set(LH_LOCALES_CPP "${CMAKE_CURRENT_BINARY_DIR}/generated/locales_embedded.cpp")

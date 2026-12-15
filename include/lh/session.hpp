@@ -280,8 +280,8 @@ struct SessionOptions {
   std::string preinitDirectory;
   // Live USB: also record every raw report to this .lhraw (replayable).
   std::string capturePath;
-  // Live USB: always keep the last few minutes of raw reports here (SaveRecentCapture); empty: off.
-  std::string recentCaptureDir;
+  // Live USB: always keep the last few minutes of raw reports in memory (SaveRecentCapture).
+  bool recentCapture = false;
   // Live USB, Doorman Dongles: where the device radio images are (a package's firmwares/radio) for
   // over-the-air updates (empty: none), and whether a radio too old to track with is updated on its own.
   std::string radioImageDir;
@@ -385,7 +385,7 @@ class Session {
   // Live USB: starts recording every raw report to this .lhraw (replayable with
   // `lhtool session`), or stops with an empty path. False when there is nothing to record.
   virtual bool SetCapture(const std::string& path) = 0;
-  // Live USB with recentCaptureDir: the last minutes (Options::recentCaptureDir) as a .lhraw at path.
+  // Live USB with recentCapture: the last minutes as a .lhraw at path.
   virtual bool SaveRecentCapture(const std::string& path, std::string* error) {
     (void)path;
     if (error) *error = "no recent capture here";

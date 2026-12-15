@@ -585,7 +585,7 @@ bool SessionImpl::Start(std::string* error) {
     usb::UsbTransportOptions o;
     o.steamLighthouseConfigDir = options_.steamConfigDir;
     o.capturePath = options_.capturePath;
-    o.recentCaptureDir = options_.replayPath.empty() ? options_.recentCaptureDir : std::string();
+    o.recentCapture = options_.replayPath.empty() && options_.recentCapture;
     o.radioImageDir = options_.radioImageDir;
     o.autoRadioUpdate = options_.autoRadioUpdate;
     o.onCommandResult = [this](const usb::DeviceCommandResult& result) {

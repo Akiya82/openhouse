@@ -545,7 +545,7 @@ class Device : public ITrackedDeviceServerDriver {
   void SetAutoHand(int role) {
     if (role == autoHand_ || !Active()) return;
     autoHand_ = role;
-    // The hint outlives a dropout (#160): SteamVR rebinds on reconnect, before the hand is
+    // The hint outlives a dropout: SteamVR rebinds on reconnect, before the hand is
     // decided again, and ignores a role-change event from a driver (outside its range).
     if (role) VRProperties()->SetInt32Property(container_, Prop_ControllerRoleHint_Int32, role);
     if (role) Log(info_.serial + ": " + (role == TrackedControllerRole_LeftHand ? "left" : "right") + " hand");
@@ -1467,8 +1467,12 @@ class Provider : public IServerTrackedDeviceProvider {
     }
     // The last few minutes, always (openhouse-overlay's Save last 5 minutes): a problem is usually over by the
     // time Record session is turned on. LH_NO_RECENT_CAPTURE=1: off.
-    if (options.replayPath.empty() && !std::getenv("LH_NO_RECENT_CAPTURE"))
-      options.recentCaptureDir = lh::platform::DataDirectory() + "/recordings/recent";
+    if (options.replayPath.empty() && !std::getenv("LH_NO_RECENT_CAPTURE")) options.recentCapture = true;
+    {
+      // Where older versions kept it on disk.
+      std::error_code ec;
+      std::filesystem::remove_all(std::filesystem::u8path(lh::platform::DataDirectory() + "/recordings/recent"), ec);
+    }
     // Device radios: the installed package's images (the installer keeps them in its saved package),
     // and a radio too old to track with is updated on its own: under a VR runtime the device can't
     // be used until it is, and nobody is at a desk to start it. LH_NO_AUTO_RADIO_UPDATE=1: off.
@@ -1853,7 +1857,7 @@ class Provider : public IServerTrackedDeviceProvider {
         RegisterNewDevices();
         for (const auto& d : snapshot_.devices)
           if (d.info.role == lh::DeviceRole::Hmd && d.info.enabled && d.info.connected) {
-            lh::openvr::StockHmd::AllowHeadset(d.info.serial);  // the late stock load must see it (#215)
+            lh::openvr::StockHmd::AllowHeadset(d.info.serial);  // the late stock load must see it
             wantStock_ = true;
           }
         while (const auto hmd = stock_.TakeActivated()) {

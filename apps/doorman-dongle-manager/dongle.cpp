@@ -28,7 +28,7 @@ constexpr uint8_t kInfo = 0x01, kBootloader = 0x10, kReset = 0x12, kClearCrash =
 constexpr size_t kNameMax = 59;  // what the dongle keeps (link.c DML_NAME_MAX): 43 from 0x003B (its pairing list)
 size_t NameMax(int firmware) { return firmware >= 0x003B ? 43 : kNameMax; }
 constexpr uint8_t kKeep = 0xFF;   // 0x2D, 0x3F: read, change nothing
-/* A 0x22 scan request is dropped occasionally, with no reply at all (issue #265): retry each half
+/* A 0x22 scan request is dropped occasionally, with no reply at all: retry each half
    of a sweep, with a gap so the retry does not land in the same busy radio cycle. */
 constexpr int kScanAttempts = 3;
 constexpr double kScanRetryGap = 0.12;
@@ -1118,7 +1118,7 @@ bool Dongle::RunOneScanSweep(std::vector<uint8_t>* sweep) {
     Reply r;
     /* A scan request is dropped now and then: measured at 6/40 and 13/40 requests while the
        dongle was scanned repeatedly, with no reply at all rather than a late one, and nothing in
-       the feature-report path either (issue #265). A sweep is two requests, so one loss failed the
+       the feature-report path either. A sweep is two requests, so one loss failed the
        whole scan about a third of the time. Retry each half; the gap lets the radio finish the
        cycle that was most likely the reason the request was lost, so the retry is not a repeat of
        the same collision. */

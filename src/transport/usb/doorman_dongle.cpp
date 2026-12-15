@@ -216,7 +216,7 @@ namespace {
 std::mutex g_openMutex;
 // ... but not for as long as a device takes to answer. On Windows, hid_open_path reads the
 // serial, manufacturer and product strings from the device last, after every write of that error
-// string: a dongle whose control requests time out (#158) takes 15 s per handle there, ~90 s per
+// string: a dongle whose control requests time out takes 15 s per handle there, ~90 s per
 // dongle, and every other dongle waited that long to open. Still waiting after this long, an open
 // is in those reads (all before them is local), so the next one goes ahead. On Linux,
 // hid_open_path writes the error string after open() and one ioctl, which return at once: the

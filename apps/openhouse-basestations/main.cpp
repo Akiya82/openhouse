@@ -1105,7 +1105,7 @@ int main(int argc, char** argv) {
   const bool once = argc >= 3 && !std::strcmp(argv[1], "--once");
   // The stdin reader, and with it the exit watch, before anything that can block: a Bluetooth call that never
   // returns must not leave a helper the host is waiting on. init() on a machine with no adapter is exactly that
-  // (a SteamVR stuck on "Stopping" until the helper is killed by hand, #261).
+  // (a SteamVR stuck on "Stopping" until the helper is killed by hand).
   if (!once) std::thread(ReadInput).detach();
   if (!lib.Open(&error)) {
     if (once) { std::fprintf(stderr, "%s\n", error.c_str()); return 1; }

@@ -134,13 +134,15 @@ controller rebooted.
   1-3 %, 180 us half the polls.
 * The CPU sleeps (WFE, SEVONPEND) only while the receiver is off: sleeping with it on lost 30-40 % of the polls.
   `idle_setup` clears bootloader leftovers (main.c). A Tracker 3.0 with sleep on reset (DOG/LOCKUP) before that;
-  not re-tested yet. Anomaly 109 (SPIS + sleep) is still open.
+  with it (0x6A00003B), a Tracker 3.0 and an Index controller on one dongle ran 2 h with rx sleep 1 / cpu sleep 3:
+  no resets, 98.6-99.3 % of polls answered, ~10 mA saved. Anomaly 109 (SPIS + sleep) is still open.
 * A short cycle left no room: so dongle 0x0055 never cycles faster than 2 ms (`MIN_CYCLE_US`, link.c). Alone on it, the
   controller: 141.6 -> 131.0 mA (497 polls/s). With three Tracker 1.0s beside it (~3.4 ms): 145 -> 133 mA. Loss 0.2-0.6 %.
   The Tracker 1.0 (nRF51) build doesn't sleep yet: not measured.
 * Transmit power +4 -> -8 dBm saved ~2 mA for twice the loss: kept at +4.
 * Air `W` switches all of it live (RAM only): `F0 'W' [tx dBm, 0x7F keeps][rx sleep 0/1][lead /10 us][cpu sleep 0-3]`.
-* Off by default from 0x6A00003A. On 0x6A000039, with four dongles in step (their cycle changing every few seconds),
+* Off by default from 0x6A00003A (0x6A00003B: the same, with the CPU sleep fixes; a new number so radios on an earlier
+  0x6A00003A build are offered it). On 0x6A000039, with four dongles in step (their cycle changing every few seconds),
   devices lost 30-55 % of their answers and kept dropping: a cycle that got shorter had its first poll come while the
   receiver slept, and the wake time was only ever learned from two polls in a row, so every other poll was missed for
   good. The gap is now measured across missed polls too (`doorman/test/poll_gap_check.py`), and the receiver wakes no

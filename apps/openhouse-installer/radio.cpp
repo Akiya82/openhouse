@@ -931,7 +931,11 @@ std::vector<NekoVrRadio> FindNekoVrRadios(const std::vector<std::string>& stock,
     add(kValve, kWatchmanV2, r);
   }
   for (const auto& serial : bootloaders) {
-    if (serial.size() < 4 || serial.compare(serial.size() - 4, 4, "-RYB") != 0) continue;
+          // Tundra SW radios keep their app's "<chip>-<n>YX" serial in the bootloader instead of "-RYB".
+    const bool ryb = serial.size() >= 4 && serial.compare(serial.size() - 4, 4, "-RYB") == 0;
+    const bool nyx = serial.size() >= 4 && serial[serial.size() - 4] == '-' &&
+                     std::isdigit(static_cast<unsigned char>(serial[serial.size() - 3])) && serial.compare(serial.size() - 2, 2, "YX") == 0;
+    if (!ryb && !nyx) continue;
     NekoVrRadio r;
     r.serial = serial;
     r.state = NekoVrRadio::State::Bootloader;

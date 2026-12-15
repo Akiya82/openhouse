@@ -84,14 +84,8 @@ msgstr "무시"
 msgid "Fix"
 msgstr "복구"
 
-#: apps/openhouse-overlay/driver_check.cpp:316
-#: apps/openhouse-overlay/ui.cpp:515
-#: apps/openhouse-overlay/ui.cpp:519
-msgid "Uninstall openhouse"
-msgstr "openhouse 제거"
-
-#: apps/openhouse-overlay/driver_check.cpp:371
-#: apps/openhouse-overlay/ui.cpp:513
+#: apps/openhouse-overlay/driver_check.cpp:369
+#: apps/openhouse-overlay/ui.cpp:467
 msgid "A SteamVR update replaced the openhouse driver"
 msgstr "SteamVR 업데이트가 openhouse 드라이버를 덮어씌웠습니다"
 
@@ -335,7 +329,11 @@ msgstr "데스크톱에서 펌웨어 업데이터가 열립니다"
 msgid "VR will shut down. These will be closed:"
 msgstr "VR이 종료됩니다. 다음 항목이 닫힙니다:"
 
-#: apps/openhouse-overlay/ui.cpp:567
+#: apps/openhouse-overlay/ui.cpp:520
+msgid "Your room and settings are kept"
+msgstr "방과 설정이 유지됩니다"
+
+#: apps/openhouse-overlay/ui.cpp:521
 msgid "The changelog opens on your desktop"
 msgstr "데스크톱에서 변경 내역이 열립니다"
 

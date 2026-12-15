@@ -16,6 +16,7 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <thread>
 
 #include "common/dongle_bank.hpp"
 #include "common/dongle_firmware.hpp"
@@ -27,6 +28,14 @@
 #include "lh/telemetry.hpp"
 #include "lh/version.hpp"
 #include "update_check.hpp"
+
+#ifndef _WIN32
+#include <fcntl.h>
+#include <spawn.h>
+#include <sys/wait.h>
+#include <unistd.h>
+extern char** environ;
+#endif
 
 #ifdef _WIN32
 #include <numbers>
@@ -664,10 +673,69 @@ void Ui::StatusBar() {
   ImGui::AlignTextToFramePadding();
   if (!toast_.empty() && now_ < toastUntil_) ImGui::TextColored(toastError_ ? kBad : kGood, "%s", toast_.c_str());
   else ImGui::TextDisabled(TR("openhouse %s"), lh::kVersion);
+
+  static const fs::path installer = []() -> fs::path {
+#ifdef _WIN32
+    constexpr const char* kInstaller = "openhouse-installer.exe";
+#else
+    constexpr const char* kInstaller = "openhouse-installer";
+#endif
+    const fs::path here = []() -> fs::path {
+#ifdef _WIN32
+      wchar_t buf[MAX_PATH * 2]{};
+      const DWORD n = GetModuleFileNameW(nullptr, buf, DWORD(std::size(buf)));
+      return n ? fs::path(buf).parent_path() : fs::path{};
+#else
+      std::error_code ec;
+      const fs::path exe = fs::read_symlink("/proc/self/exe", ec);
+      return ec ? fs::path{} : exe.parent_path();
+#endif
+    }();
+    std::error_code ec;
+    for (const fs::path& p : {here / "package" / kInstaller, here / kInstaller, here.parent_path() / kInstaller})
+      if (fs::exists(p, ec)) return p;
+    return {};
+  }();
+
   {
     const float gap = ImGui::GetStyle().ItemSpacing.x;
-    const float w = lh::ui::LanguageComboWidth() + (drawScale_ ? gap + lh::ui::ScaleComboWidth() : 0);
+    const char* instLabel = TR("Open Installer");
+    const float instW = installer.empty() ? 0 : (ImGui::CalcTextSize(instLabel).x + ImGui::GetStyle().FramePadding.x * 2 + gap);
+    const float w = instW + lh::ui::LanguageComboWidth() + (drawScale_ ? gap + lh::ui::ScaleComboWidth() : 0);
     ImGui::SameLine(std::max(ImGui::GetCursorPosX(), ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x - w));
+    if (!installer.empty()) {
+      if (ImGui::Button(instLabel)) {
+#ifdef _WIN32
+        const fs::path exe = installer;
+        std::thread([exe] {
+          std::wstring cmd = L"\"" + exe.wstring() + L"\"";
+          const std::wstring dir = exe.parent_path().wstring();
+          STARTUPINFOW si{sizeof si};
+          PROCESS_INFORMATION pi{};
+          if (CreateProcessW(exe.c_str(), cmd.data(), nullptr, nullptr, FALSE, CREATE_NEW_PROCESS_GROUP, nullptr,
+                             dir.empty() ? nullptr : dir.c_str(), &si, &pi)) {
+            CloseHandle(pi.hThread);
+            CloseHandle(pi.hProcess);
+          }
+        }).detach();
+#else
+        std::string path = installer.string();
+        char* argv[] = {path.data(), nullptr};
+        posix_spawn_file_actions_t files;
+        posix_spawn_file_actions_init(&files);
+        for (int fd : {0, 1, 2}) posix_spawn_file_actions_addopen(&files, fd, "/dev/null", fd ? O_WRONLY : O_RDONLY, 0);
+        posix_spawnattr_t attr;
+        posix_spawnattr_init(&attr);
+        posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETSID);
+        pid_t pid = 0;
+        if (posix_spawn(&pid, path.c_str(), &files, &attr, argv, environ) == 0)
+          std::thread([pid] { int status = 0; waitpid(pid, &status, 0); }).detach();
+        posix_spawnattr_destroy(&attr);
+        posix_spawn_file_actions_destroy(&files);
+#endif
+      }
+      ImGui::SameLine(0, gap);
+    }
     lh::ui::LanguageCombo();
     if (drawScale_) {
       ImGui::SameLine(0, gap);

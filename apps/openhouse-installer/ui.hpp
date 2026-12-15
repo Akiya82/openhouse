@@ -136,9 +136,9 @@ class Ui {
 
  private:
   enum class Page {
-    Home, Install, Uninstall, FlashMenu, BaseStation, DoormanMenu, Dongle, RadioMenu, RadioWired, RadioWireless,
+    Home, Install, Uninstall, FlashMenu, BaseStation, DoormanMenu, MultiDongleMenu, Dongle, RadioMenu, RadioWired, RadioWireless,
     RestoreMenu, RestoreBase, RestoreRadioMenu, RestoreRadio, RestoreRadioWireless, DeviceType,
-    DongleUpdatePick, DongleUpdate, Tools, SelfUpdate
+    DongleUpdatePick, DongleUpdate, Advanced, SetupGuide, SelfUpdate
   };
   void Go(Page page);
   void Header();
@@ -160,6 +160,7 @@ class Ui {
   void DongleUpdateOffer();
   void FlashMenu();
   void DoormanMenu();
+  void MultiDongleMenu();
   void RadioMenu();
   void RestoreMenu();
   void BaseStationPage(bool restore);
@@ -169,7 +170,8 @@ class Ui {
   void RestoreRadioMenu();
   void DeviceTypePage();
   void DongleUpdatePick();
-  void ToolsPage();
+  void AdvancedPage();
+  void SetupGuidePage();
   void DongleUpdatePage();
   void StartDongleUpdate(const std::vector<DongleSlot>& slots);
 
@@ -189,6 +191,10 @@ class Ui {
   Job job_, closeJob_;
   MonadoCheck monadoCheck_ = InstalledMonadoCheck();   // Linux: Envision plugin, systemd service or neither
   bool autoInstall_ = false, autoStarted_ = false, autoClosed_ = false;
+  enum class GuideStep { Driver, Goals, Checklist } guideStep_ = GuideStep::Driver;
+  bool inSetupGuide_ = false;
+  bool guideDoorman_ = false, guideBase_ = false;
+  bool guideDongleDone_ = false, guideRadiosDone_ = false, guideBaseDone_ = false;
   std::atomic<bool> quit_{false};  // set by the update job
   std::string updateTag_;
   bool statusFresh_ = true;

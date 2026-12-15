@@ -75,14 +75,8 @@ msgstr "Boş ver"
 msgid "Fix"
 msgstr "Düzelt"
 
-#: apps/openhouse-overlay/driver_check.cpp:316
-#: apps/openhouse-overlay/ui.cpp:515
-#: apps/openhouse-overlay/ui.cpp:519
-msgid "Uninstall openhouse"
-msgstr "openhouse'u kaldır"
-
-#: apps/openhouse-overlay/driver_check.cpp:371
-#: apps/openhouse-overlay/ui.cpp:513
+#: apps/openhouse-overlay/driver_check.cpp:369
+#: apps/openhouse-overlay/ui.cpp:467
 msgid "A SteamVR update replaced the openhouse driver"
 msgstr "Bir SteamVR güncellemesi openhouse sürücüsünün üstüne yazdı"
 
@@ -326,7 +320,11 @@ msgstr "Firmware güncelleyici masaüstünde açılacak"
 msgid "VR will shut down. These will be closed:"
 msgstr "VR kapanacak. Bunlar kapatılacak:"
 
-#: apps/openhouse-overlay/ui.cpp:567
+#: apps/openhouse-overlay/ui.cpp:520
+msgid "Your room and settings are kept"
+msgstr "Odan ve ayarların silinmez"
+
+#: apps/openhouse-overlay/ui.cpp:521
 msgid "The changelog opens on your desktop"
 msgstr "Değişiklik listesi masaüstünde açılacak"
 

@@ -271,7 +271,11 @@ msgstr "Sürücü çalışmıyor"
 msgid "openhouse %s"
 msgstr "openhouse %s"
 
-#: apps/doorman-dongle-manager/ui.cpp:680
+#: apps/doorman-dongle-manager/ui.cpp:701
+msgid "Open Installer"
+msgstr ""
+
+#: apps/doorman-dongle-manager/ui.cpp:679
 msgid "No Doorman Dongle"
 msgstr "Doorman Dongle yok"
 

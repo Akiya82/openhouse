@@ -76,14 +76,8 @@ msgstr "忽略"
 msgid "Fix"
 msgstr "修复"
 
-#: apps/openhouse-overlay/driver_check.cpp:316
-#: apps/openhouse-overlay/ui.cpp:515
-#: apps/openhouse-overlay/ui.cpp:519
-msgid "Uninstall openhouse"
-msgstr "卸载 openhouse"
-
-#: apps/openhouse-overlay/driver_check.cpp:371
-#: apps/openhouse-overlay/ui.cpp:513
+#: apps/openhouse-overlay/driver_check.cpp:369
+#: apps/openhouse-overlay/ui.cpp:467
 msgid "A SteamVR update replaced the openhouse driver"
 msgstr "SteamVR 更新破坏了 openhouse 驱动"
 
@@ -327,7 +321,11 @@ msgstr "固件更新程序将在桌面上打开"
 msgid "VR will shut down. These will be closed:"
 msgstr "VR 即将关闭,以下内容会被关闭："
 
-#: apps/openhouse-overlay/ui.cpp:567
+#: apps/openhouse-overlay/ui.cpp:520
+msgid "Your room and settings are kept"
+msgstr "房间和设置会保留"
+
+#: apps/openhouse-overlay/ui.cpp:521
 msgid "The changelog opens on your desktop"
 msgstr "更新日志将在桌面上打开"
 

@@ -310,29 +310,17 @@ msgstr "радиомодуль не перешёл в режим загрузч�
 msgid "firmware not found in the firmwares folder"
 msgstr "прошивка не найдена в папке firmwares"
 
-#: apps/openhouse-installer/ui.cpp:1476
-#: apps/openhouse-installer/ui.cpp:3056
-#: apps/openhouse-overlay/ui.cpp:534
-#: apps/openhouse-overlay/ui.cpp:541
-msgid "Update available"
-msgstr "Доступно обновление"
-
-#: apps/openhouse-installer/ui.cpp:1477
-#: apps/openhouse-installer/ui.cpp:3056
-#: apps/openhouse-installer/ui.cpp:3137
-#: apps/openhouse-installer/ui.cpp:3289
-msgid "Up to date"
-msgstr "Последняя версия"
-
-#: apps/openhouse-installer/ui.cpp:1533
-#: apps/openhouse-overlay/ui.cpp:1848
+#: apps/openhouse-installer/ui.cpp:1532
+#: apps/openhouse-overlay/ui.cpp:1777
 msgid "Reinstall"
 msgstr "Переустановить"
 
-#: apps/openhouse-installer/ui.cpp:1605
-#: apps/openhouse-overlay/ui.cpp:566
-msgid "Your room and settings are kept"
-msgstr "Комната и настройки сохранятся"
+#: apps/openhouse-installer/ui.cpp:1845
+#: apps/openhouse-overlay/driver_check.cpp:315
+#: apps/openhouse-overlay/ui.cpp:469
+#: apps/openhouse-overlay/ui.cpp:473
+msgid "Uninstall openhouse"
+msgstr "Удалить openhouse"
 
 #: apps/openhouse-installer/ui.cpp:1623
 #: apps/openhouse-overlay/driver_check.cpp:320
@@ -360,8 +348,22 @@ msgstr "Kuroshin"
 msgid "Select the dongle"
 msgstr "Выберите донгл"
 
-#: apps/openhouse-installer/ui.cpp:3080
-#: apps/openhouse-updater/ui.cpp:641
+#: apps/openhouse-installer/ui.cpp:1475
+#: apps/openhouse-installer/ui.cpp:2967
+#: apps/openhouse-overlay/ui.cpp:488
+#: apps/openhouse-overlay/ui.cpp:495
+msgid "Update available"
+msgstr "Доступно обновление"
+
+#: apps/openhouse-installer/ui.cpp:1476
+#: apps/openhouse-installer/ui.cpp:2967
+#: apps/openhouse-installer/ui.cpp:3048
+#: apps/openhouse-installer/ui.cpp:3200
+msgid "Up to date"
+msgstr "Последняя версия"
+
+#: apps/openhouse-installer/ui.cpp:2991
+#: apps/openhouse-updater/ui.cpp:634
 msgid "No Doorman Dongles plugged in"
 msgstr "Донглы Doorman не подключены"
 

@@ -10,6 +10,7 @@
 #include <backends/imgui_impl_opengl2.h>
 
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <thread>
@@ -65,7 +66,27 @@ int Run(const std::string& mode) {
   });
   glfwMakeContextCurrent(window);
   glfwSwapInterval(1);
-  GLFWimage icon{openhouse::overlay::kLogoSize, openhouse::overlay::kLogoSize, const_cast<unsigned char*>(openhouse::overlay::kLogoRgba)};
+  std::vector<unsigned char> iconPixels(openhouse::overlay::kLogoRgba,
+                                        openhouse::overlay::kLogoRgba + size_t(openhouse::overlay::kLogoSize) * openhouse::overlay::kLogoSize * 4);
+  {
+    const int n = openhouse::overlay::kLogoSize;
+    const float cx = n * 0.74f, cy = n * 0.74f, r = n * 0.22f;
+    for (int y = 0; y < n; ++y) {
+      for (int x = 0; x < n; ++x) {
+        const float dx = float(x) - cx, dy = float(y) - cy;
+        const float d2 = dx * dx + dy * dy;
+        if (d2 <= r * r) {
+          unsigned char* p = iconPixels.data() + (size_t(y) * n + x) * 4;
+          const bool arrow = (std::abs(dx) <= r * 0.16f && dy >= -r * 0.45f && dy <= r * 0.22f) ||
+                             (dy >= r * 0.05f && dy <= r * 0.48f && std::abs(dx) <= (r * 0.48f - dy) * 1.1f);
+          if (arrow) { p[0] = 245; p[1] = 250; p[2] = 245; p[3] = 255; }
+          else if (d2 >= (r - 1.5f) * (r - 1.5f)) { p[0] = 20; p[1] = 80; p[2] = 35; p[3] = 255; }
+          else { p[0] = 56; p[1] = 178; p[2] = 86; p[3] = 255; }
+        }
+      }
+    }
+  }
+  GLFWimage icon{openhouse::overlay::kLogoSize, openhouse::overlay::kLogoSize, iconPixels.data()};
   glfwSetWindowIcon(window, 1, &icon);
   ImGui::CreateContext();
   lh::ui::AppFonts fonts;

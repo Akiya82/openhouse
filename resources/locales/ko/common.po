@@ -318,29 +318,17 @@ msgstr "무선 모듈이 부트로더 상태로 전환되지 않았습니다. �
 msgid "firmware not found in the firmwares folder"
 msgstr "firmwares 폴더에서 펌웨어를 찾을 수 없습니다"
 
-#: apps/openhouse-installer/ui.cpp:1476
-#: apps/openhouse-installer/ui.cpp:3056
-#: apps/openhouse-overlay/ui.cpp:534
-#: apps/openhouse-overlay/ui.cpp:541
-msgid "Update available"
-msgstr "업데이트 있음"
-
-#: apps/openhouse-installer/ui.cpp:1477
-#: apps/openhouse-installer/ui.cpp:3056
-#: apps/openhouse-installer/ui.cpp:3137
-#: apps/openhouse-installer/ui.cpp:3289
-msgid "Up to date"
-msgstr "최신 버전"
-
-#: apps/openhouse-installer/ui.cpp:1533
-#: apps/openhouse-overlay/ui.cpp:1848
+#: apps/openhouse-installer/ui.cpp:1532
+#: apps/openhouse-overlay/ui.cpp:1777
 msgid "Reinstall"
 msgstr "다시 설치"
 
-#: apps/openhouse-installer/ui.cpp:1605
-#: apps/openhouse-overlay/ui.cpp:566
-msgid "Your room and settings are kept"
-msgstr "방과 설정이 유지됩니다"
+#: apps/openhouse-installer/ui.cpp:1845
+#: apps/openhouse-overlay/driver_check.cpp:315
+#: apps/openhouse-overlay/ui.cpp:469
+#: apps/openhouse-overlay/ui.cpp:473
+msgid "Uninstall openhouse"
+msgstr "openhouse 제거"
 
 #: apps/openhouse-installer/ui.cpp:1623
 #: apps/openhouse-overlay/driver_check.cpp:320
@@ -368,8 +356,22 @@ msgstr "Kuroshin"
 msgid "Select the dongle"
 msgstr "동글을 선택하세요"
 
-#: apps/openhouse-installer/ui.cpp:3080
-#: apps/openhouse-updater/ui.cpp:641
+#: apps/openhouse-installer/ui.cpp:1475
+#: apps/openhouse-installer/ui.cpp:2967
+#: apps/openhouse-overlay/ui.cpp:488
+#: apps/openhouse-overlay/ui.cpp:495
+msgid "Update available"
+msgstr "업데이트 있음"
+
+#: apps/openhouse-installer/ui.cpp:1476
+#: apps/openhouse-installer/ui.cpp:2967
+#: apps/openhouse-installer/ui.cpp:3048
+#: apps/openhouse-installer/ui.cpp:3200
+msgid "Up to date"
+msgstr "최신 버전"
+
+#: apps/openhouse-installer/ui.cpp:2991
+#: apps/openhouse-updater/ui.cpp:634
 msgid "No Doorman Dongles plugged in"
 msgstr "연결된 Doorman 동글이 없습니다"
 

@@ -13,6 +13,7 @@
 #include <backends/imgui_impl_opengl2.h>
 
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -122,9 +123,27 @@ int main(int argc, char** argv) {
   });
   glfwMakeContextCurrent(window);
   glfwSwapInterval(1);
-  // The logo with a dongle badge (tools/make-app-icons.py).
-  GLFWimage icon{openhouse::dongle::kDongleLogoSize, openhouse::dongle::kDongleLogoSize,
-                 const_cast<unsigned char*>(openhouse::dongle::kDongleLogoRgba)};
+  std::vector<unsigned char> iconPixels(openhouse::overlay::kLogoRgba,
+                                        openhouse::overlay::kLogoRgba + size_t(openhouse::overlay::kLogoSize) * openhouse::overlay::kLogoSize * 4);
+  {
+    const int n = openhouse::overlay::kLogoSize;
+    const float cx = n * 0.74f, cy = n * 0.74f, r = n * 0.22f;
+    for (int y = 0; y < n; ++y) {
+      for (int x = 0; x < n; ++x) {
+        const float dx = float(x) - cx, dy = float(y) - cy;
+        const float d2 = dx * dx + dy * dy;
+        if (d2 <= r * r) {
+          unsigned char* p = iconPixels.data() + (size_t(y) * n + x) * 4;
+          const bool arrow = (std::abs(dx) <= r * 0.16f && dy >= -r * 0.22f && dy <= r * 0.45f) ||
+                             (dy <= -r * 0.05f && dy >= -r * 0.48f && std::abs(dx) <= (dy + r * 0.48f) * 1.1f);
+          if (arrow) { p[0] = 252; p[1] = 248; p[2] = 235; p[3] = 255; }
+          else if (d2 >= (r - 1.5f) * (r - 1.5f)) { p[0] = 120; p[1] = 85; p[2] = 15; p[3] = 255; }
+          else { p[0] = 232; p[1] = 172; p[2] = 48; p[3] = 255; }
+        }
+      }
+    }
+  }
+  GLFWimage icon{openhouse::overlay::kLogoSize, openhouse::overlay::kLogoSize, iconPixels.data()};
   glfwSetWindowIcon(window, 1, &icon);
   ImGui::CreateContext();
   lh::ui::AppFonts fonts;

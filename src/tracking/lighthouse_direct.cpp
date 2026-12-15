@@ -744,6 +744,15 @@ LighthouseDirect::Predicted LighthouseDirect::PredictNow() const {
     }
     p += v * dt + 0.5 * a * dt * dt;
     v += a * dt;
+    // Not stock, trackers only: a landing. A stomp hits ~13 g against the accelerometer's 8 g range for ~16 ms,
+    // so the clipped reading takes off only part of the downward speed, and the foot carried on 4-7 cm into the
+    // floor until the light (~65 ms late) pulled it back. A clipped sample pushing up hard (kImpactAccel) while
+    // the foot still moves down ends the downward motion; sideways motion is kept. Controllers are left out:
+    // hands carry on after a clipped flick. A lower threshold catches dance steps and makes them jump.
+    if (impactStops_ && (s.saturated & 0x7)) {
+      const Eigen::Vector3d up = gravity.normalized();
+      if (v.dot(up) < 0 && a.dot(up) > kImpactAccel) v -= v.dot(up) * up;
+    }
     lastA = a;
     const Eigen::Vector3d half = 0.5 * dt * w;
     const double angle = half.norm();

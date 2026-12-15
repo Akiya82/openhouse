@@ -94,6 +94,7 @@ void DeviceTracker::ResetFilter() {
   inertialLag_ = stock ? 0.02 : 0.12;
   if (!stock) filter_->SetImprovements(true, kGateSigma, true);
   filter_->SetImuDisabled(imuDisabled_);
+  filter_->SetImpactStops(impactStops_ && !stock);
   filter_->SetMixedLightScatter(mixedScatter_[0], mixedScatter_[1], mixedScatter_[2], mixedScatter_[3]);
   for (const auto& [serial, base] : bases_) filter_->OnBaseConfig(base.first, base.second);
   roomRevision_ = ~uint64_t{0};

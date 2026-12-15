@@ -52,6 +52,7 @@ class LighthouseDirect {
   // Still (gyro under kStillGyro rad/s and |accel| within kStillAccel m/s/s of 1 g for kStillAfter s): the
   // velocity and acceleration fade with kStillFade s (see ImuUpdate).
   static constexpr double kStillGyro = 0.12, kStillAccel = 0.4, kStillAfter = 0.25, kStillFade = 0.05;
+  static constexpr double kImpactAccel = 40;  // m/s2, gravity removed: a clipped landing that stops a tracker
   static constexpr double kImuGapReset = 0.75;  // s of IMU silence while tracking: reacquire (radio gaps reach ~0.5 s)
   explicit LighthouseDirect(TrackedObjectModel model, double opticalTimeout = 0.5);
   // Not stock, off by default (the oracle tests compare against the original):
@@ -98,6 +99,7 @@ class LighthouseDirect {
   // Time between sweeps of the bases seen (1/60 stock; N/60 for a lhbs multi-station
   // slave): advancing on the IMU alone waits at least this long for light.
   void SetSweepInterval(double seconds) { sweepInterval_ = seconds; }
+  void SetImpactStops(bool on) { impactStops_ = on; }  // trackers: see PredictNow
   std::optional<TrackedPose> Pose() const;
   // Not stock: the filter state carried forward through the IMU samples queued
   // since its last update (strapdown with the filter's own biases, scales, IMU
@@ -201,6 +203,7 @@ class LighthouseDirect {
   double imuGap_ = 0;
   double stillSince_ = -1;  // device time the IMU went still, -1 moving  // the IMU went silent this long while tracking (s): HealthCheck resets
   bool swing_ = false;
+  bool impactStops_ = false;
   bool imuDisabled_ = false;
   double accelClippedAt_ = -1e300;  // the last sample with an accelerometer axis clipped
   double violentUntil_ = -1e300;  // IMU calibration held until (freezeImuCalibration)

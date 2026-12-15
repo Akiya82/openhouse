@@ -437,7 +437,7 @@ msgid "Updates the SteamVR tracking driver to v%s"
 msgstr ""
 
 #: apps/openhouse-installer/ui.cpp:1468
-msgid "Update available for connected Doorman dongles"
+msgid "Update available for connected Doorman devices"
 msgstr ""
 
 #: apps/openhouse-installer/ui.cpp:1469
@@ -461,10 +461,9 @@ msgstr ""
 msgid "Optional"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1488
-#: apps/openhouse-installer/ui.cpp:2947
-msgid "Update Dongles"
-msgstr "更新接收器"
+#: apps/openhouse-installer/ui.cpp:1481
+msgid "Update Devices"
+msgstr ""
 
 #: apps/openhouse-installer/ui.cpp:1513
 msgid "Dongle Manager"
@@ -1614,7 +1613,12 @@ msgstr "设备类型..."
 msgid "Pick the device type for each selected device"
 msgstr "为每个选中的设备选择设备类型"
 
-#: apps/openhouse-installer/ui.cpp:3070
+#: apps/openhouse-installer/ui.cpp:1488
+#: apps/openhouse-installer/ui.cpp:2947
+msgid "Update Dongles"
+msgstr "更新接收器"
+
+#: apps/openhouse-installer/ui.cpp:2981
 #, c-format
 msgid "Update available (firmware %04X)"
 msgstr "有可用更新（固件 %04X）"

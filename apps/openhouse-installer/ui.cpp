@@ -1465,7 +1465,7 @@ void Ui::Home() {
   if (replaced) installSub = TR("SteamVR replaced openhouse. Click to restore the openhouse driver");
   else if (!installed) installSub = lh::i18n::Fmt(TR("Replaces SteamVR's tracking driver (v%s) for better tracking and stability"), lh::kVersion);
   else installSub = lh::i18n::Fmt(TR("Updates the SteamVR tracking driver to v%s"), lh::kVersion);
-  const char* dongleSub = outdated ? TR("Update available for connected Doorman dongles")
+  const char* dongleSub = outdated ? TR("Update available for connected Doorman devices")
                                    : TR("Update already-flashed Doorman dongles & devices to match this version");
 #ifdef _WIN32
   static const fs::path manager = ExeDirectory() / "apps" / "doorman-dongle-manager.exe";
@@ -1478,7 +1478,7 @@ void Ui::Home() {
   const TileSpec flashTile{Icon::Chip, TRC("home tile", "Flash Firmware"),
                            TR("Connect up to 10 devices per dongle (Doorman), or use 3-4 1.0 base stations"),
                            Tint::None, TR("Optional")};
-  const TileSpec updateTile{Icon::Refresh, TR("Update Dongles"), dongleSub, outdated ? Tint::Yellow : Tint::None};
+  const TileSpec updateTile{Icon::Update, TR("Update Devices"), dongleSub, outdated ? Tint::Yellow : Tint::None};
   const TileSpec managerTile{Icon::Dongle, TR("Dongle Manager"), TR("Pair trackers and manage dongles running Doorman firmware")};
   const TileSpec advTile{Icon::Settings, TR("Advanced"),
                          TR("Reinstall or uninstall driver, restore stock firmware, convert device type, and guided setup")};

@@ -67,7 +67,7 @@ inline ImVec4 CardColor() { return ImVec4(0.11f, 0.122f, 0.157f, 0.92f); }
 // ---- icons ----
 
 enum class Icon {
-  Download, Refresh, Trash, Chip, Restore, BaseStation, Wireless, Dongle, Tracker, Wire,
+  Download, Update, Refresh, Trash, Chip, Restore, BaseStation, Wireless, Dongle, Tracker, Wire,
   Overview, Map, Settings, Debug, About, Slots, Channels, Record, Folder, Wrench, Headset,
   Repeater,  // a dongle with two radio arcs on each side
   Plug,      // a USB plug on its cable
@@ -111,6 +111,12 @@ inline void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 c, float s, ImU32 col) {
     case Icon::Download:
       dl->AddLine(P(0, -0.85f), P(0, 0.0f), col, th);
       dl->AddTriangleFilled(P(-0.36f, -0.05f), P(0.36f, -0.05f), P(0, 0.38f), col);
+      dl->PathLineTo(P(-0.8f, 0.35f)); dl->PathLineTo(P(-0.8f, 0.8f)); dl->PathLineTo(P(0.8f, 0.8f)); dl->PathLineTo(P(0.8f, 0.35f));
+      dl->PathStroke(col, 0, th);
+      break;
+    case Icon::Update:
+      dl->AddLine(P(0, 0.36f), P(0, -0.45f), col, th);
+      dl->AddTriangleFilled(P(-0.36f, -0.40f), P(0.36f, -0.40f), P(0, -0.84f), col);
       dl->PathLineTo(P(-0.8f, 0.35f)); dl->PathLineTo(P(-0.8f, 0.8f)); dl->PathLineTo(P(0.8f, 0.8f)); dl->PathLineTo(P(0.8f, 0.35f));
       dl->PathStroke(col, 0, th);
       break;

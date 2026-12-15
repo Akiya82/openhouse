@@ -436,7 +436,7 @@ msgid "Updates the SteamVR tracking driver to v%s"
 msgstr ""
 
 #: apps/openhouse-installer/ui.cpp:1468
-msgid "Update available for connected Doorman dongles"
+msgid "Update available for connected Doorman devices"
 msgstr ""
 
 #: apps/openhouse-installer/ui.cpp:1469
@@ -460,10 +460,9 @@ msgstr ""
 msgid "Optional"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1488
-#: apps/openhouse-installer/ui.cpp:2947
-msgid "Update Dongles"
-msgstr "Dongle'ları güncelle"
+#: apps/openhouse-installer/ui.cpp:1481
+msgid "Update Devices"
+msgstr ""
 
 #: apps/openhouse-installer/ui.cpp:1513
 msgid "Dongle Manager"
@@ -1617,7 +1616,12 @@ msgstr "Cihaz türü..."
 msgid "Pick the device type for each selected device"
 msgstr "Seçtiğin her cihaz için türünü seç"
 
-#: apps/openhouse-installer/ui.cpp:3070
+#: apps/openhouse-installer/ui.cpp:1488
+#: apps/openhouse-installer/ui.cpp:2947
+msgid "Update Dongles"
+msgstr "Dongle'ları güncelle"
+
+#: apps/openhouse-installer/ui.cpp:2981
 #, c-format
 msgid "Update available (firmware %04X)"
 msgstr "Güncelleme var (firmware %04X)"

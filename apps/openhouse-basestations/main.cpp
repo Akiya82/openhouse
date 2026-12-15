@@ -954,7 +954,7 @@ class Manager {
         // A 1.0 station ignores 0x1202 (sleep) while its Bluetooth power management is off, and 0x1200
         // ("on") is what turns that off: on then off never slept a station, with any number of retries.
         // 0x1201 enables it, and the sleep that follows is taken (measured on two 1.0 stations through
-        // their own MCU console's sys.standby, issue #253). The 0x1201 -> 0x1202 sequence is the fix.
+        // their own MCU console's sys.standby). The 0x1201 -> 0x1202 sequence is the fix.
         const bool sent = v == 1 ? link->Write(kV1Power, cmd(0x00, 0x00, 0x00))
                                  : link->Write(kV1Power, cmd(0x01, 0x00, 0x00)) &&
                                    link->Write(kV1Power, cmd(0x02, 0x00, 0x01));

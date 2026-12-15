@@ -1456,7 +1456,6 @@ void Ui::Home() {
   }
   int outdated = 0;
   for (const auto& d : homeDongles_.Value()) outdated += HasUpdate(d);
-  Prompt(TR("What would you like to do?"));
   static std::string installSub;
   const bool installed = status_.openhouse;
   const bool replaced = Replaced();
@@ -1474,6 +1473,37 @@ void Ui::Home() {
 #endif
   const float fs = ImGui::GetFontSize();
   const float rowW = ImGui::GetContentRegionAvail().x;
+  if (!showDriverOnHome) {
+    const std::string readyText = status_.version.empty()
+                                      ? std::string(TR("openhouse driver is installed and ready"))
+                                      : lh::i18n::Fmt(TR("openhouse v%s is installed and ready"), status_.version.c_str());
+    const float pillW = std::min(rowW, ImGui::CalcTextSize(readyText.c_str()).x + fs * 4.2f);
+    ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (rowW - pillW) / 2);
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.10f, 0.22f, 0.14f, 0.88f));
+    ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.24f, 0.62f, 0.34f, 0.85f));
+    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, fs * 0.6f);
+    ImGui::BeginChild("##installed_banner", ImVec2(pillW, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding);
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const float r = fs * 0.52f;
+    const ImVec2 c(p.x + r + fs * 0.1f, p.y + fs * 0.52f);
+    dl->AddCircleFilled(c, r, IM_COL32(46, 160, 67, 55), 24);
+    dl->AddCircle(c, r, IM_COL32(72, 204, 102, 255), 24, 1.5f);
+    const ImVec2 pts[3] = {
+        ImVec2(c.x - r * 0.42f, c.y + r * 0.02f),
+        ImVec2(c.x - r * 0.10f, c.y + r * 0.36f),
+        ImVec2(c.x + r * 0.46f, c.y - r * 0.34f),
+    };
+    dl->AddPolyline(pts, 3, IM_COL32(72, 204, 102, 255), 0, 2.0f);
+    ImGui::Indent(fs * 1.7f);
+    ImGui::TextColored(kGood, "%s", readyText.c_str());
+    ImGui::Unindent(fs * 1.7f);
+    ImGui::EndChild();
+    ImGui::PopStyleVar();
+    ImGui::PopStyleColor(2);
+    ImGui::Dummy(ImVec2(0, fs * 0.6f));
+  }
+  Prompt(TR("What would you like to do?"));
   const char* driverBadge = (!installed || replaced) ? TR("Required") : nullptr;
   const TileSpec flashTile{Icon::Chip, TRC("home tile", "Flash Firmware"),
                            TR("Connect up to 10 devices per dongle (Doorman), or use 3-4 1.0 base stations"),
@@ -1734,29 +1764,18 @@ void Ui::SetupGuidePage() {
         ImGui::PushStyleColor(ImGuiCol_ChildBg, guideDongleDone_ ? doneBg : cardBg);
         ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, fs * 0.6f);
         ImGui::BeginChild("##check_dongle", ImVec2(cardW, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding);
-        headerRow(guideDongleDone_, TR("1. Set up your Dongle (or Valve Index / NekoVR)"));
+        headerRow(guideDongleDone_, TR("1. Set up your Dongle or Receiver"));
         if (!guideDongleDone_) {
           ImGui::Indent(fs * 1.2f);
           ImGui::PushStyleColor(ImGuiCol_Text, subCol);
-          ImGui::TextWrapped("%s", TR("Updates your dongle so up to 10 trackers & controllers can connect to it."));
+          ImGui::TextWrapped("%s", TR("Updates a compatible USB dongle, SlimeVR receiver, Valve Index, or NekoVR so up to 10 devices can connect."));
           ImGui::PopStyleColor();
           ImGui::Spacing();
           drawInfoBox("##check_dongle_info", TR("Regular HTC Vive tracker dongles cannot be used with Doorman."));
           ImGui::Spacing();
           if (ImGui::Button(TR("Flash Dongle"))) Go(Page::Dongle);
           ImGui::SameLine();
-          if (ImGui::Button(TR("Valve Index"))) {
-            Go(Page::Dongle);
-            confirmedIndex_ = false;
-            indexRestoreOnly_ = false;
-            dongleStep_ = DongleStep::IndexWarning;
-          }
-          ImGui::SameLine();
-          if (ImGui::Button(TR("NekoVR"))) {
-            Go(Page::Dongle);
-            indexRestoreOnly_ = false;
-            WatchNekoVr();
-          }
+          if (ImGui::Button(TR("Other Receivers"))) Go(Page::MultiDongleMenu);
           alreadyDoneBtn(&guideDongleDone_);
           ImGui::Unindent(fs * 1.2f);
         }
@@ -2214,7 +2233,7 @@ void Ui::MultiDongleMenu() {
     case 0: Go(Page::Dongle); confirmedIndex_ = false; indexRestoreOnly_ = false; dongleStep_ = DongleStep::IndexWarning; break;
     case 1: Go(Page::Dongle); indexRestoreOnly_ = false; WatchNekoVr(); break;
   }
-  Back(Page::DoormanMenu);
+  Back(inSetupGuide_ ? Page::SetupGuide : Page::DoormanMenu);
 }
 
 void Ui::RadioMenu() {
@@ -2728,7 +2747,7 @@ void Ui::DonglePage() {
       ImGui::BeginDisabled(!confirmedIndex_);
       if (BigButton(TR("Continue"), ImGui::GetFontSize() * 12)) WatchDongles(4);
       ImGui::EndDisabled();
-      RegisterBack([this] { Go(inSetupGuide_ ? Page::SetupGuide : Page::MultiDongleMenu); });
+      RegisterBack([this] { Go(Page::MultiDongleMenu); });
       return;
     }
     case DongleStep::Detect: {
@@ -2741,7 +2760,7 @@ void Ui::DonglePage() {
           else {
             // Back to the list it was picked from (SlimeVR receivers have their own page).
             const auto* b = lh::doorman_boards::Find(dongleBoard_, false);
-            if (dongleBoard_ == 4) { Go(inSetupGuide_ ? Page::SetupGuide : Page::MultiDongleMenu); return; }   // the Index: picked from the receiver menu or setup guide
+            if (dongleBoard_ == 4) { Go(Page::MultiDongleMenu); return; }   // the Index: picked from the receiver menu
             dongleStep_ = b && lh::doorman_boards::Other(*b)
                               ? (b->slimevrBoard[0] ? DongleStep::SlimeVr : DongleStep::Other)
                               : DongleStep::Board;
@@ -3019,7 +3038,7 @@ void Ui::DonglePage() {
         RegisterBack([this] {
           dongleSeen_.Stop();
           if (indexRestoreOnly_) Go(Page::RestoreMenu);
-          else Go(inSetupGuide_ ? Page::SetupGuide : Page::MultiDongleMenu);
+          else Go(Page::MultiDongleMenu);
         });
       };
       if (!DeviceAccess()) { back(); return; }

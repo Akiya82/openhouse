@@ -315,7 +315,7 @@ msgstr "在 firmwares 文件夹中未找到固件"
 msgid "Reinstall"
 msgstr "重新安装"
 
-#: apps/openhouse-installer/ui.cpp:1847
+#: apps/openhouse-installer/ui.cpp:1866
 #: apps/openhouse-overlay/driver_check.cpp:315
 #: apps/openhouse-overlay/ui.cpp:469
 #: apps/openhouse-overlay/ui.cpp:473

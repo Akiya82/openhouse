@@ -415,50 +415,59 @@ msgstr ""
 msgid "Close them"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1460
-msgid "What would you like to do?"
-msgstr ""
-
-#: apps/openhouse-installer/ui.cpp:1465
+#: apps/openhouse-installer/ui.cpp:1464
 msgid "SteamVR replaced openhouse. Click to restore the openhouse driver"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1466
+#: apps/openhouse-installer/ui.cpp:1465
 #, c-format
 msgid "Replaces SteamVR's tracking driver (v%s) for better tracking and stability"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1467
+#: apps/openhouse-installer/ui.cpp:1466
 #, c-format
 msgid "Updates the SteamVR tracking driver to v%s"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1468
+#: apps/openhouse-installer/ui.cpp:1467
 msgid "Update available for connected Doorman devices"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1469
+#: apps/openhouse-installer/ui.cpp:1468
 msgid "Update already-flashed Doorman dongles & devices to match this version"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1477
+#: apps/openhouse-installer/ui.cpp:1478
+msgid "openhouse driver is installed and ready"
+msgstr ""
+
+#: apps/openhouse-installer/ui.cpp:1479
+#, c-format
+msgid "openhouse v%s is installed and ready"
+msgstr ""
+
+#: apps/openhouse-installer/ui.cpp:1459
+msgid "What would you like to do?"
+msgstr ""
+
+#: apps/openhouse-installer/ui.cpp:1507
 msgid "Required"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1478
+#: apps/openhouse-installer/ui.cpp:1508
 msgctxt "home tile"
 msgid "Flash Firmware"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1479
+#: apps/openhouse-installer/ui.cpp:1509
 msgid "Connect up to 10 devices per dongle (Doorman), or use 3-4 1.0 base stations"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1480
+#: apps/openhouse-installer/ui.cpp:1510
 msgid "Optional"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1481
+#: apps/openhouse-installer/ui.cpp:1511
 msgid "Update Devices"
 msgstr ""
 
@@ -466,15 +475,15 @@ msgstr ""
 msgid "Dongle Manager"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1482
+#: apps/openhouse-installer/ui.cpp:1512
 msgid "Pair trackers and manage dongles running Doorman firmware"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1483
+#: apps/openhouse-installer/ui.cpp:1513
 msgid "Advanced"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1484
+#: apps/openhouse-installer/ui.cpp:1514
 msgid "Reinstall or uninstall driver, restore stock firmware, convert device type, and guided setup"
 msgstr ""
 
@@ -493,11 +502,11 @@ msgstr ""
 msgid "Install Driver"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1533
+#: apps/openhouse-installer/ui.cpp:1563
 msgid "Advanced & Maintenance"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1538
+#: apps/openhouse-installer/ui.cpp:1568
 #, c-format
 msgid "Reinstalls the SteamVR tracking driver (v%s)"
 msgstr ""
@@ -512,7 +521,7 @@ msgctxt "home tile"
 msgid "Reinstall Driver"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1544
+#: apps/openhouse-installer/ui.cpp:1574
 msgctxt "home tile"
 msgid "Uninstall openhouse"
 msgstr ""
@@ -521,11 +530,11 @@ msgstr ""
 msgid "Cleans up what's left of openhouse"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1545
+#: apps/openhouse-installer/ui.cpp:1575
 msgid "Removes openhouse apps, shortcuts, and restores SteamVR's driver"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1547
+#: apps/openhouse-installer/ui.cpp:1577
 msgid "Restore Stock Firmware"
 msgstr ""
 
@@ -542,148 +551,144 @@ msgstr ""
 msgid "Convert your devices into trackers and vice versa"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1549
-#: apps/openhouse-installer/ui.cpp:1570
+#: apps/openhouse-installer/ui.cpp:1579
+#: apps/openhouse-installer/ui.cpp:1600
 msgid "Guided Setup"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1549
+#: apps/openhouse-installer/ui.cpp:1579
 msgid "Restart the step-by-step first-time setup walkthrough"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1597
+#: apps/openhouse-installer/ui.cpp:1627
 msgid "Step 1: Install the SteamVR Tracking Driver"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1598
+#: apps/openhouse-installer/ui.cpp:1628
 msgid "This replaces SteamVR's built-in tracking software on your PC for better tracking and stability. Your existing dongles, trackers, and base stations will continue to work normally."
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1604
+#: apps/openhouse-installer/ui.cpp:1634
 #, c-format
 msgid "openhouse driver (v%s) is installed!"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1606
+#: apps/openhouse-installer/ui.cpp:1636
 msgid "Next ->"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1608
+#: apps/openhouse-installer/ui.cpp:1638
 msgid "SteamVR replaced the openhouse driver. Repair it to continue."
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1609
+#: apps/openhouse-installer/ui.cpp:1639
 msgid "Install the driver first before setting up any optional hardware."
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1617
-#: apps/openhouse-installer/ui.cpp:1678
+#: apps/openhouse-installer/ui.cpp:1647
+#: apps/openhouse-installer/ui.cpp:1708
 msgid "Skip Guided Setup"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1629
-#: apps/openhouse-installer/ui.cpp:2047
-#: apps/openhouse-installer/ui.cpp:2197
+#: apps/openhouse-installer/ui.cpp:1659
+#: apps/openhouse-installer/ui.cpp:2066
+#: apps/openhouse-installer/ui.cpp:2216
 msgid "What do you want to set up?"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1659
+#: apps/openhouse-installer/ui.cpp:1689
 msgid "Connect up to 10 devices to one dongle (Doorman)"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1660
+#: apps/openhouse-installer/ui.cpp:1690
 msgid "Flash a compatible dongle (Holyiot, PCA10059, ProMicro, SlimeVR, Index, or NekoVR) plus your trackers/controllers."
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1661
-#: apps/openhouse-installer/ui.cpp:1744
-#: apps/openhouse-installer/ui.cpp:2189
-#: apps/openhouse-installer/ui.cpp:2629
+#: apps/openhouse-installer/ui.cpp:1691
+#: apps/openhouse-installer/ui.cpp:1774
+#: apps/openhouse-installer/ui.cpp:2208
+#: apps/openhouse-installer/ui.cpp:2648
 msgid "Regular HTC Vive tracker dongles cannot be used with Doorman."
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1664
+#: apps/openhouse-installer/ui.cpp:1694
 msgid "Use 3 or 4 HTC Vive 1.0 Base Stations (lhbs)"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1665
+#: apps/openhouse-installer/ui.cpp:1695
 msgid "Flash your flat-front 1.0 base stations to use 3 or 4 at once (instead of 2)."
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1666
+#: apps/openhouse-installer/ui.cpp:1696
 msgid "Only for flat-front 1.0 base stations. Curved-front 2.0 base stations don't need this."
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1672
+#: apps/openhouse-installer/ui.cpp:1702
 msgid "Continue ->"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1691
+#: apps/openhouse-installer/ui.cpp:1721
 msgid "Step 3: Hardware Setup Checklist"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1713
+#: apps/openhouse-installer/ui.cpp:1743
 msgid "[Done]"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1713
+#: apps/openhouse-installer/ui.cpp:1743
 msgid "[Pending]"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1729
+#: apps/openhouse-installer/ui.cpp:1759
 msgid "Already done"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1737
-msgid "1. Set up your Dongle (or Valve Index / NekoVR)"
+#: apps/openhouse-installer/ui.cpp:1767
+msgid "1. Set up your Dongle or Receiver"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1741
-msgid "Updates your dongle so up to 10 trackers & controllers can connect to it."
-msgstr ""
-
-#: apps/openhouse-installer/ui.cpp:1746
-msgid "Flash Dongle"
-msgstr ""
-
-#: apps/openhouse-installer/ui.cpp:1849
-#: apps/openhouse-installer/ui.cpp:1889
-msgid "Valve Index"
-msgstr ""
-
-#: apps/openhouse-installer/ui.cpp:1755
-msgid "NekoVR"
-msgstr ""
-
-#: apps/openhouse-installer/ui.cpp:1772
-msgid "2. Update your Trackers & Controllers"
+#: apps/openhouse-installer/ui.cpp:1771
+msgid "Updates a compatible USB dongle, SlimeVR receiver, Valve Index, or NekoVR so up to 10 devices can connect."
 msgstr ""
 
 #: apps/openhouse-installer/ui.cpp:1776
+msgid "Flash Dongle"
+msgstr ""
+
+#: apps/openhouse-installer/ui.cpp:1778
+#: apps/openhouse-installer/ui.cpp:2219
+msgid "Other Receivers"
+msgstr ""
+
+#: apps/openhouse-installer/ui.cpp:1791
+msgid "2. Update your Trackers & Controllers"
+msgstr ""
+
+#: apps/openhouse-installer/ui.cpp:1795
 msgid "Required so your trackers & controllers can connect to your updated dongle."
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1779
+#: apps/openhouse-installer/ui.cpp:1798
 msgid "Flash Devices"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1794
+#: apps/openhouse-installer/ui.cpp:1813
 msgid "Update your 1.0 Base Stations"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1798
+#: apps/openhouse-installer/ui.cpp:1817
 msgid "Lets you use 3 or 4 HTC Vive 1.0 base stations at the same time."
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1801
+#: apps/openhouse-installer/ui.cpp:1820
 msgid "Flash Base Stations"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1819
+#: apps/openhouse-installer/ui.cpp:1838
 msgid "Finish Setup"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1819
+#: apps/openhouse-installer/ui.cpp:1838
 msgid "Finish Anyway"
 msgstr ""
 
@@ -761,7 +766,7 @@ msgstr ""
 msgid "You can start SteamVR or Monado again"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1866
+#: apps/openhouse-installer/ui.cpp:1885
 msgid "Continue Setup ->"
 msgstr ""
 
@@ -825,7 +830,7 @@ msgstr ""
 msgid "SteamVR replaced the openhouse driver. Cleans up what's left of openhouse"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1916
+#: apps/openhouse-installer/ui.cpp:1935
 msgid "Removes openhouse apps, shortcuts, and restores SteamVR's driver. Your room and settings are kept"
 msgstr ""
 
@@ -861,7 +866,7 @@ msgstr ""
 msgid "Only if your devices already run Doorman radio firmware and are paired to a Doorman dongle"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:2045
+#: apps/openhouse-installer/ui.cpp:2064
 msgid "Flash Firmware"
 msgstr ""
 
@@ -870,11 +875,11 @@ msgstr ""
 msgid "1.0 Base Stations"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:2048
+#: apps/openhouse-installer/ui.cpp:2067
 msgid "Use 3 or 4 flat-front 1.0 base stations at once (instead of 2)"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:2049
+#: apps/openhouse-installer/ui.cpp:2068
 msgid "Connect up to 10 trackers & controllers to a single compatible dongle"
 msgstr ""
 
@@ -923,23 +928,23 @@ msgstr ""
 msgid "Configs are backed up to %s before they're changed."
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:2159
+#: apps/openhouse-installer/ui.cpp:2178
 msgid "Doorman Wireless"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:2169
+#: apps/openhouse-installer/ui.cpp:2188
 msgid "Important:"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:2171
+#: apps/openhouse-installer/ui.cpp:2190
 msgid "You must flash BOTH your dongle and your trackers/controllers - otherwise they will NOT pair."
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:2198
+#: apps/openhouse-installer/ui.cpp:2217
 msgid "Update a compatible dongle for up to 10 devices"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:2198
+#: apps/openhouse-installer/ui.cpp:2217
 msgid "Step 1"
 msgstr ""
 
@@ -949,31 +954,32 @@ msgstr ""
 msgid "Trackers & Controllers"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:2199
+#: apps/openhouse-installer/ui.cpp:2218
 msgid "Update your trackers & controllers to pair with your dongle"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:2199
+#: apps/openhouse-installer/ui.cpp:2218
 msgid "Step 2"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:2200
-msgid "Other Receivers"
-msgstr ""
-
-#: apps/openhouse-installer/ui.cpp:2200
+#: apps/openhouse-installer/ui.cpp:2219
 msgid "Use a Valve Index or NekoVR Receiver as your dongle"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:2209
+#: apps/openhouse-installer/ui.cpp:2228
 msgid "Multi-Dongle & Receivers"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:2211
+#: apps/openhouse-installer/ui.cpp:2230
 msgid "Which receiver do you have?"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1850
+#: apps/openhouse-installer/ui.cpp:1849
+#: apps/openhouse-installer/ui.cpp:1889
+msgid "Valve Index"
+msgstr ""
+
+#: apps/openhouse-installer/ui.cpp:1849
 msgid "Use Valve Index as a Doorman Dongle"
 msgstr ""
 
@@ -1152,10 +1158,10 @@ msgstr ""
 msgid "Unplug the USB cable and power cycle the base station"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:2402
-#: apps/openhouse-installer/ui.cpp:3187
-#: apps/openhouse-installer/ui.cpp:3229
-#: apps/openhouse-installer/ui.cpp:3341
+#: apps/openhouse-installer/ui.cpp:2421
+#: apps/openhouse-installer/ui.cpp:3206
+#: apps/openhouse-installer/ui.cpp:3248
+#: apps/openhouse-installer/ui.cpp:3360
 msgid "< Back to Setup"
 msgstr ""
 
@@ -1527,11 +1533,11 @@ msgstr[1] ""
 msgid "Warning"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:3148
+#: apps/openhouse-installer/ui.cpp:3167
 msgid "Restore your trackers and controllers as well (Advanced > Restore Stock Firmware > Trackers & Controllers)! Devices still on the Doorman radio firmware WILL NOT PAIR with this receiver."
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:3150
+#: apps/openhouse-installer/ui.cpp:3169
 msgid "Flash your trackers and controllers with Doorman as well (Flash Firmware > Doorman > Trackers & Controllers)! Devices still on their original radio firmware WILL NOT PAIR with this dongle."
 msgstr ""
 
@@ -1645,7 +1651,7 @@ msgstr ""
 msgid "Updated, turned off"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:3515
+#: apps/openhouse-installer/ui.cpp:3534
 msgid "Failed. Connect it with a cable and flash it from Flash Firmware"
 msgstr ""
 
@@ -1658,11 +1664,11 @@ msgstr ""
 msgid "it didn't come back with the new firmware"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:3554
+#: apps/openhouse-installer/ui.cpp:3573
 msgid "Failed. Unplug the receiver, plug it back in and try again from Flash Firmware > Doorman > Other Receivers > NekoVR Receiver"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:3555
+#: apps/openhouse-installer/ui.cpp:3574
 msgid "Failed. Unplug the radio (or power cycle the headset), plug it back in and try again from Flash Firmware > Doorman > Other Receivers > Valve Index"
 msgstr ""
 
@@ -1670,7 +1676,7 @@ msgstr ""
 msgid "the radio wasn't updated"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:3560
+#: apps/openhouse-installer/ui.cpp:3579
 msgid "Its firmware is too old to update here: use Flash Firmware > Doorman"
 msgstr ""
 
@@ -1741,7 +1747,7 @@ msgstr ""
 msgid "Update finished"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:3704
+#: apps/openhouse-installer/ui.cpp:3723
 msgid "This dongle's firmware is too old to update here: use Flash Firmware > Doorman"
 msgstr ""
 

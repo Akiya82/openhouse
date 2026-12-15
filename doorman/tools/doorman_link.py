@@ -13,9 +13,10 @@ tracker MCU's own radio frames, already decoded from the air codec:
   'q' light   n x 8 B: [sensor][b1][A u16][t u32], or sync [0xFF][b1][t u32][A u16]
   'V' status  passed through raw
 CLI:  python doorman_link.py [SECS]    prints decoded frames briefly, then per-slot rates + signal.
+      DONGLE=Kuroshin ...               with several dongles: the one whose name or serial has this (as dongle.py)
 See ai/doorman/protocol.md.
 """
-import struct, sys, time
+import os, struct, sys, time
 from dataclasses import dataclass
 import hid
 
@@ -61,8 +62,9 @@ def parse(f: bytes):
 class Dongle:
     def __init__(self, path=None):
         if path is None:
-            devs = hid.enumerate(VID, PID)
-            if not devs: raise IOError("Doorman Dongle (6767:0727) not found")
+            want = os.environ.get("DONGLE", "")   # with several: part of a name or serial, as dongle.py
+            devs = [d for d in hid.enumerate(VID, PID) if want in (d.get("product_string") or "") or want in (d.get("serial_number") or "")]
+            if not devs: raise IOError(f"Doorman Dongle (6767:0727){' ' + want if want else ''} not found")
             path = next((d["path"] for d in devs if d.get("interface_number", 0) in (0, -1)), devs[0]["path"])
         self.h = hid.Device(path=path)
         # interfaces 1..4: slot s streams on interface s % 5 (s % 4 before fw 0x002B; interface 0 also carries commands)

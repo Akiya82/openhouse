@@ -8,6 +8,7 @@ radio images can be put back this way) and the Tracker 1.0.
       then powers the device off; turn it back on to install (it installs at boot)
       --reboot: reboot it instead and check the version automatically (headless); a Tracker 1.0
                 turns off instead (its main firmware), and installs when you turn it back on
+  DONGLE=Kuroshin air_update.py ...   with several dongles: the one whose name or serial has this
 
 Protocol: radio-fw/src/main.c air_update() (downlink frame op 0xF0 'X'/'Y'/'Z'/'['/'R').
 """

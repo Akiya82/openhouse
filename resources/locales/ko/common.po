@@ -323,7 +323,7 @@ msgstr "firmwares 폴더에서 펌웨어를 찾을 수 없습니다"
 msgid "Reinstall"
 msgstr "다시 설치"
 
-#: apps/openhouse-installer/ui.cpp:1845
+#: apps/openhouse-installer/ui.cpp:1847
 #: apps/openhouse-overlay/driver_check.cpp:315
 #: apps/openhouse-overlay/ui.cpp:469
 #: apps/openhouse-overlay/ui.cpp:473

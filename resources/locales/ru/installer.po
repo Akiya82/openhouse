@@ -225,13 +225,13 @@ msgstr "донгл вернулся в неожиданном состоянии
 msgid "the flashed dongle didn't show up after flashing, replug it and try again"
 msgstr "донгл не обнаружен после прошивки. Переподключите его и попробуйте ещё раз"
 
-#: apps/openhouse-installer/ui.cpp:795
-msgid "A Multi Receiver's radios are on their own page: Restore Firmware > Multi Receiver"
-msgstr "Радиомодули Multi Receiver на отдельной странице: Восстановить прошивку > Multi Receiver"
+#: apps/openhouse-installer/ui.cpp:797
+msgid "A NekoVR Receiver's radios are on their own page: Advanced > Restore Stock Firmware > NekoVR Receiver"
+msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:796
-msgid "A Multi Receiver's radios are on their own page: Install or Update Firmware > Doorman > Multi Receiver"
-msgstr "Радиомодули Multi Receiver на отдельной странице: Установить или обновить прошивку > Doorman > Multi Receiver"
+#: apps/openhouse-installer/ui.cpp:798
+msgid "A NekoVR Receiver's radios are on their own page: Flash Firmware > Doorman > Other Receivers > NekoVR Receiver"
+msgstr ""
 
 #: apps/openhouse-installer/ui.cpp:802
 msgid "Original firmware"
@@ -546,7 +546,7 @@ msgid "Convert your devices into trackers and vice versa"
 msgstr "Меняйте тип устройства с контроллера на трекер и обратно"
 
 #: apps/openhouse-installer/ui.cpp:1549
-#: apps/openhouse-installer/ui.cpp:1568
+#: apps/openhouse-installer/ui.cpp:1570
 msgid "Guided Setup"
 msgstr ""
 
@@ -554,98 +554,98 @@ msgstr ""
 msgid "Restart the step-by-step first-time setup walkthrough"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1595
+#: apps/openhouse-installer/ui.cpp:1597
 msgid "Step 1: Install the SteamVR Tracking Driver"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1596
+#: apps/openhouse-installer/ui.cpp:1598
 msgid "This replaces SteamVR's built-in tracking software on your PC for better tracking and stability. Your existing dongles, trackers, and base stations will continue to work normally."
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1602
+#: apps/openhouse-installer/ui.cpp:1604
 #, c-format
 msgid "openhouse driver (v%s) is installed!"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1604
+#: apps/openhouse-installer/ui.cpp:1606
 msgid "Next ->"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1606
+#: apps/openhouse-installer/ui.cpp:1608
 msgid "SteamVR replaced the openhouse driver. Repair it to continue."
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1607
+#: apps/openhouse-installer/ui.cpp:1609
 msgid "Install the driver first before setting up any optional hardware."
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1615
-#: apps/openhouse-installer/ui.cpp:1676
+#: apps/openhouse-installer/ui.cpp:1617
+#: apps/openhouse-installer/ui.cpp:1678
 msgid "Skip Guided Setup"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1627
-#: apps/openhouse-installer/ui.cpp:2039
-#: apps/openhouse-installer/ui.cpp:2189
+#: apps/openhouse-installer/ui.cpp:1629
+#: apps/openhouse-installer/ui.cpp:2047
+#: apps/openhouse-installer/ui.cpp:2197
 msgid "What do you want to set up?"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1657
+#: apps/openhouse-installer/ui.cpp:1659
 msgid "Connect up to 10 devices to one dongle (Doorman)"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1658
+#: apps/openhouse-installer/ui.cpp:1660
 msgid "Flash a compatible dongle (Holyiot, PCA10059, ProMicro, SlimeVR, Index, or NekoVR) plus your trackers/controllers."
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1659
-#: apps/openhouse-installer/ui.cpp:1742
-#: apps/openhouse-installer/ui.cpp:2181
-#: apps/openhouse-installer/ui.cpp:2621
+#: apps/openhouse-installer/ui.cpp:1661
+#: apps/openhouse-installer/ui.cpp:1744
+#: apps/openhouse-installer/ui.cpp:2189
+#: apps/openhouse-installer/ui.cpp:2629
 msgid "Regular HTC Vive tracker dongles cannot be used with Doorman."
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1662
+#: apps/openhouse-installer/ui.cpp:1664
 msgid "Use 3 or 4 HTC Vive 1.0 Base Stations (lhbs)"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1663
+#: apps/openhouse-installer/ui.cpp:1665
 msgid "Flash your flat-front 1.0 base stations to use 3 or 4 at once (instead of 2)."
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1664
+#: apps/openhouse-installer/ui.cpp:1666
 msgid "Only for flat-front 1.0 base stations. Curved-front 2.0 base stations don't need this."
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1670
+#: apps/openhouse-installer/ui.cpp:1672
 msgid "Continue ->"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1689
+#: apps/openhouse-installer/ui.cpp:1691
 msgid "Step 3: Hardware Setup Checklist"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1711
+#: apps/openhouse-installer/ui.cpp:1713
 msgid "[Done]"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1711
+#: apps/openhouse-installer/ui.cpp:1713
 msgid "[Pending]"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1727
+#: apps/openhouse-installer/ui.cpp:1729
 msgid "Already done"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1735
+#: apps/openhouse-installer/ui.cpp:1737
 msgid "1. Set up your Dongle (or Valve Index / NekoVR)"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1739
+#: apps/openhouse-installer/ui.cpp:1741
 msgid "Updates your dongle so up to 10 trackers & controllers can connect to it."
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1744
+#: apps/openhouse-installer/ui.cpp:1746
 msgid "Flash Dongle"
 msgstr ""
 
@@ -654,39 +654,39 @@ msgstr ""
 msgid "Valve Index"
 msgstr "Valve Index"
 
-#: apps/openhouse-installer/ui.cpp:1753
+#: apps/openhouse-installer/ui.cpp:1755
 msgid "NekoVR"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1770
+#: apps/openhouse-installer/ui.cpp:1772
 msgid "2. Update your Trackers & Controllers"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1774
+#: apps/openhouse-installer/ui.cpp:1776
 msgid "Required so your trackers & controllers can connect to your updated dongle."
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1777
+#: apps/openhouse-installer/ui.cpp:1779
 msgid "Flash Devices"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1792
+#: apps/openhouse-installer/ui.cpp:1794
 msgid "Update your 1.0 Base Stations"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1796
+#: apps/openhouse-installer/ui.cpp:1798
 msgid "Lets you use 3 or 4 HTC Vive 1.0 base stations at the same time."
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1799
+#: apps/openhouse-installer/ui.cpp:1801
 msgid "Flash Base Stations"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1817
+#: apps/openhouse-installer/ui.cpp:1819
 msgid "Finish Setup"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:1817
+#: apps/openhouse-installer/ui.cpp:1819
 msgid "Finish Anyway"
 msgstr ""
 
@@ -764,7 +764,7 @@ msgstr "Можно снова запустить SteamVR"
 msgid "You can start SteamVR or Monado again"
 msgstr "Можно снова запустить SteamVR или Monado"
 
-#: apps/openhouse-installer/ui.cpp:1864
+#: apps/openhouse-installer/ui.cpp:1866
 msgid "Continue Setup ->"
 msgstr ""
 
@@ -828,7 +828,7 @@ msgstr "Monado / WiVRn"
 msgid "SteamVR replaced the openhouse driver. Cleans up what's left of openhouse"
 msgstr "SteamVR заменил драйвер openhouse. Эта операция удалит оставшиеся файлы openhouse"
 
-#: apps/openhouse-installer/ui.cpp:1914
+#: apps/openhouse-installer/ui.cpp:1916
 msgid "Removes openhouse apps, shortcuts, and restores SteamVR's driver. Your room and settings are kept"
 msgstr ""
 
@@ -864,7 +864,7 @@ msgstr "Запуск"
 msgid "Only if your devices already run Doorman radio firmware and are paired to a Doorman dongle"
 msgstr "Подходит только для устройств с прошивкой радиомодуля Doorman, сопряжённых с донглом Doorman"
 
-#: apps/openhouse-installer/ui.cpp:2037
+#: apps/openhouse-installer/ui.cpp:2045
 msgid "Flash Firmware"
 msgstr ""
 
@@ -873,11 +873,11 @@ msgstr ""
 msgid "1.0 Base Stations"
 msgstr "Базовые станции 1.0"
 
-#: apps/openhouse-installer/ui.cpp:2040
+#: apps/openhouse-installer/ui.cpp:2048
 msgid "Use 3 or 4 flat-front 1.0 base stations at once (instead of 2)"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:2041
+#: apps/openhouse-installer/ui.cpp:2049
 msgid "Connect up to 10 trackers & controllers to a single compatible dongle"
 msgstr ""
 
@@ -926,23 +926,23 @@ msgstr "%s. Отсоедините кабель и включите устрой
 msgid "Configs are backed up to %s before they're changed."
 msgstr "Перед изменением конфигурации резервные копии сохраняются в %s."
 
-#: apps/openhouse-installer/ui.cpp:2151
+#: apps/openhouse-installer/ui.cpp:2159
 msgid "Doorman Wireless"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:2161
+#: apps/openhouse-installer/ui.cpp:2169
 msgid "Important:"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:2163
+#: apps/openhouse-installer/ui.cpp:2171
 msgid "You must flash BOTH your dongle and your trackers/controllers - otherwise they will NOT pair."
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:2190
+#: apps/openhouse-installer/ui.cpp:2198
 msgid "Update a compatible dongle for up to 10 devices"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:2190
+#: apps/openhouse-installer/ui.cpp:2198
 msgid "Step 1"
 msgstr ""
 
@@ -952,27 +952,27 @@ msgstr ""
 msgid "Trackers & Controllers"
 msgstr "Трекеры и контроллеры"
 
-#: apps/openhouse-installer/ui.cpp:2191
+#: apps/openhouse-installer/ui.cpp:2199
 msgid "Update your trackers & controllers to pair with your dongle"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:2191
+#: apps/openhouse-installer/ui.cpp:2199
 msgid "Step 2"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:2192
+#: apps/openhouse-installer/ui.cpp:2200
 msgid "Other Receivers"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:2192
+#: apps/openhouse-installer/ui.cpp:2200
 msgid "Use a Valve Index or NekoVR Receiver as your dongle"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:2201
+#: apps/openhouse-installer/ui.cpp:2209
 msgid "Multi-Dongle & Receivers"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:2203
+#: apps/openhouse-installer/ui.cpp:2211
 msgid "Which receiver do you have?"
 msgstr ""
 
@@ -1157,10 +1157,10 @@ msgstr "Прошивка lhbs установлена"
 msgid "Unplug the USB cable and power cycle the base station"
 msgstr "Отсоедините USB-кабель, затем отключите и снова подключите питание базовой станции"
 
-#: apps/openhouse-installer/ui.cpp:2394
-#: apps/openhouse-installer/ui.cpp:3179
-#: apps/openhouse-installer/ui.cpp:3221
-#: apps/openhouse-installer/ui.cpp:3333
+#: apps/openhouse-installer/ui.cpp:2402
+#: apps/openhouse-installer/ui.cpp:3187
+#: apps/openhouse-installer/ui.cpp:3229
+#: apps/openhouse-installer/ui.cpp:3341
 msgid "< Back to Setup"
 msgstr ""
 
@@ -1536,13 +1536,13 @@ msgstr[2] "Doorman записывается на %d радиомодулей, п
 msgid "Warning"
 msgstr "Внимание"
 
-#: apps/openhouse-installer/ui.cpp:2692
-msgid "Restore your trackers and controllers as well (Restore Firmware > Trackers & Controllers)! Devices still on the Doorman radio firmware WILL NOT PAIR with this receiver."
-msgstr "Восстановите также трекеры и контроллеры (Восстановить прошивку > Трекеры и контроллеры)! Устройства с прошивкой радиомодуля Doorman НЕ СОПРЯГУТСЯ с этим приёмником."
+#: apps/openhouse-installer/ui.cpp:3148
+msgid "Restore your trackers and controllers as well (Advanced > Restore Stock Firmware > Trackers & Controllers)! Devices still on the Doorman radio firmware WILL NOT PAIR with this receiver."
+msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:2783
-msgid "Flash your trackers and controllers with Doorman as well (Install or Update Firmware > Doorman > Trackers & Controllers)! Devices still on their original radio firmware WILL NOT PAIR with this dongle."
-msgstr "Прошейте также трекеры и контроллеры прошивкой Doorman (Установить или обновить прошивку > Doorman > Трекеры и контроллеры)! Устройства с исходной прошивкой радиомодуля НЕ СОПРЯГУТСЯ с этим донглом."
+#: apps/openhouse-installer/ui.cpp:3150
+msgid "Flash your trackers and controllers with Doorman as well (Flash Firmware > Doorman > Trackers & Controllers)! Devices still on their original radio firmware WILL NOT PAIR with this dongle."
+msgstr ""
 
 #: apps/openhouse-installer/ui.cpp:2792
 #: apps/openhouse-installer/ui.cpp:2846
@@ -1654,9 +1654,9 @@ msgstr "Обновление слота %d"
 msgid "Updated, turned off"
 msgstr "Обновлено, устройство выключено"
 
-#: apps/openhouse-installer/ui.cpp:3133
-msgid "Failed. Connect it with a cable and flash it from Install or Update Firmware"
-msgstr "Не удалось обновить. Подключите устройство кабелем и прошейте через «Установить или обновить прошивку»"
+#: apps/openhouse-installer/ui.cpp:3515
+msgid "Failed. Connect it with a cable and flash it from Flash Firmware"
+msgstr ""
 
 #: apps/openhouse-installer/ui.cpp:3162
 msgid "Updating the radio"
@@ -1667,21 +1667,21 @@ msgstr "Обновление радиомодуля"
 msgid "it didn't come back with the new firmware"
 msgstr "устройство не подключилось снова с новой прошивкой"
 
-#: apps/openhouse-installer/ui.cpp:3172
-msgid "Failed. Unplug the receiver, plug it back in and try again from Install or Update Firmware > Doorman > Multi Receiver"
-msgstr "Не удалось. Отключите приёмник, подключите снова и повторите через Установить или обновить прошивку > Doorman > Multi Receiver"
+#: apps/openhouse-installer/ui.cpp:3554
+msgid "Failed. Unplug the receiver, plug it back in and try again from Flash Firmware > Doorman > Other Receivers > NekoVR Receiver"
+msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:3173
-msgid "Failed. Unplug the radio (or power cycle the headset), plug it back in and try again from Install or Update Firmware > Doorman > Valve Index"
-msgstr "Не удалось обновить. Отключите и подключите радиомодуль (или отключите и снова подключите питание шлема), затем повторите попытку через «Установить или обновить прошивку» → Doorman → Valve Index"
+#: apps/openhouse-installer/ui.cpp:3555
+msgid "Failed. Unplug the radio (or power cycle the headset), plug it back in and try again from Flash Firmware > Doorman > Other Receivers > Valve Index"
+msgstr ""
 
 #: apps/openhouse-installer/ui.cpp:3174
 msgid "the radio wasn't updated"
 msgstr "радиомодуль не обновился"
 
-#: apps/openhouse-installer/ui.cpp:3178
-msgid "Its firmware is too old to update here: use Install or Update Firmware > Doorman"
-msgstr "Прошивка слишком старая. Откройте «Установить или обновить прошивку» → Doorman"
+#: apps/openhouse-installer/ui.cpp:3560
+msgid "Its firmware is too old to update here: use Flash Firmware > Doorman"
+msgstr ""
 
 #: apps/openhouse-installer/ui.cpp:3179
 #: apps/openhouse-installer/ui.cpp:3182
@@ -1750,9 +1750,9 @@ msgstr "Прошивка %s, в этом установщике обновлен
 msgid "Update finished"
 msgstr "Обновление завершено"
 
-#: apps/openhouse-installer/ui.cpp:3322
-msgid "This dongle's firmware is too old to update here: use Install or Update Firmware > Doorman"
-msgstr "Прошивка донгла слишком старая. Откройте «Установить или обновить прошивку» → Doorman"
+#: apps/openhouse-installer/ui.cpp:3704
+msgid "This dongle's firmware is too old to update here: use Flash Firmware > Doorman"
+msgstr ""
 
 #: apps/openhouse-installer/ui.cpp:3329
 msgid "Everything on this dongle is up to date"
@@ -1819,6 +1819,33 @@ msgstr "Некоторые устройства выключены, версии
 #: apps/openhouse-installer/ui.cpp:3352
 msgid "Turn those devices on to update everything together. Continue?"
 msgstr "Включите эти устройства, чтобы обновить всё за один раз. Продолжить?"
+
+#~ msgid "A NekoVR Receiver's radios are on their own page: Restore Firmware > NekoVR Receiver"
+#~ msgstr "Радиомодули NekoVR Receiver на отдельной странице: Восстановить прошивку > NekoVR Receiver"
+
+#~ msgid "A NekoVR Receiver's radios are on their own page: Install or Update Firmware > Doorman > NekoVR Receiver"
+#~ msgstr "Радиомодули NekoVR Receiver на отдельной странице: Установить или обновить прошивку > Doorman > NekoVR Receiver"
+
+#~ msgid "Restore your trackers and controllers as well (Restore Firmware > Trackers & Controllers)! Devices still on the Doorman radio firmware WILL NOT PAIR with this receiver."
+#~ msgstr "Восстановите также трекеры и контроллеры (Восстановить прошивку > Трекеры и контроллеры)! Устройства с прошивкой радиомодуля Doorman НЕ СОПРЯГУТСЯ с этим приёмником."
+
+#~ msgid "Flash your trackers and controllers with Doorman as well (Install or Update Firmware > Doorman > Trackers & Controllers)! Devices still on their original radio firmware WILL NOT PAIR with this dongle."
+#~ msgstr "Прошейте также трекеры и контроллеры прошивкой Doorman (Установить или обновить прошивку > Doorman > Трекеры и контроллеры)! Устройства с исходной прошивкой радиомодуля НЕ СОПРЯГУТСЯ с этим донглом."
+
+#~ msgid "Failed. Connect it with a cable and flash it from Install or Update Firmware"
+#~ msgstr "Не удалось обновить. Подключите устройство кабелем и прошейте через «Установить или обновить прошивку»"
+
+#~ msgid "Failed. Unplug the receiver, plug it back in and try again from Install or Update Firmware > Doorman > NekoVR Receiver"
+#~ msgstr "Не удалось. Отключите приёмник, подключите снова и повторите через Установить или обновить прошивку > Doorman > NekoVR Receiver"
+
+#~ msgid "Failed. Unplug the radio (or power cycle the headset), plug it back in and try again from Install or Update Firmware > Doorman > Valve Index"
+#~ msgstr "Не удалось обновить. Отключите и подключите радиомодуль (или отключите и снова подключите питание шлема), затем повторите попытку через «Установить или обновить прошивку» → Doorman → Valve Index"
+
+#~ msgid "Its firmware is too old to update here: use Install or Update Firmware > Doorman"
+#~ msgstr "Прошивка слишком старая. Откройте «Установить или обновить прошивку» → Doorman"
+
+#~ msgid "This dongle's firmware is too old to update here: use Install or Update Firmware > Doorman"
+#~ msgstr "Прошивка донгла слишком старая. Откройте «Установить или обновить прошивку» → Doorman"
 
 #~ msgid "SteamVR replaced the openhouse driver"
 #~ msgstr "SteamVR заменил драйвер openhouse"

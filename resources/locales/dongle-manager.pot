@@ -624,9 +624,9 @@ msgstr ""
 msgid ", watchdog"
 msgstr ""
 
-#: apps/doorman-dongle-manager/ui.cpp:1349
-#: apps/doorman-dongle-manager/ui.cpp:4252
-msgid "Update it from openhouse-installer: Update Dongles"
+#: apps/doorman-dongle-manager/ui.cpp:1416
+#: apps/doorman-dongle-manager/ui.cpp:4119
+msgid "Update it from openhouse-installer: Update Devices"
 msgstr ""
 
 #: apps/doorman-dongle-manager/ui.cpp:1351

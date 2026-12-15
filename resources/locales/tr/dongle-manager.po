@@ -626,10 +626,10 @@ msgstr ", bank B"
 msgid ", watchdog"
 msgstr ", watchdog"
 
-#: apps/doorman-dongle-manager/ui.cpp:1349
-#: apps/doorman-dongle-manager/ui.cpp:4252
-msgid "Update it from openhouse-installer: Update Dongles"
-msgstr "openhouse-installer'dan güncelle: Dongle'ları güncelle"
+#: apps/doorman-dongle-manager/ui.cpp:1416
+#: apps/doorman-dongle-manager/ui.cpp:4119
+msgid "Update it from openhouse-installer: Update Devices"
+msgstr ""
 
 #: apps/doorman-dongle-manager/ui.cpp:1351
 #: apps/doorman-dongle-manager/ui.cpp:1384
@@ -2079,38 +2079,11 @@ msgstr "Her slota bir cihaz"
 msgid "Release page"
 msgstr "Sürüm sayfası"
 
-#~ msgid "LIVE"
-#~ msgstr "CANLI"
+#~ msgid "Update it from openhouse-installer: Update Dongles"
+#~ msgstr "openhouse-installer'dan güncelle: Dongle'ları güncelle"
 
-#~ msgid "WEAK"
-#~ msgstr "ZAYIF"
-
-#~ msgid "FOLLOWING"
-#~ msgstr "TAKİPTE"
-
-#~ msgid "Main unplugged"
-#~ msgstr "Ana dongle çıkarıldı"
-
-#~ msgid "WIRELESS"
-#~ msgstr "KABLOSUZ"
-
-#~ msgid "Nothing connected"
-#~ msgstr "Bağlı bir şey yok"
-
-#~ msgid "Unplugged"
-#~ msgstr "Çıkarıldı"
-
-#~ msgid "Net 0x%08X"
-#~ msgstr "Ağ 0x%08X"
-
-#~ msgid "Following"
-#~ msgstr "Takipte"
-
-#~ msgid "Searching"
-#~ msgstr "Arıyor"
-
-#~ msgid "Not a repeater"
-#~ msgstr "Repeater değil"
+#~ msgid "Off again when the dongle restarts."
+#~ msgstr "Dongle yeniden başlayınca kapanır."
 
 #~ msgid "Short preamble"
 #~ msgstr "Kısa önsöz"

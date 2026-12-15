@@ -627,10 +627,10 @@ msgstr ", банк B"
 msgid ", watchdog"
 msgstr ", сторожевой таймер"
 
-#: apps/doorman-dongle-manager/ui.cpp:1349
-#: apps/doorman-dongle-manager/ui.cpp:4252
-msgid "Update it from openhouse-installer: Update Dongles"
-msgstr "Обновите через openhouse-installer: «Обновить донглы»"
+#: apps/doorman-dongle-manager/ui.cpp:1416
+#: apps/doorman-dongle-manager/ui.cpp:4119
+msgid "Update it from openhouse-installer: Update Devices"
+msgstr ""
 
 #: apps/doorman-dongle-manager/ui.cpp:1351
 #: apps/doorman-dongle-manager/ui.cpp:1384
@@ -2064,38 +2064,11 @@ msgstr "Одно устройство на слот"
 msgid "Release page"
 msgstr "Страница релиза"
 
-#~ msgid "LIVE"
-#~ msgstr "РАБОТАЕТ"
+#~ msgid "Update it from openhouse-installer: Update Dongles"
+#~ msgstr "Обновите через openhouse-installer: «Обновить донглы»"
 
-#~ msgid "WEAK"
-#~ msgstr "СЛАБЫЙ"
-
-#~ msgid "FOLLOWING"
-#~ msgstr "СЛЕДУЕТ"
-
-#~ msgid "Main unplugged"
-#~ msgstr "Основной донгл отключён"
-
-#~ msgid "WIRELESS"
-#~ msgstr "БЕСПРОВОДНАЯ СВЯЗЬ"
-
-#~ msgid "Nothing connected"
-#~ msgstr "Ничего не подключено"
-
-#~ msgid "Unplugged"
-#~ msgstr "Отключён"
-
-#~ msgid "Net 0x%08X"
-#~ msgstr "Сеть 0x%08X"
-
-#~ msgid "Following"
-#~ msgstr "Следует"
-
-#~ msgid "Searching"
-#~ msgstr "Поиск"
-
-#~ msgid "Not a repeater"
-#~ msgstr "Не ретранслятор"
+#~ msgid "Off again when the dongle restarts."
+#~ msgstr "Сбрасывается при перезапуске донгла."
 
 #~ msgid "Short preamble"
 #~ msgstr "Короткая преамбула"

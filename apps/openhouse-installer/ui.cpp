@@ -794,8 +794,8 @@ uint16_t NekoVersion() {   // both NekoVR builds come from the same firmware: ei
 
 // Where a NekoVR receiver's radios are, from the Index page.
 const char* NekoVrPageHint(bool restoreOnly) {
-  return restoreOnly ? TR("A Multi Receiver's radios are on their own page: Restore Firmware > Multi Receiver")
-                     : TR("A Multi Receiver's radios are on their own page: Install or Update Firmware > Doorman > Multi Receiver");
+  return restoreOnly ? TR("A NekoVR Receiver's radios are on their own page: Advanced > Restore Stock Firmware > NekoVR Receiver")
+                     : TR("A NekoVR Receiver's radios are on their own page: Flash Firmware > Doorman > Other Receivers > NekoVR Receiver");
 }
 
 // A NekoVR radio's state, as its row shows it.
@@ -1080,7 +1080,7 @@ Ui::Ui() {
   steamvr_ = FindSteamVR();
   askSteamVR_ = steamvr_.root.empty();
   RefreshStatus();
-  if (!status_.openhouse && !SetupDismissed()) {
+  if (!status_.openhouse && !Replaced() && !SetupDismissed()) {
     inSetupGuide_ = true;
     guideStep_ = GuideStep::Driver;
     page_ = Page::SetupGuide;
@@ -1555,6 +1555,8 @@ void Ui::AdvancedPage() {
     case 4:
       inSetupGuide_ = true;
       guideStep_ = GuideStep::Driver;
+      guideDoorman_ = guideBase_ = false;
+      guideDongleDone_ = guideRadiosDone_ = guideBaseDone_ = false;
       Go(Page::SetupGuide);
       break;
     default: break;
@@ -1948,19 +1950,25 @@ void Ui::InstallPage(bool install) {
   Back(install && inSetupGuide_ ? Page::SetupGuide : Page::Home);
 }
 
-void Ui::StartSelfUpdate() { Go(Page::SelfUpdate); }
+void Ui::StartSelfUpdate() {
+  inSetupGuide_ = false;
+  Go(Page::SelfUpdate);
+}
 
 void Ui::StartAutoInstall() {
+  inSetupGuide_ = false;
   autoInstall_ = true;
   Go(Page::Install);
 }
 
 void Ui::StartDongleUpdate() {
+  inSetupGuide_ = false;
   autoInstall_ = true;   // the user agreed to close VR in the overlay's warning
   Go(Page::DongleUpdatePick);
 }
 
 void Ui::StartAutoUninstall() {
+  inSetupGuide_ = false;
   autoInstall_ = true;
   Go(Page::Uninstall);
 }
@@ -3137,9 +3145,9 @@ void Ui::DonglePage() {
       // the devices must be on the same air protocol as the receiver: Doorman's radio firmware, or Valve's
       ImGui::Dummy(ImVec2(0, ImGui::GetFontSize() * 0.5f));
       Warning(TR("Warning"),
-              indexRestore_ ? TR("Restore your trackers and controllers as well (Restore Firmware > Trackers & Controllers)! "
+              indexRestore_ ? TR("Restore your trackers and controllers as well (Advanced > Restore Stock Firmware > Trackers & Controllers)! "
                                  "Devices still on the Doorman radio firmware WILL NOT PAIR with this receiver.")
-                            : TR("Flash your trackers and controllers with Doorman as well (Install or Update Firmware > "
+                            : TR("Flash your trackers and controllers with Doorman as well (Flash Firmware > "
                                  "Doorman > Trackers & Controllers)! Devices still on their original radio firmware WILL NOT "
                                  "PAIR with this dongle."));
       ImGui::Dummy(ImVec2(0, ImGui::GetFontSize() * 0.8f));
@@ -3504,7 +3512,7 @@ void Ui::StartDongleUpdate(const std::vector<DongleSlot>& slots) {
         }
       }
       if (ok) { set(s->slot, 2, TR("Updated, turned off")); updated.emplace_back(s->slot, image.version); }
-      else set(s->slot, 3, TR("Failed. Connect it with a cable and flash it from Install or Update Firmware"));
+      else set(s->slot, 3, TR("Failed. Connect it with a cable and flash it from Flash Firmware"));
       ++step;
     }
     // Then the dongle.
@@ -3543,13 +3551,13 @@ void Ui::StartDongleUpdate(const std::vector<DongleSlot>& slots) {
         error = TR("it didn't come back with the new firmware");
       }
       j.Log("Radio: " + error);
-      set(-1, 3, neko ? TR("Failed. Unplug the receiver, plug it back in and try again from Install or Update Firmware > Doorman > Multi Receiver")
-                      : TR("Failed. Unplug the radio (or power cycle the headset), plug it back in and try again from Install or Update Firmware > Doorman > Valve Index"));
+      set(-1, 3, neko ? TR("Failed. Unplug the receiver, plug it back in and try again from Flash Firmware > Doorman > Other Receivers > NekoVR Receiver")
+                      : TR("Failed. Unplug the radio (or power cycle the headset), plug it back in and try again from Flash Firmware > Doorman > Other Receivers > Valve Index"));
       j.Fail(TR("the radio wasn't updated"));
       return false;
     }
     if (!dongle.Banked()) {
-      set(-1, 3, TR("Its firmware is too old to update here: use Install or Update Firmware > Doorman"));
+      set(-1, 3, TR("Its firmware is too old to update here: use Flash Firmware > Doorman"));
       j.Fail(TR("the dongle wasn't updated"));
       return false;
     }
@@ -3693,7 +3701,7 @@ void Ui::DongleUpdatePage() {
 
   if (!RuntimesClosed()) { Back(Page::DongleUpdatePick); return; }
   if (!updateDongle_.Banked() && !updateDongle_.SingleImageRadio()) {
-    ImGui::TextColored(kWarn, TR("This dongle's firmware is too old to update here: use Install or Update Firmware > Doorman"));
+    ImGui::TextColored(kWarn, TR("This dongle's firmware is too old to update here: use Flash Firmware > Doorman"));
     Back(Page::DongleUpdatePick);
     return;
   }

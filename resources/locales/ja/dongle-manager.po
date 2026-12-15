@@ -627,10 +627,10 @@ msgstr "、bank B"
 msgid ", watchdog"
 msgstr "、watchdog"
 
-#: apps/doorman-dongle-manager/ui.cpp:1349
-#: apps/doorman-dongle-manager/ui.cpp:4252
-msgid "Update it from openhouse-installer: Update Dongles"
-msgstr "openhouse-installer の「ドングルを更新」から更新してください"
+#: apps/doorman-dongle-manager/ui.cpp:1416
+#: apps/doorman-dongle-manager/ui.cpp:4119
+msgid "Update it from openhouse-installer: Update Devices"
+msgstr ""
 
 #: apps/doorman-dongle-manager/ui.cpp:1351
 #: apps/doorman-dongle-manager/ui.cpp:1384
@@ -2046,38 +2046,11 @@ msgstr "1 スロットにつき 1 デバイス"
 msgid "Release page"
 msgstr "リリースページ"
 
-#~ msgid "LIVE"
-#~ msgstr "通信中"
+#~ msgid "Update it from openhouse-installer: Update Dongles"
+#~ msgstr "openhouse-installer の「ドングルを更新」から更新してください"
 
-#~ msgid "WEAK"
-#~ msgstr "信号弱"
-
-#~ msgid "FOLLOWING"
-#~ msgstr "追従中"
-
-#~ msgid "Main unplugged"
-#~ msgstr "メイン未接続"
-
-#~ msgid "WIRELESS"
-#~ msgstr "無線"
-
-#~ msgid "Nothing connected"
-#~ msgstr "何も接続されていません"
-
-#~ msgid "Unplugged"
-#~ msgstr "未接続"
-
-#~ msgid "Net 0x%08X"
-#~ msgstr "Net 0x%08X"
-
-#~ msgid "Following"
-#~ msgstr "追従中"
-
-#~ msgid "Searching"
-#~ msgstr "検索中"
-
-#~ msgid "Not a repeater"
-#~ msgstr "リピーターではありません"
+#~ msgid "Off again when the dongle restarts."
+#~ msgstr "ドングルを再起動すると元に戻ります。"
 
 #~ msgid "Short preamble"
 #~ msgstr "短いプリアンブル"

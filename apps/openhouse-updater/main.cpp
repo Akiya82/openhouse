@@ -34,7 +34,6 @@
 #include "common/desktop_identity.hpp"
 #include "common/ui_fonts.hpp"
 #include "common/ui_scale.hpp"
-#include "dongle_logo_rgba.h"
 #include "logo_rgba.h"
 #include "platform/platform.hpp"
 #include "ui.hpp"

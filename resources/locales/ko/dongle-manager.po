@@ -635,10 +635,10 @@ msgstr ", 뱅크 B"
 msgid ", watchdog"
 msgstr ", 워치독"
 
-#: apps/doorman-dongle-manager/ui.cpp:1349
-#: apps/doorman-dongle-manager/ui.cpp:4252
-msgid "Update it from openhouse-installer: Update Dongles"
-msgstr "openhouse-installer의 동글 업데이트에서 업데이트하세요"
+#: apps/doorman-dongle-manager/ui.cpp:1416
+#: apps/doorman-dongle-manager/ui.cpp:4119
+msgid "Update it from openhouse-installer: Update Devices"
+msgstr ""
 
 #: apps/doorman-dongle-manager/ui.cpp:1351
 #: apps/doorman-dongle-manager/ui.cpp:1384
@@ -2054,38 +2054,11 @@ msgstr "슬롯당 기기 하나"
 msgid "Release page"
 msgstr "릴리스 페이지"
 
-#~ msgid "LIVE"
-#~ msgstr "활성"
+#~ msgid "Update it from openhouse-installer: Update Dongles"
+#~ msgstr "openhouse-installer의 동글 업데이트에서 업데이트하세요"
 
-#~ msgid "WEAK"
-#~ msgstr "약함"
-
-#~ msgid "FOLLOWING"
-#~ msgstr "추종 중"
-
-#~ msgid "Main unplugged"
-#~ msgstr "메인 분리됨"
-
-#~ msgid "WIRELESS"
-#~ msgstr "무선"
-
-#~ msgid "Nothing connected"
-#~ msgstr "연결된 항목 없음"
-
-#~ msgid "Unplugged"
-#~ msgstr "분리됨"
-
-#~ msgid "Net 0x%08X"
-#~ msgstr "네트워크 0x%08X"
-
-#~ msgid "Following"
-#~ msgstr "추종 중"
-
-#~ msgid "Searching"
-#~ msgstr "검색 중"
-
-#~ msgid "Not a repeater"
-#~ msgstr "리피터 아님"
+#~ msgid "Off again when the dongle restarts."
+#~ msgstr "동글을 다시 시작하면 꺼집니다."
 
 #~ msgid "Short preamble"
 #~ msgstr "짧은 프리앰블"

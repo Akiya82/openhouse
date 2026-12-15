@@ -1414,7 +1414,7 @@ void Ui::ReceiverFirmware(const std::vector<RadioView>& radios) {
   ImGui::Spacing();
   ImGui::SeparatorText(TR("Update"));
   if (installer) {
-    ImGui::TextWrapped(TR("Update it from openhouse-installer: Update Dongles"));
+    ImGui::TextWrapped(TR("Update it from openhouse-installer: Update Devices"));
   } else {
     if (!have) ImGui::TextColored(kWarn, TR("Firmware not found next to the app"));
     else if (packaged) ImGui::TextDisabled("%s", lh::i18n::Fmt(TR("Packaged firmware %d"), packaged).c_str());
@@ -4317,7 +4317,7 @@ void Ui::Firmware(const DongleState& d) {
   if (d.board < 0) {
     ImGui::TextDisabled(TR("Waiting for dongle information"));
   } else if (d.ValveSingleImage()) {
-    ImGui::TextWrapped(TR("Update it from openhouse-installer: Update Dongles"));
+    ImGui::TextWrapped(TR("Update it from openhouse-installer: Update Devices"));
   } else if (d.Banked()) {
     // Updates itself: the packaged firmware (its board's zip) for the bank that isn't running.
     const fs::path dir = PackagedDongleDir();

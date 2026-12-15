@@ -627,10 +627,10 @@ msgstr "，B 区"
 msgid ", watchdog"
 msgstr "，看门狗"
 
-#: apps/doorman-dongle-manager/ui.cpp:1349
-#: apps/doorman-dongle-manager/ui.cpp:4252
-msgid "Update it from openhouse-installer: Update Dongles"
-msgstr "请使用 openhouse-installer 的“更新接收器”进行更新"
+#: apps/doorman-dongle-manager/ui.cpp:1416
+#: apps/doorman-dongle-manager/ui.cpp:4119
+msgid "Update it from openhouse-installer: Update Devices"
+msgstr ""
 
 #: apps/doorman-dongle-manager/ui.cpp:1351
 #: apps/doorman-dongle-manager/ui.cpp:1384
@@ -2046,38 +2046,11 @@ msgstr "每个槽位一个设备"
 msgid "Release page"
 msgstr "Release页面"
 
-#~ msgid "LIVE"
-#~ msgstr "在线"
+#~ msgid "Update it from openhouse-installer: Update Dongles"
+#~ msgstr "请使用 openhouse-installer 的“更新接收器”进行更新"
 
-#~ msgid "WEAK"
-#~ msgstr "弱"
-
-#~ msgid "FOLLOWING"
-#~ msgstr "跟随中"
-
-#~ msgid "Main unplugged"
-#~ msgstr "主接收器已拔出"
-
-#~ msgid "WIRELESS"
-#~ msgstr "无线"
-
-#~ msgid "Nothing connected"
-#~ msgstr "无连接"
-
-#~ msgid "Unplugged"
-#~ msgstr "已拔出"
-
-#~ msgid "Net 0x%08X"
-#~ msgstr "网络 0x%08X"
-
-#~ msgid "Following"
-#~ msgstr "跟随中"
-
-#~ msgid "Searching"
-#~ msgstr "搜索中"
-
-#~ msgid "Not a repeater"
-#~ msgstr "非中继器"
+#~ msgid "Off again when the dongle restarts."
+#~ msgstr "接收器重启后恢复默认。"
 
 #~ msgid "Short preamble"
 #~ msgstr "短前导码"

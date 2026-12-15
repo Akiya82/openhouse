@@ -373,13 +373,16 @@ class SessionImpl final : public Session, public InputSinkBase {
     };
     std::map<int, Scouted> scouted;
     bool scoutCovered = false;  // ScoutCovers, as last logged
-    // MoveCoveredLeg: the held pose and the pivot when the pivot was picked up (the hold's start, or
-    // later if the waist was covered then), and the device it follows (its position then).
-    // legStart is set with legPivot0 and only read while legPivot0 is.
-    Eigen::Isometry3d legStart = Eigen::Isometry3d::Identity();
-    std::optional<Eigen::Vector3d> legPivot0;
-    Eigen::Vector3d legRef0 = Eigen::Vector3d::Zero();
-    std::string legRef;
+    // MoveCoveredBody: the held pose and the pivot when the pivot was picked up (the hold's start, or
+    // later if its reference was covered then), the device it follows (its pose then: the head point for the
+    // headset), and the role it was picked up for.
+    // bodyStart is set with bodyPivot0 and only read while bodyPivot0 is.
+    Eigen::Isometry3d bodyStart = Eigen::Isometry3d::Identity();
+    std::optional<Eigen::Vector3d> bodyPivot0;
+    Eigen::Isometry3d bodyRef0 = Eigen::Isometry3d::Identity();
+    std::string bodyRef;
+    BodyRole bodyRole = BodyRole::None;
+    BodyRole handLogged = BodyRole::None;  // a controller's hand role, as last logged
     double legLength = 0;  // a foot under its knee tracker: the knee to the foot at its covered height (CoveredFootOnFloor)
     // UpdateLh1Keyframes: as last set on the tracker, and when to look again.
     bool lh1Keyframes = true;
@@ -438,13 +441,13 @@ class SessionImpl final : public Session, public InputSinkBase {
   std::set<std::string> scaleRoots_;
   void SaveSettings();
   void SetOutputTuning(double positionSmoothing, double rotationSmoothing, bool reportAcceleration) override;
-  void SetHoldCovered(bool trackers, bool controllers, double seconds, bool legs) override;
+  void SetHoldCovered(bool trackers, bool controllers, double seconds, bool body, bool arms) override;
   void SetDeviceHoldCovered(const std::string& serial, bool hold) override;
   void SetBodyRoles(const std::map<std::string, BodyRole>& roles) override {
     std::lock_guard lock(mutex_);
     bodyRoles_ = roles;
   }
-  void MoveCoveredLeg(Device& d);
+  void MoveCoveredBody(Device& d);
   void SetMixedLight(const MixedLightOptions& options) override;
   MixedLightOptions MixedLight() const override {
     std::lock_guard lock(mutex_);
@@ -503,7 +506,7 @@ class SessionImpl final : public Session, public InputSinkBase {
                       !holdCoveredExcept_.count(d.info.serial);
     d.tracker->SetHoldDark(hold, holdCoveredSeconds_, slideCoveredDevices_.count(d.info.serial) > 0);
   }
-  bool moveCoveredLegs_ = false;              // SetHoldCovered
+  bool moveCoveredBody_ = false, moveCoveredArms_ = false;  // SetHoldCovered
   std::map<std::string, BodyRole> bodyRoles_;  // SetBodyRoles
   std::map<std::string, std::string> roles_;  // settings.json "roles": serial -> tracked_controller_role
   bool persist_ = false;
@@ -1353,7 +1356,7 @@ void SessionImpl::Process(const DeviceId& id, Device& d) {
   for (const auto& [config, dynamic] : decoded) ObserveBaseConfig(id, config, dynamic);
   room_.SetClock(now_);
   d.tracker->Process();
-  MoveCoveredLeg(d);
+  MoveCoveredBody(d);
   ShareMultiLayout(id, d);
   TakeKeyframes(d);
   TakeContradictions(id, d);
@@ -1367,20 +1370,29 @@ void SessionImpl::Process(const DeviceId& id, Device& d) {
   MaybeSave();
 }
 
-// A covered knee swings around the waist tracker, a covered foot around the same-side knee tracker, or
-// without one an estimated knee 54% of the way up to the waist that moves with the waist. No waist (or
-// a covered one): the plain hold.
-void SessionImpl::MoveCoveredLeg(Device& d) {
-  const auto hold = moveCoveredLegs_ ? d.tracker->CoveredHold() : std::nullopt;
-  const auto role = bodyRoles_.find(d.info.serial);
-  if (!hold || role == bodyRoles_.end() || role->second == BodyRole::None || role->second == BodyRole::Waist) {
-    d.legPivot0.reset();
+// A covered device swings around the joint above it (CoveredPivotChoice): its pivot is picked up when the hold
+// starts (or late, when it becomes usable) and carried by its reference device from then on. No pivot: the plain hold.
+void SessionImpl::MoveCoveredBody(Device& d) {
+  // shortcut: the head point, neck, shoulder and elbow lengths are adult guesses, tune them live.
+  constexpr double kHeadPointBack = 0.10, kNeck = 0.10, kLowerBack = 0.6, kKneeUp = 0.54, kForearm = 0.39;
+  BodyRole role = BodyRole::None;
+  if (const auto it = bodyRoles_.find(d.info.serial); it != bodyRoles_.end()) role = it->second;
+  else if (d.info.role == DeviceRole::Controller && moveCoveredArms_) {  // its controller role (any frontend)
+    role = d.info.controllerRole == "left_hand" ? BodyRole::LeftHand : d.info.controllerRole == "right_hand" ? BodyRole::RightHand : role;
+    if (role != BodyRole::None && role != d.handLogged)
+      Emit(SessionEventType::Log, d.info.serial, d.info.serial + ": body role " + BodyRoleName(role) + " (controller)");
+    d.handLogged = role;
+  }
+  const auto hold = (ArmRole(role) ? moveCoveredArms_ : moveCoveredBody_) ? d.tracker->CoveredHold() : std::nullopt;
+  if (!hold || role == BodyRole::None) {
+    d.bodyPivot0.reset();
     return;
   }
   // A detached, silent or disabled device never runs Process again, so its last output stays valid.
   const auto live = [&](const DeviceId& id, const Device& o) {
     return o.tracker && o.tracker->Output().valid && o.attached && now_ - o.lastData < 1.0 && Enabled(id);
   };
+  Device* head = nullptr;
   const auto find = [&](BodyRole want) -> Device* {
     for (auto& [other, o] : devices_) {
       const auto it = bodyRoles_.find(o.info.serial);
@@ -1388,32 +1400,70 @@ void SessionImpl::MoveCoveredLeg(Device& d) {
     }
     return nullptr;
   };
+  for (auto& [other, o] : devices_)
+    if (o.info.role == DeviceRole::Hmd && live(other, o)) head = &o;
   const auto candidate = [](const Device* o) {
-    return o ? PivotCandidate{true, bool(o->tracker->CoveredHold()), bool(o->legPivot0)} : PivotCandidate{};
+    return o ? PivotCandidate{true, bool(o->tracker->CoveredHold()), bool(o->bodyPivot0)} : PivotCandidate{};
   };
-  const bool foot = role->second == BodyRole::LeftFoot || role->second == BodyRole::RightFoot;
+  const bool left = LeftRole(role);
+  Device* chest = find(BodyRole::Chest);
   Device* waist = find(BodyRole::Waist);
-  Device* knee = foot ? find(role->second == BodyRole::LeftFoot ? BodyRole::LeftKnee : BodyRole::RightKnee) : nullptr;
-  const CoveredPivot pivot = CoveredPivotChoice(role->second, candidate(waist), candidate(knee));
-  const Device* ref = pivot == CoveredPivot::Knee ? knee : pivot == CoveredPivot::None ? nullptr : waist;
-  if (!ref || d.legRef != ref->info.serial) d.legPivot0.reset();  // a foot's pivot is the waist only as an estimated knee
-  if (!ref) return;
-  const Eigen::Isometry3d& now = hold->second;
-  if (!d.legPivot0) {
-    d.legStart = now;  // a late pickup starts from here, not the hold's start, so the leg doesn't jump
-    const bool estimated = pivot == CoveredPivot::EstimatedKnee;
-    d.legRef = ref->info.serial;
-    d.legRef0 = ref->tracker->Output().worldFromImu.translation();
-    d.legPivot0 = estimated ? Eigen::Vector3d(now.translation() + 0.54 * (d.legRef0 - now.translation())) : d.legRef0;
-    // lowered to the covered height: an estimated swing before a late pickup may have lifted it
-    d.legLength = (d.legRef0 - Eigen::Vector3d(now.translation().x(), hold->first.translation().y(), now.translation().z())).norm();
-    Emit(SessionEventType::Log, d.info.serial, d.info.serial + ": covered: moving with the leg around " + (estimated ? "an estimated knee" : d.legRef));
+  Device* knee = find(left ? BodyRole::LeftKnee : BodyRole::RightKnee);
+  Device* elbow = find(left ? BodyRole::LeftElbow : BodyRole::RightElbow);
+  const CoveredPivot pivot = CoveredPivotChoice(
+      role, {candidate(head), candidate(chest), candidate(waist), candidate(knee), candidate(elbow)}, d.info.role == DeviceRole::Controller);
+  using P = CoveredPivot;
+  Device* ref = nullptr;
+  switch (pivot) {
+    case P::None: break;
+    case P::Head: case P::HeadShoulder: case P::HeadElbow: ref = head; break;
+    case P::LowerBack: case P::ChestShoulder: case P::ChestElbow: ref = chest; break;
+    case P::Waist: case P::EstimatedKnee: ref = waist; break;
+    case P::Knee: ref = knee; break;
+    case P::Elbow: ref = elbow; break;
   }
-  const Eigen::Vector3d refNow = ref->tracker->Output().worldFromImu.translation(), pivotNow = refNow + (*d.legPivot0 - d.legRef0);
-  const Eigen::Vector3d p = CoveredLegPosition(d.legStart.translation(), *d.legPivot0, pivotNow, d.legStart.linear(), now.linear());
-  if (pivot != CoveredPivot::Knee) return d.tracker->MoveHeld(p);
-  const Eigen::Vector3d swing = CoveredLegPosition(d.legStart.translation(), *d.legPivot0, pivotNow, d.legStart.linear(), now.linear(), INFINITY);
-  d.tracker->MoveHeld(CoveredFootOnFloor(swing, p, refNow, hold->first.translation().y(), d.legLength));
+  if (!ref || PickupStale(d.bodyRef, d.bodyRole, ref->info.serial, role)) d.bodyPivot0.reset();
+  if (!ref) return;
+  // The headset carries its pivots on a point in the head, not its IMU, which a head turn swings 14 cm.
+  const auto headPoint = [&] { return head->tracker->Output().worldFromImu * head->imuFromHead * Eigen::Translation3d(0, 0, kHeadPointBack); };
+  const auto refPose = [&] { return ref == head ? headPoint() : ref->tracker->Output().worldFromImu; };
+  const Eigen::Isometry3d& now = hold->second;
+  if (!d.bodyPivot0) {
+    d.bodyStart = now;  // a late pickup starts from here, not the hold's start, so the body doesn't jump
+    d.bodyRef = ref->info.serial;
+    d.bodyRole = role;
+    d.bodyRef0 = refPose();
+    const Eigen::Vector3d r0 = d.bodyRef0.translation(), self = now.translation();
+    const char* estimated = nullptr;
+    switch (pivot) {
+      case P::LowerBack: d.bodyPivot0 = r0 + kLowerBack * (self - r0), estimated = "lower back"; break;
+      case P::EstimatedKnee: d.bodyPivot0 = self + kKneeUp * (r0 - self), estimated = "knee"; break;
+      case P::ChestShoulder: case P::HeadShoulder: {
+        // Chest frame (its mounting face points along its head -z, as a headset's view does) when the chest is
+        // usable, else the head's: a held chest nothing moves has a stale pose.
+        const Eigen::Isometry3d hp = headPoint();
+        const Eigen::Vector3d neckBase = hp * Eigen::Vector3d(0, -kNeck, 0);
+        const Eigen::Isometry3d f = pivot == P::ChestShoulder ? chest->tracker->Output().worldFromImu * chest->imuFromHead : hp;
+        d.bodyPivot0 = ShoulderPoint(neckBase, pivot == P::ChestShoulder ? Eigen::Vector3d(f.translation() - neckBase) : Eigen::Vector3d(-f.linear().col(1)),
+                                     -f.linear().col(2), left);
+        estimated = "shoulder";
+        break;
+      }
+      case P::ChestElbow: case P::HeadElbow: d.bodyPivot0 = now * d.imuFromHead * Eigen::Vector3d(0, 0, kForearm), estimated = "elbow"; break;
+      default: d.bodyPivot0 = r0;
+    }
+    // lowered to the covered height: an estimated swing before a late pickup may have lifted it
+    d.legLength = (r0 - Eigen::Vector3d(self.x(), hold->first.translation().y(), self.z())).norm();
+    Emit(SessionEventType::Log, d.info.serial, d.info.serial + ": covered: moving with the body around " +
+         (pivot == P::Head ? std::string("the head") : estimated ? std::string("an estimated ") + estimated : d.bodyRef));
+  }
+  const Eigen::Isometry3d refNow = refPose();
+  const Eigen::Vector3d pivotNow = CarriedPoint(*d.bodyPivot0, d.bodyRef0, refNow, ref == chest);
+  const Eigen::Vector3d p = CoveredLegPosition(d.bodyStart.translation(), *d.bodyPivot0, pivotNow, d.bodyStart.linear(), now.linear());
+  if (pivot != P::Knee) return d.tracker->MoveHeld(p);
+  // unclamped: the clamped direction lags past ~72 deg of shin turn and flips past ~90 deg
+  const Eigen::Vector3d swing = CoveredLegPosition(d.bodyStart.translation(), *d.bodyPivot0, pivotNow, d.bodyStart.linear(), now.linear(), INFINITY);
+  d.tracker->MoveHeld(CoveredFootOnFloor(swing, p, refNow.translation(), hold->first.translation().y(), d.legLength));
 }
 
 void SessionImpl::ObserveBaseConfig(const DeviceId& id, const BaseConfig& config, const BaseDynamicState& dynamic) {
@@ -2133,9 +2183,10 @@ void SessionImpl::LoadSettings() {
   }
 }
 
-void SessionImpl::SetHoldCovered(bool trackers, bool controllers, double seconds, bool legs) {
+void SessionImpl::SetHoldCovered(bool trackers, bool controllers, double seconds, bool body, bool arms) {
   std::lock_guard lock(mutex_);
-  moveCoveredLegs_ = legs;
+  moveCoveredBody_ = body;
+  moveCoveredArms_ = arms;
   holdCoveredTrackers_ = trackers;
   holdCoveredControllers_ = controllers;
   holdCoveredSeconds_ = seconds;

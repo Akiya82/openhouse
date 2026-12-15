@@ -2292,7 +2292,7 @@ class Provider : public IServerTrackedDeviceProvider {
         {"positionSmoothingMs", SettingType::Number}, {"rotationSmoothingMs", SettingType::Number},
         {"predictWithAcceleration", SettingType::Bool}, {"holdCoveredTrackers", SettingType::Bool},
         {"holdCoveredControllers", SettingType::Bool}, {"holdCoveredSeconds", SettingType::Number},
-        {"moveCoveredLegs", SettingType::Bool},
+        {"moveCoveredBody", SettingType::Bool}, {"moveCoveredArms", SettingType::Bool},
         {"hideLostDevices", SettingType::Bool}, {"lostGraceMs", SettingType::Number},
         {"mixedLight", SettingType::Bool}, {"mixedLightControllers", SettingType::Bool},
         {"mixedLightTrackers", SettingType::Bool}, {"mixedLightScout", SettingType::Bool},
@@ -2999,15 +2999,15 @@ class Provider : public IServerTrackedDeviceProvider {
     session_->SetOutputTuning(position, rotation, acceleration);
     const bool holdCovered = flag(f, "holdCoveredTrackers", false), holdControllers = flag(f, "holdCoveredControllers", false);
     const double holdSeconds = std::clamp(number("holdCoveredSeconds", 10), 2.0, 300.0);
-    const bool moveLegs = flag(f, "moveCoveredLegs", false);
-    session_->SetHoldCovered(holdCovered, holdControllers, holdSeconds, moveLegs);
-    if (moveLegs && steamvrHostNow()) ApplyBodyRoles();
+    const bool moveBody = flag(f, "moveCoveredBody", flag(f, "moveCoveredLegs", false)), moveArms = flag(f, "moveCoveredArms", false);
+    session_->SetHoldCovered(holdCovered, holdControllers, holdSeconds, moveBody, moveArms);
+    if ((moveBody || moveArms) && steamvrHostNow()) ApplyBodyRoles();
     g_lostGrace = std::clamp(number("lostGraceMs", 0), 0.0, 500.0) / 1000.0;
     g_hideLost = flag(f, "hideLostDevices", true);
     applied_ = {{"positionSmoothingMs", position * 1000}, {"rotationSmoothingMs", rotation * 1000},
                 {"predictWithAcceleration", acceleration}, {"holdCoveredTrackers", holdCovered},
                 {"holdCoveredControllers", holdControllers}, {"holdCoveredSeconds", holdSeconds},
-                {"moveCoveredLegs", moveLegs}, {"hideLostDevices", g_hideLost.load()},
+                {"moveCoveredBody", moveBody}, {"moveCoveredArms", moveArms}, {"hideLostDevices", g_hideLost.load()},
                 {"lostGraceMs", g_lostGrace * 1000}, {"useSteamVRRooms", flag(f, "useSteamVRRooms", true)},
                 {"showRepeatersInSteamVR", flag(f, "showRepeatersInSteamVR", true)},
                 {"ignoreUpdates", flag(f, "ignoreUpdates", false)}};
@@ -3084,8 +3084,9 @@ class Provider : public IServerTrackedDeviceProvider {
   // SteamVR's deadzone (applied later, to the stick's actions only) hides the drift everywhere
   // else. The skeleton honours SteamVR's thumbstick deadzone, followed live (once a second, with
   // the other tuning); HandSkeleton keeps a small minimum where there is none (Monado, unset).
-  // Move covered legs (#219): each tracker's body role, SteamVR's own first, else Standable's (its
-  // <install>/saves/dm_devices.json, re-read when it changes). A change is logged once.
+  // Move covered body and arms (#219): each tracker's body role, SteamVR's own first, else Standable's (its
+  // <install>/saves/dm_devices.json, re-read when it changes), and a wand's auto hand (the session takes other
+  // controllers' hands from their role). A change is logged once.
   std::map<std::string, std::string> bodyRoleLogged_;
   std::map<std::string, lh::BodyRole> standableRoles_;
   std::filesystem::file_time_type standableTime_{};
@@ -3102,10 +3103,13 @@ class Provider : public IServerTrackedDeviceProvider {
     }
     std::map<std::string, lh::BodyRole> roles;
     for (const auto& [serial, d] : devices_) {
-      if (d->Info().role != lh::DeviceRole::Tracker) continue;
+      if (d->Info().role != lh::DeviceRole::Tracker && !d->AutoHandWand()) continue;
       lh::BodyRole role = lh::BodyRole::None;
       const char* from = "SteamVR";
-      if (VRSettings()) {
+      if (d->AutoHandWand()) {
+        from = "auto hand";
+        if (d->AutoHand()) role = d->AutoHand() == TrackedControllerRole_LeftHand ? lh::BodyRole::LeftHand : lh::BodyRole::RightHand;
+      } else if (VRSettings()) {
         char value[64]{};
         VRSettings()->GetString("trackers", ("/devices/" + d->RegisteredType()).c_str(), value, sizeof value);
         role = lh::runtime::SteamVRTrackerRole(value);

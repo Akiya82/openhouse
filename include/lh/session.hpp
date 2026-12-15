@@ -25,7 +25,7 @@
 
 namespace lh {
 
-enum class BodyRole { None, Waist, LeftKnee, RightKnee, LeftFoot, RightFoot };
+enum class BodyRole { None, Waist, LeftKnee, RightKnee, LeftFoot, RightFoot, Chest, LeftElbow, RightElbow, LeftHand, RightHand };
 
 struct Pose {
   std::array<double, 3> position{};                 // meters
@@ -333,13 +333,15 @@ class Session {
   // that loses all light keeps a valid pose, held in place and turned by its gyro, for up to that long, and is
   // reported as tracking (Running_OK) while it coasts and holds, since VRChat freezes a tracker reported out
   // of range. Off, 10 s by default.
-  // With legs, a covered knee or foot tracker (SetBodyRoles) also swings around the joint above it.
+  // With body, a covered chest, waist, knee or foot tracker (SetBodyRoles) also swings around the joint above it;
+  // with arms, a covered elbow tracker, hand tracker or controller does.
   // One device left out of SetHoldCovered (lost when covered); saved in settings.json (holdCoveredExcept).
   virtual void SetDeviceHoldCovered(const std::string& serial, bool hold) { (void)serial, (void)hold; }
-  virtual void SetHoldCovered(bool trackers, bool controllers, double seconds, bool legs) {
-    (void)trackers; (void)controllers; (void)seconds; (void)legs;
+  virtual void SetHoldCovered(bool trackers, bool controllers, double seconds, bool body, bool arms) {
+    (void)trackers; (void)controllers; (void)seconds; (void)body; (void)arms;
   }
-  // Serial -> body role (SteamVR's tracker roles, or Standable's), for SetHoldCovered's legs.
+  // Serial -> body role (SteamVR's tracker roles, or Standable's), for SetHoldCovered's body and arms. A controller
+  // with none set is its left or right hand.
   virtual void SetBodyRoles(const std::map<std::string, BodyRole>& roles) { (void)roles; }
   // Applied at once: devices that stop reading both kinds of base station go back to the
   // usual choice of light mode, and those that start go to LH2 mode to time the 2.0 stations.

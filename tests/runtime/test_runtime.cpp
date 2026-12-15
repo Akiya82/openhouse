@@ -1300,31 +1300,108 @@ TEST(CoveredLegs, SwingsAroundThePivot) {
                                                      Eigen::AngleAxisd(M_PI, Eigen::Vector3d::UnitX()).toRotationMatrix() * r0);
   EXPECT_NEAR((clamped - low).norm(), 0.65, 1e-12);
   EXPECT_GT(clamped.y(), low.y());  // towards where the swing went
+  // the cap is on the swing only: a shoulder carried 0.5 m up while a 30 cm upper arm is raised 90 deg
+  const Eigen::Vector3d shoulder(0, 0, 0), elbow(0, -0.3, 0), up(0, 0.5, 0);
+  const Eigen::Matrix3d raised = Eigen::AngleAxisd(M_PI / 2, Eigen::Vector3d::UnitX()).toRotationMatrix() * r0;
+  EXPECT_LT((CoveredLegPosition(elbow, shoulder, shoulder + up, r0, raised) - Eigen::Vector3d(0, 0.5, -0.3)).norm(), 1e-12);
   // a pivot picked up late, after the shin turned 90 deg: MoveCoveredLeg starts from the pose at pickup
   // (legStart), so the foot stays put; from the hold's start it would jump to p
   EXPECT_LT((CoveredLegPosition(foot, knee, knee, bent, bent) - foot).norm(), 1e-12);
 }
 
-// Which pivot (phase 4): a foot prefers its knee tracker, and only the waist and an estimated knee need the waist.
+// Which pivot: a foot prefers its knee tracker, and only the waist and an estimated knee need the waist.
 TEST(CoveredLegs, PivotChoice) {
   const PivotCandidate none, lit{true, false, false}, heldStill{true, true, false}, heldMoved{true, true, true};
   const auto foot = BodyRole::LeftFoot, knee = BodyRole::RightKnee;
+  const auto choice = [](BodyRole role, PivotCandidate waist, PivotCandidate knee) {
+    return CoveredPivotChoice(role, {.waist = waist, .knee = knee});
+  };
   // a foot follows its lit knee under a held waist; a held knee that the waist moves serves too
-  EXPECT_EQ(CoveredPivotChoice(foot, heldStill, lit), CoveredPivot::Knee);
-  EXPECT_EQ(CoveredPivotChoice(foot, none, lit), CoveredPivot::Knee);
-  EXPECT_EQ(CoveredPivotChoice(foot, lit, heldMoved), CoveredPivot::Knee);
+  EXPECT_EQ(choice(foot, heldStill, lit), CoveredPivot::Knee);
+  EXPECT_EQ(choice(foot, none, lit), CoveredPivot::Knee);
+  EXPECT_EQ(choice(foot, lit, heldMoved), CoveredPivot::Knee);
   // a held knee nothing moves: the waist's estimated knee, or the plain hold under a held waist
-  EXPECT_EQ(CoveredPivotChoice(foot, lit, heldStill), CoveredPivot::EstimatedKnee);
-  EXPECT_EQ(CoveredPivotChoice(foot, heldStill, heldStill), CoveredPivot::None);
+  EXPECT_EQ(choice(foot, lit, heldStill), CoveredPivot::EstimatedKnee);
+  EXPECT_EQ(choice(foot, heldStill, heldStill), CoveredPivot::None);
   // a waist covered and lit again mid-hold: the knee lets go (the pickup cleared) and picks up again late
-  EXPECT_EQ(CoveredPivotChoice(knee, lit, none), CoveredPivot::Waist);
-  EXPECT_EQ(CoveredPivotChoice(knee, heldStill, none), CoveredPivot::None);
-  EXPECT_EQ(CoveredPivotChoice(knee, none, none), CoveredPivot::None);
-  EXPECT_EQ(CoveredPivotChoice(knee, lit, lit), CoveredPivot::Waist);  // a knee has no knee
+  EXPECT_EQ(choice(knee, lit, none), CoveredPivot::Waist);
+  EXPECT_EQ(choice(knee, heldStill, none), CoveredPivot::None);
+  EXPECT_EQ(choice(knee, none, none), CoveredPivot::None);
+  EXPECT_EQ(choice(knee, lit, lit), CoveredPivot::Waist);  // a knee has no knee
   // a knee that comes back mid-hold takes over from the estimated one
-  EXPECT_EQ(CoveredPivotChoice(foot, lit, none), CoveredPivot::EstimatedKnee);
-  EXPECT_EQ(CoveredPivotChoice(foot, lit, lit), CoveredPivot::Knee);
+  EXPECT_EQ(choice(foot, lit, none), CoveredPivot::EstimatedKnee);
+  EXPECT_EQ(choice(foot, lit, lit), CoveredPivot::Knee);
   // either way the new pickup starts from the pose at that moment: no jump (SwingsAroundThePivot)
+
+  // phase 5: the chest hangs off the head; the waist off the chest tracker, or nothing
+  EXPECT_EQ(CoveredPivotChoice(BodyRole::Chest, {.head = lit}), CoveredPivot::Head);
+  EXPECT_EQ(CoveredPivotChoice(BodyRole::Chest, {}), CoveredPivot::None);
+  EXPECT_EQ(CoveredPivotChoice(BodyRole::Waist, {.head = lit, .chest = heldMoved}), CoveredPivot::LowerBack);
+  EXPECT_EQ(CoveredPivotChoice(BodyRole::Waist, {.head = lit, .chest = heldStill}), CoveredPivot::None);
+  EXPECT_EQ(CoveredPivotChoice(BodyRole::Waist, {.head = lit}), CoveredPivot::None);
+  // an elbow: a shoulder on the chest frame, else the head's; either needs the headset for the neck
+  EXPECT_EQ(CoveredPivotChoice(BodyRole::LeftElbow, {.head = lit, .chest = lit}), CoveredPivot::ChestShoulder);
+  EXPECT_EQ(CoveredPivotChoice(BodyRole::LeftElbow, {.head = lit, .chest = heldStill}), CoveredPivot::HeadShoulder);
+  EXPECT_EQ(CoveredPivotChoice(BodyRole::RightElbow, {.chest = lit}), CoveredPivot::None);
+  // a hand: its elbow tracker; a controller also an estimated elbow (with the headset); a wrist tracker nothing else
+  EXPECT_EQ(CoveredPivotChoice(BodyRole::LeftHand, {.elbow = heldMoved}), CoveredPivot::Elbow);
+  EXPECT_EQ(CoveredPivotChoice(BodyRole::LeftHand, {.head = lit, .chest = lit, .elbow = heldStill}, true), CoveredPivot::ChestElbow);
+  EXPECT_EQ(CoveredPivotChoice(BodyRole::RightHand, {.head = lit}, true), CoveredPivot::HeadElbow);
+  EXPECT_EQ(CoveredPivotChoice(BodyRole::RightHand, {.chest = lit}, true), CoveredPivot::None);
+  EXPECT_EQ(CoveredPivotChoice(BodyRole::RightHand, {.head = lit, .chest = lit}), CoveredPivot::None);
+}
+
+// A new pickup when the reference or the role changes: the headset and the chest tracker carry several pivots.
+TEST(CoveredLegs, PickupStale) {
+  EXPECT_FALSE(PickupStale("LHR-1", BodyRole::Chest, "LHR-1", BodyRole::Chest));
+  EXPECT_TRUE(PickupStale("LHR-1", BodyRole::Chest, "LHR-1", BodyRole::LeftElbow));
+  EXPECT_TRUE(PickupStale("LHR-1", BodyRole::LeftElbow, "LHR-1", BodyRole::RightElbow));
+  EXPECT_TRUE(PickupStale("LHR-W", BodyRole::LeftKnee, "LHR-W", BodyRole::LeftFoot));  // a knee re-roled a foot, same waist
+  EXPECT_TRUE(PickupStale("LHR-1", BodyRole::LeftElbow, "LHR-2", BodyRole::LeftElbow));
+}
+
+// A pivot fixed to its reference: rigid on the chest tracker, or carried by the reference's translation only.
+TEST(CoveredLegs, CarriedPoint) {
+  const auto pose = [](const Eigen::Matrix3d& R, const Eigen::Vector3d& t) {
+    Eigen::Isometry3d p = Eigen::Isometry3d::Identity();
+    p.linear() = R;
+    p.translation() = t;
+    return p;
+  };
+  // the chest tips 60 deg about the lower back point: that point stays put
+  const Eigen::Vector3d back(0, 1.0, 0.05);
+  const Eigen::Isometry3d chest0 = pose(Eigen::Matrix3d::Identity(), Eigen::Vector3d(0, 1.4, 0));
+  const Eigen::AngleAxisd tip(M_PI / 3, Eigen::Vector3d::UnitX());
+  const Eigen::Isometry3d tipped = pose(tip.toRotationMatrix(), back + tip * (chest0.translation() - back));
+  EXPECT_LT((CarriedPoint(back, chest0, tipped, true) - back).norm(), 1e-12);
+  // the headset turns 90 deg about the head point: a point on it stays put
+  const Eigen::Vector3d headPoint(0.3, 1.6, -0.2);
+  const Eigen::AngleAxisd turn(M_PI / 2, Eigen::Vector3d::UnitY());
+  EXPECT_LT((CarriedPoint(headPoint, pose(Eigen::Matrix3d::Identity(), headPoint), pose(turn.toRotationMatrix(), headPoint), true) - headPoint).norm(), 1e-12);
+  // translation only: turning doesn't move it, moving does
+  const Eigen::Vector3d shoulder(0.175, 1.4, 0), shift(0.1, -0.2, 0.3);
+  EXPECT_LT((CarriedPoint(shoulder, chest0, pose(turn.toRotationMatrix(), chest0.translation() + shift), false) - (shoulder + shift)).norm(), 1e-12);
+}
+
+// The left shoulder is on the left (the head's -x) and below the neck base, from the chest frame or the head's.
+TEST(CoveredLegs, ShoulderPoint) {
+  const Eigen::Vector3d neck(0, 1.5, 0);
+  // the head turned 90 deg left (yaw) and nodded 20 deg: its -x in world
+  const Eigen::Matrix3d head = (Eigen::AngleAxisd(M_PI / 2, Eigen::Vector3d::UnitY()) * Eigen::AngleAxisd(-0.35, Eigen::Vector3d::UnitX())).toRotationMatrix();
+  const Eigen::Vector3d leftward = -head.col(0);
+  const Eigen::Vector3d fromHead = ShoulderPoint(neck, -head.col(1), -head.col(2), true);
+  EXPECT_NEAR((fromHead - neck).dot(leftward), 0.175, 1e-9);
+  EXPECT_LT(fromHead.y(), neck.y());
+  EXPECT_LT(ShoulderPoint(neck, -head.col(1), -head.col(2), false).dot(leftward), neck.dot(leftward));
+  // a chest tracker strapped on turned 90 deg and upside down: only its mounting normal (its head -z) and where it
+  // is count; the normal tilted 15 deg, off perpendicular to down
+  const Eigen::Vector3d chest(0, 1.25, 0);
+  const Eigen::Matrix3d strapped = (Eigen::AngleAxisd(M_PI / 2, Eigen::Vector3d::UnitY()) * Eigen::AngleAxisd(0.26, Eigen::Vector3d::UnitX()) *
+                                    Eigen::AngleAxisd(M_PI / 2 + M_PI, Eigen::Vector3d::UnitZ())).toRotationMatrix();
+  const Eigen::Vector3d fromChest = ShoulderPoint(neck, chest - neck, -strapped.col(2), true);
+  const Eigen::Vector3d facingLeft = -(Eigen::AngleAxisd(M_PI / 2, Eigen::Vector3d::UnitY()) * Eigen::Vector3d::UnitX());  // the body faces -x
+  EXPECT_NEAR((fromChest - neck).dot(facingLeft), 0.175, 1e-9);
+  EXPECT_NEAR(fromChest.y(), neck.y() - 0.08, 1e-9);
 }
 
 // A foot under its knee tracker stays on the floor (phase 4): at its covered height and its distance from the knee.
@@ -1349,13 +1426,15 @@ TEST(CoveredLegs, FootOnTheFloor) {
   // a knee that comes back mid-hold after an estimated swing lifted the foot 15 cm: back at y0
   const Eigen::Vector3d lifted = foot + Eigen::Vector3d(0, 0.15, 0);
   EXPECT_NEAR(CoveredFootOnFloor(lifted, lifted, knee, 0, L).y(), 0, 1e-12);
-  // the knee walked 1 m in x: the swing's 65 cm clamp would turn the foot behind the knee (0.8 m); the unclamped
-  // swing keeps it ahead, at 1.2 m, as MoveCoveredLeg passes it
-  const Eigen::Vector3d knee2(0, 0.4, 0), foot2(0.2, 0, 0), walked(1, 0, 0);
-  const Eigen::Matrix3d I = Eigen::Matrix3d::Identity();
-  const Eigen::Vector3d clamped = CoveredLegPosition(foot2, knee2, knee2 + walked, I, I);
-  const Eigen::Vector3d unclamped = CoveredLegPosition(foot2, knee2, knee2 + walked, I, I, INFINITY);
-  EXPECT_LT((CoveredFootOnFloor(unclamped, clamped, knee2 + walked, 0, (knee2 - foot2).norm()) - Eigen::Vector3d(1.2, 0, 0)).norm(), 1e-9);
+  // the shin turned 120 deg (a heel pulled to the buttock): the 65 cm clamp would put the foot on the knee's +x side,
+  // the unclamped swing, as MoveCoveredBody passes it, keeps it on the -x side
+  const Eigen::Vector3d knee2(0, 0.2, 0), foot2(0.5, 0, 0);
+  const Eigen::Matrix3d I = Eigen::Matrix3d::Identity(), bent = Eigen::AngleAxisd(2 * M_PI / 3, Eigen::Vector3d::UnitZ()).toRotationMatrix();
+  const Eigen::Vector3d clamped = CoveredLegPosition(foot2, knee2, knee2, I, bent);
+  const Eigen::Vector3d unclamped = CoveredLegPosition(foot2, knee2, knee2, I, bent, INFINITY);
+  EXPECT_LT((unclamped - Eigen::Vector3d(-0.0768, 0.733, 0)).norm(), 1e-3);
+  EXPECT_LT((clamped - Eigen::Vector3d(0.098, 0.511, 0)).norm(), 1e-3);
+  EXPECT_LT(CoveredFootOnFloor(unclamped, clamped, knee2, 0, (knee2 - foot2).norm()).x(), -0.4);
 }
 
 TEST(CoveredLegs, Roles) {
@@ -1364,19 +1443,32 @@ TEST(CoveredLegs, Roles) {
   EXPECT_EQ(SteamVRTrackerRole("TrackerRole_RightKnee"), BodyRole::RightKnee);
   EXPECT_EQ(SteamVRTrackerRole("TrackerRole_LeftFoot"), BodyRole::LeftFoot);
   EXPECT_EQ(SteamVRTrackerRole("TrackerRole_RightFoot"), BodyRole::RightFoot);
-  EXPECT_EQ(SteamVRTrackerRole("TrackerRole_Chest"), BodyRole::None);
+  EXPECT_EQ(SteamVRTrackerRole("TrackerRole_Chest"), BodyRole::Chest);
+  EXPECT_EQ(SteamVRTrackerRole("TrackerRole_LeftElbow"), BodyRole::LeftElbow);
+  EXPECT_EQ(SteamVRTrackerRole("TrackerRole_RightElbow"), BodyRole::RightElbow);
+  EXPECT_EQ(SteamVRTrackerRole("TrackerRole_LeftWrist"), BodyRole::LeftHand);
+  EXPECT_EQ(SteamVRTrackerRole("TrackerRole_RightWrist"), BodyRole::RightHand);
+  EXPECT_EQ(SteamVRTrackerRole("TrackerRole_LeftAnkle"), BodyRole::LeftFoot);
+  EXPECT_EQ(SteamVRTrackerRole("TrackerRole_RightAnkle"), BodyRole::RightFoot);
+  EXPECT_EQ(SteamVRTrackerRole("TrackerRole_Camera"), BodyRole::None);
+  EXPECT_STREQ(BodyRoleName(BodyRole::RightHand), "right hand");
   // a trimmed copy of a Standable saves/dm_devices.json
   const auto roles = StandableRoles(R"({
     "LHR-0AE71311": {"deviceType": 3, "id": "LHR-0AE71311", "nickname": "Left Controller", "role": 6},
     "LHR-24910B3A": {"deviceType": 1, "id": "", "nickname": "Headset", "role": 1},
     "LHR-556BDB25": {"deviceType": 0, "id": "LHR-556BDB25", "nickname": "Tracker", "role": 3},
     "LHR-623B2DC1": {"deviceType": 0, "id": "LHR-623B2DC1", "nickname": "Tracker", "role": 9},
-    "LHR-A0000007": {"role": 7}, "LHR-A0000013": {"role": 13}, "LHR-A0000015": {"role": 15},
+    "LHR-EA6A3877": {"deviceType": 0, "id": "LHR-EA6A3877", "nickname": "Tracker", "role": 2},
+    "LHR-CF3A9839": {"deviceType": 0, "id": "LHR-CF3A9839", "nickname": "Tracker", "role": 4},
+    "LHR-88B56316": {"deviceType": 0, "id": "LHR-88B56316", "nickname": "Tracker", "role": 11},
+    "LHR-A0000005": {"role": 5}, "LHR-A0000010": {"role": 10}, "LHR-A0000007": {"role": 7}, "LHR-A0000013": {"role": 13}, "LHR-A0000015": {"role": 15},
     "LHR-BADROLE1": {"role": "3"}, "LHR-NOROLE01": {}, "LHR-NOTOBJ01": 3
   })");
   const std::map<std::string, BodyRole> want = {{"LHR-556BDB25", BodyRole::Waist},  {"LHR-623B2DC1", BodyRole::LeftFoot},
                                                 {"LHR-A0000007", BodyRole::LeftKnee}, {"LHR-A0000013", BodyRole::RightKnee},
-                                                {"LHR-A0000015", BodyRole::RightFoot}};
+                                                {"LHR-A0000015", BodyRole::RightFoot}, {"LHR-EA6A3877", BodyRole::Chest},
+                                                {"LHR-CF3A9839", BodyRole::LeftElbow}, {"LHR-88B56316", BodyRole::RightElbow},
+                                                {"LHR-A0000005", BodyRole::LeftElbow}, {"LHR-A0000010", BodyRole::RightElbow}};
   EXPECT_EQ(roles, want);
   EXPECT_TRUE(StandableRoles("{\"LHR-1\": {\"role\": 3}").empty());
 }
@@ -2471,7 +2563,7 @@ TEST(CoveredHold, ListedDeviceIsNeverHeld) {
   options.replayHideLight = {{"LHR-002169E6", 8, 20}, {"LHR-69965007", 8, 20}};
   options.replayTo = 14;  // the holds start at ~10 s
   auto session = Session::Create(options);
-  session->SetHoldCovered(true, false, 60, false);
+  session->SetHoldCovered(true, false, 60, false, false);
   std::string error;
   ASSERT_TRUE(session->Start(&error)) << error;
   std::map<std::string, bool> held;

@@ -1,4 +1,4 @@
-// Covered legs (#219): a covered knee or foot tracker swings with its leg around the joint above it.
+// Covered body (#219): a covered tracker (or controller) swings with its body part around the joint above it.
 #pragma once
 
 #include <Eigen/Geometry>
@@ -12,11 +12,25 @@
 namespace lh::runtime {
 
 // Where a covered tracker at p0 (rotation R0) is now: carried by its pivot (pivot0 -> pivotNow) and
-// turned about it by the tracker's own rotation since (Rnow), at most maxMove from p0 (against gyro drift).
+// turned about it by the tracker's own rotation since (Rnow). Its own swing about the pivot moves it at most
+// maxMove (against gyro drift); the pivot's carry is not capped.
 inline Eigen::Vector3d CoveredLegPosition(const Eigen::Vector3d& p0, const Eigen::Vector3d& pivot0, const Eigen::Vector3d& pivotNow,
                                           const Eigen::Matrix3d& R0, const Eigen::Matrix3d& Rnow, double maxMove = 0.65) {
-  const Eigen::Vector3d p = pivotNow + Rnow * R0.transpose() * (p0 - pivot0), move = p - p0;
-  return move.norm() > maxMove ? Eigen::Vector3d(p0 + move.normalized() * maxMove) : p;
+  const Eigen::Vector3d start = p0 + (pivotNow - pivot0), p = pivotNow + Rnow * R0.transpose() * (p0 - pivot0), move = p - start;
+  return move.norm() > maxMove ? Eigen::Vector3d(start + move.normalized() * maxMove) : p;
+}
+
+// A pivot c0, fixed to its reference device's pose ref0 at pickup, with the reference now at refNow: rigidly (a point
+// on the chest tracker turns with it), else carried by the reference's translation only (a tracker's own joint).
+inline Eigen::Vector3d CarriedPoint(const Eigen::Vector3d& c0, const Eigen::Isometry3d& ref0, const Eigen::Isometry3d& refNow, bool rigid) {
+  return rigid ? Eigen::Vector3d(refNow * (ref0.inverse() * c0)) : Eigen::Vector3d(c0 + (refNow.translation() - ref0.translation()));
+}
+
+// A shoulder, 17.5 cm to the side of the neck base and 8 cm down. down and forward need not be unit or
+// perpendicular (a chest tracker's mounting normal isn't); forward x down points left.
+inline Eigen::Vector3d ShoulderPoint(const Eigen::Vector3d& neckBase, const Eigen::Vector3d& down, const Eigen::Vector3d& forward, bool left) {
+  const Eigen::Vector3d d = down.normalized();
+  return neckBase + (left ? 0.175 : -0.175) * forward.cross(d).normalized() + 0.08 * d;
 }
 
 // A covered foot under its knee tracker (phase 4): at its covered height y0 and its distance L from the knee, in
@@ -33,20 +47,42 @@ inline Eigen::Vector3d CoveredFootOnFloor(const Eigen::Vector3d& swing, const Ei
   return out;
 }
 
-// What a covered knee or foot swings around: a knee around the waist; a foot around its knee tracker, else an
-// estimated knee on the line to the waist. A pivot is usable lit, or held and moved itself; a held one that
-// nothing moves would only pass its drift on. None: the plain hold, and the pickup cleared, so a pivot that comes
-// back is picked up late, from the pose then, without a jump. A different pivot is picked up afresh the same way.
-enum class CoveredPivot { None, Waist, EstimatedKnee, Knee };
+// What a covered device swings around. The shoulder hangs off the head's neck, so it needs the headset.
+// A pivot is usable lit, or held and moved itself; a held one that nothing moves would only pass its drift on.
+// None: the plain hold, and the pickup cleared, so a pivot that comes back is picked up late, from the pose then,
+// without a jump. A different pivot is picked up afresh the same way (PickupStale).
+enum class CoveredPivot { None, Head, LowerBack, Waist, EstimatedKnee, Knee, ChestShoulder, HeadShoulder, Elbow, ChestElbow, HeadElbow };
 struct PivotCandidate {
   bool live = false, held = false, moved = false;
   bool Usable() const { return live && (!held || moved); }
 };
-inline CoveredPivot CoveredPivotChoice(BodyRole role, const PivotCandidate& waist, const PivotCandidate& knee) {
-  const bool foot = role == BodyRole::LeftFoot || role == BodyRole::RightFoot;
-  if (foot && knee.Usable()) return CoveredPivot::Knee;
-  if (!waist.Usable()) return CoveredPivot::None;
-  return foot ? CoveredPivot::EstimatedKnee : CoveredPivot::Waist;
+// The candidates around one device: knee and elbow are its own side's. The headset is never held.
+struct PivotCandidates {
+  PivotCandidate head, chest, waist, knee, elbow;
+};
+inline CoveredPivot CoveredPivotChoice(BodyRole role, const PivotCandidates& c, bool controller = false) {
+  using R = BodyRole;
+  using P = CoveredPivot;
+  switch (role) {
+    case R::Chest: return c.head.Usable() ? P::Head : P::None;
+    case R::Waist: return c.chest.Usable() ? P::LowerBack : P::None;
+    case R::LeftKnee: case R::RightKnee: return c.waist.Usable() ? P::Waist : P::None;
+    case R::LeftFoot: case R::RightFoot: return c.knee.Usable() ? P::Knee : c.waist.Usable() ? P::EstimatedKnee : P::None;
+    case R::LeftElbow: case R::RightElbow: return !c.head.Usable() ? P::None : c.chest.Usable() ? P::ChestShoulder : P::HeadShoulder;
+    case R::LeftHand: case R::RightHand:
+      if (c.elbow.Usable()) return P::Elbow;
+      return !controller || !c.head.Usable() ? P::None : c.chest.Usable() ? P::ChestElbow : P::HeadElbow;
+    default: return P::None;
+  }
+}
+// The pickup is stale when the reference device or the role changes: together they decide the pivot's kind and side
+// (the headset and the chest tracker each carry several).
+inline bool PickupStale(const std::string& storedRef, BodyRole storedRole, const std::string& ref, BodyRole role) {
+  return storedRef != ref || storedRole != role;
+}
+inline bool ArmRole(BodyRole role) { return role >= BodyRole::LeftElbow; }
+inline bool LeftRole(BodyRole role) {
+  return role == BodyRole::LeftKnee || role == BodyRole::LeftFoot || role == BodyRole::LeftElbow || role == BodyRole::LeftHand;
 }
 
 // SteamVR's settings "trackers" value ("TrackerRole_LeftFoot").
@@ -54,21 +90,28 @@ inline BodyRole SteamVRTrackerRole(const std::string& role) {
   static const std::map<std::string, BodyRole> kRoles = {
       {"TrackerRole_Waist", BodyRole::Waist},         {"TrackerRole_LeftKnee", BodyRole::LeftKnee},
       {"TrackerRole_RightKnee", BodyRole::RightKnee}, {"TrackerRole_LeftFoot", BodyRole::LeftFoot},
-      {"TrackerRole_RightFoot", BodyRole::RightFoot}};
+      {"TrackerRole_RightFoot", BodyRole::RightFoot}, {"TrackerRole_LeftAnkle", BodyRole::LeftFoot},
+      {"TrackerRole_RightAnkle", BodyRole::RightFoot}, {"TrackerRole_Chest", BodyRole::Chest},
+      {"TrackerRole_LeftElbow", BodyRole::LeftElbow}, {"TrackerRole_RightElbow", BodyRole::RightElbow},
+      {"TrackerRole_LeftWrist", BodyRole::LeftHand},  {"TrackerRole_RightWrist", BodyRole::RightHand}};
   const auto it = kRoles.find(role);
   return it == kRoles.end() ? BodyRole::None : it->second;
 }
 
 inline const char* BodyRoleName(BodyRole role) {
-  static const char* const kNames[] = {"none", "waist", "left knee", "right knee", "left foot", "right foot"};
+  static const char* const kNames[] = {"none",      "waist",      "left knee",   "right knee", "left foot", "right foot",
+                                       "chest",     "left elbow", "right elbow", "left hand",  "right hand"};
   return kNames[int(role)];
 }
 
-// Standable's <install>/saves/dm_devices.json: {"LHR-…": {"role": N}}, N = 3 hips, 7/9 left knee/foot,
-// 13/15 right (inferred from one user's eight trackers, roles 2-15 in body order).
+// Standable's <install>/saves/dm_devices.json: {"LHR-…": {"role": N}}, N = 2 chest, 3 hips, then the left side
+// 4-9 and the right 10-15, the same order 6 apart: 4/5 elbow (a recalibration moved one user's left elbow
+// tracker from 5 to 4; the right one was 11), 6/12 the controller, 7/13 knee, 9/15 foot.
 inline std::map<std::string, BodyRole> StandableRoles(const std::string& text) {
-  static const std::map<int, BodyRole> kRoles = {{3, BodyRole::Waist},     {7, BodyRole::LeftKnee},  {9, BodyRole::LeftFoot},
-                                                 {13, BodyRole::RightKnee}, {15, BodyRole::RightFoot}};
+  static const std::map<int, BodyRole> kRoles = {
+      {2, BodyRole::Chest},       {3, BodyRole::Waist},       {4, BodyRole::LeftElbow},  {5, BodyRole::LeftElbow},
+      {7, BodyRole::LeftKnee},    {9, BodyRole::LeftFoot},    {10, BodyRole::RightElbow}, {11, BodyRole::RightElbow},
+      {13, BodyRole::RightKnee},  {15, BodyRole::RightFoot}};
   std::map<std::string, BodyRole> roles;
   const auto j = nlohmann::json::parse(text, nullptr, false);
   if (!j.is_object()) return {};

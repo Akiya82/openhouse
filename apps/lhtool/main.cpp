@@ -193,7 +193,8 @@ int Usage() {
           "        measure it, off the sorted hits (it's on by default)\n"
           "      --mixed-switch: flip that switch at S capture seconds, as it was live\n"
           "      --hide-light: drop that device's light from FROM to TO capture seconds, as if covered; the hold keys\n"
-          "        (holdCoveredTrackers/Controllers/Seconds, moveCoveredLegs) come from --settings, roles from --role\n"
+          "        (holdCoveredTrackers/Controllers/Seconds, moveCoveredBody/Arms) come from --settings, roles from --role\n"
+          "        (Waist, Chest, Left/RightKnee, Foot, Ankle, Elbow, Wrist)\n"
           "      liblh session: shared room map, roles from device JSON, Index input; JSON Lines\n"
           "  lhtool haptics SERIAL [--frequency HZ] [--amplitude 0..1] [--duration S] [--pulses N] [--capture OUT]\n"
           "      direct receiver vibration diagnostic; prints actual HID write results\n"
@@ -460,7 +461,8 @@ int SessionCommand(int argc, char** argv) {
       const std::string v = argv[++i];
       const auto eq = v.find('=');
       const lh::BodyRole role = eq == std::string::npos ? lh::BodyRole::None : lh::runtime::SteamVRTrackerRole(v.substr(eq + 1));
-      if (role == lh::BodyRole::None) { fprintf(stderr, "--role takes SERIAL=TrackerRole_Waist/LeftKnee/RightKnee/LeftFoot/RightFoot\n"); return 2; }
+      if (role == lh::BodyRole::None) { fprintf(stderr, "--role takes SERIAL=TrackerRole_Waist/Chest/LeftKnee/RightKnee/LeftFoot/RightFoot/LeftAnkle/RightAnkle/"
+                                                     "LeftElbow/RightElbow/LeftWrist/RightWrist\n"); return 2; }
       roles[v.substr(0, eq)] = role;
     } else { fprintf(stderr, "unknown option %s\n", a.c_str()); return 2; }
   }
@@ -473,7 +475,8 @@ int SessionCommand(int argc, char** argv) {
     const auto j = nlohmann::json::parse(in, nullptr, false);
     if (j.is_object())
       session->SetHoldCovered(j.value("holdCoveredTrackers", false), j.value("holdCoveredControllers", false),
-                              std::clamp(j.value("holdCoveredSeconds", 10.0), 2.0, 300.0), j.value("moveCoveredLegs", false));
+                              std::clamp(j.value("holdCoveredSeconds", 10.0), 2.0, 300.0),
+                              j.value("moveCoveredBody", j.value("moveCoveredLegs", false)), j.value("moveCoveredArms", false));
   }
   session->SetBodyRoles(roles);
   for (const auto& [serial, role] : roles)

@@ -231,7 +231,7 @@ msgid "Settings"
 msgstr "設定"
 
 #: apps/openhouse-overlay/ui.cpp:324
-#: apps/openhouse-overlay/ui.cpp:1755
+#: apps/openhouse-overlay/ui.cpp:1761
 msgid "Debug"
 msgstr "デバッグ"
 
@@ -500,7 +500,7 @@ msgid "Power off %s"
 msgstr "%s の電源を切る"
 
 #: apps/openhouse-overlay/ui.cpp:791
-#: apps/openhouse-overlay/ui.cpp:1736
+#: apps/openhouse-overlay/ui.cpp:1742
 msgid "Enabled"
 msgstr "有効"
 
@@ -1133,136 +1133,144 @@ msgid "%.0f s"
 msgstr "%.0f 秒"
 
 #: apps/openhouse-overlay/ui.cpp:1725
-msgid "Move covered legs"
-msgstr "隠れた脚を動かす"
+msgid "Move covered body"
+msgstr "隠れた体を動かす"
 
 #: apps/openhouse-overlay/ui.cpp:1726
-msgid "A covered foot or knee swings around the joint above it. Needs tracker roles and a waist tracker"
-msgstr "隠れた足やひざのトラッカーが、上の関節を中心に回ります。トラッカーの役割と腰のトラッカーが必要です"
+msgid "A covered chest, waist, knee or foot swings around the joint above it. Needs tracker roles; the waist needs a chest tracker, the chest a lighthouse headset"
+msgstr "隠れた胸、腰、ひざ、足のトラッカーが、上の関節を中心に回ります。トラッカーの役割が必要です。腰には胸のトラッカー、胸には Lighthouse のヘッドセットが必要です"
 
-#: apps/openhouse-overlay/ui.cpp:1729
+#: apps/openhouse-overlay/ui.cpp:1730
+msgid "Move covered arms"
+msgstr "隠れた腕を動かす"
+
+#: apps/openhouse-overlay/ui.cpp:1731
+msgid "A covered elbow, wrist or controller swings around the joint above it. Needs a lighthouse headset, or an elbow tracker for the hand"
+msgstr "隠れたひじや手首のトラッカー、コントローラーが、上の関節を中心に回ります。Lighthouse のヘッドセットが必要です。手はひじのトラッカーでも動きます"
+
+#: apps/openhouse-overlay/ui.cpp:1735
 msgid "Hide lost controllers and trackers"
 msgstr "見失ったコントローラーとトラッカーを隠す"
 
-#: apps/openhouse-overlay/ui.cpp:1729
+#: apps/openhouse-overlay/ui.cpp:1735
 msgid "Off keeps them where they were last seen"
 msgstr "オフにすると最後に見えた位置に留まります"
 
-#: apps/openhouse-overlay/ui.cpp:1731
+#: apps/openhouse-overlay/ui.cpp:1737
 msgid "Hide after"
 msgstr "隠すまでの時間"
 
-#: apps/openhouse-overlay/ui.cpp:1731
+#: apps/openhouse-overlay/ui.cpp:1737
 msgid "Short dropouts don't make them blink out"
 msgstr "短い途切れでは消えません"
 
-#: apps/openhouse-overlay/ui.cpp:1733
+#: apps/openhouse-overlay/ui.cpp:1739
 msgid "Show repeaters in SteamVR"
 msgstr "SteamVR にリピーターを表示"
 
-#: apps/openhouse-overlay/ui.cpp:1733
-#: apps/openhouse-overlay/ui.cpp:1748
+#: apps/openhouse-overlay/ui.cpp:1739
+#: apps/openhouse-overlay/ui.cpp:1754
 msgid "Restart SteamVR after changing it"
 msgstr "変更したら SteamVR を再起動してください"
 
-#: apps/openhouse-overlay/ui.cpp:1735
+#: apps/openhouse-overlay/ui.cpp:1741
 msgid "Mixed basestations (experimental)"
 msgstr "ベースステーション 1.0 / 2.0 の混在（実験的）"
 
-#: apps/openhouse-overlay/ui.cpp:1739
+#: apps/openhouse-overlay/ui.cpp:1745
 msgid "Controllers use both kinds"
 msgstr "コントローラーで両方の世代を使用"
 
-#: apps/openhouse-overlay/ui.cpp:1740
+#: apps/openhouse-overlay/ui.cpp:1746
 msgid "Trackers use both kinds"
 msgstr "トラッカーで両方の世代を使用"
 
-#: apps/openhouse-overlay/ui.cpp:1741
+#: apps/openhouse-overlay/ui.cpp:1747
 msgid "Headset times the 2.0 stations"
 msgstr "ヘッドセットでベースステーション2.0のタイミングを測定"
 
-#: apps/openhouse-overlay/ui.cpp:1741
+#: apps/openhouse-overlay/ui.cpp:1747
 msgid "Fewer blips"
 msgstr "トラッキングの一時的な乱れを減らします"
 
-#: apps/openhouse-overlay/ui.cpp:1742
+#: apps/openhouse-overlay/ui.cpp:1748
 msgid "Rotor reference"
 msgstr "ローターの回転補正"
 
-#: apps/openhouse-overlay/ui.cpp:1742
+#: apps/openhouse-overlay/ui.cpp:1748
 msgid "The headset measures the 2.0 rotor wobble for the other devices"
 msgstr "ヘッドセットがベースステーション2.0のローターの揺れを測定し、ほかのデバイスの補正に使います"
 
-#: apps/openhouse-overlay/ui.cpp:1743
+#: apps/openhouse-overlay/ui.cpp:1749
 msgid "1.0 as fallback only"
 msgstr "1.0 は補助としてのみ使用"
 
-#: apps/openhouse-overlay/ui.cpp:1743
+#: apps/openhouse-overlay/ui.cpp:1749
 msgid "Use 1.0 light only when 2.0 doesn't see a device well"
 msgstr "デバイスが 2.0 の光を十分に受信できないときだけ、1.0 を使用します"
 
-#: apps/openhouse-overlay/ui.cpp:1746
+#: apps/openhouse-overlay/ui.cpp:1752
 msgid "Room"
 msgstr "ルーム"
 
-#: apps/openhouse-overlay/ui.cpp:1748
+#: apps/openhouse-overlay/ui.cpp:1754
 msgid "Use SteamVR's rooms"
 msgstr "SteamVR のルーム設定を使用"
 
-#: apps/openhouse-overlay/ui.cpp:1750
-#: apps/openhouse-overlay/ui.cpp:1785
+#: apps/openhouse-overlay/ui.cpp:1756
+#: apps/openhouse-overlay/ui.cpp:1791
 msgid "Updates"
 msgstr "更新"
 
-#: apps/openhouse-overlay/ui.cpp:1751
+#: apps/openhouse-overlay/ui.cpp:1757
 msgid "Disable openhouse updates"
 msgstr "openhouseの更新を無効にする"
 
-#: apps/openhouse-overlay/ui.cpp:1782
+#: apps/openhouse-overlay/ui.cpp:1788
 #, c-format
 msgid "Version: v%s"
 msgstr "バージョン：v%s"
 
-#: apps/openhouse-overlay/ui.cpp:1784
+#: apps/openhouse-overlay/ui.cpp:1790
 #, c-format
 msgid "Driver: %s"
 msgstr "ドライバー：%s"
 
-#: apps/openhouse-overlay/ui.cpp:1786
+#: apps/openhouse-overlay/ui.cpp:1792
 msgid "Disabled (OPENHOUSE_NO_UPDATE_CHECK)"
 msgstr "無効（OPENHOUSE_NO_UPDATE_CHECK）"
 
-#: apps/openhouse-overlay/ui.cpp:1787
+#: apps/openhouse-overlay/ui.cpp:1793
 msgid "Off in Settings"
 msgstr "設定でオフ"
 
-#: apps/openhouse-overlay/ui.cpp:1788
+#: apps/openhouse-overlay/ui.cpp:1794
 msgid "Checking..."
 msgstr "確認中…"
 
-#: apps/openhouse-overlay/ui.cpp:1789
+#: apps/openhouse-overlay/ui.cpp:1795
 msgid "Couldn't check"
 msgstr "更新を確認できませんでした"
 
-#: apps/openhouse-overlay/ui.cpp:1790
+#: apps/openhouse-overlay/ui.cpp:1796
 #, c-format
 msgid "Update available: %s"
 msgstr "更新あり：%s"
 
-#: apps/openhouse-overlay/ui.cpp:1791
+#: apps/openhouse-overlay/ui.cpp:1797
 #, c-format
 msgid "Can't compare this build with %s"
 msgstr "このビルドと %s の新旧を判定できません"
 
-#: apps/openhouse-overlay/ui.cpp:1795
+#: apps/openhouse-overlay/ui.cpp:1801
 msgid "Check"
 msgstr "更新を確認"
 
-#: apps/openhouse-overlay/ui.cpp:1803
+#: apps/openhouse-overlay/ui.cpp:1809
 msgid "Open GitHub Releases"
 msgstr "GitHub のリリースページを開く"
 
-#: apps/openhouse-overlay/ui.cpp:1806
+#: apps/openhouse-overlay/ui.cpp:1812
 msgid "Quit"
 msgstr "終了"
 
@@ -1281,6 +1289,12 @@ msgstr "ドラッグ：回転 / 右ドラッグ：移動 / ホイール：拡大
 #: apps/openhouse-overlay/views.cpp:415
 msgid "Floor estimated: calibrate the floor for accurate coverage"
 msgstr "床は推定値です: 正確なカバー範囲には床をキャリブレーションしてください"
+
+#~ msgid "Move covered legs"
+#~ msgstr "隠れた脚を動かす"
+
+#~ msgid "A covered foot or knee swings around the joint above it. Needs tracker roles and a waist tracker"
+#~ msgstr "隠れた足やひざのトラッカーが、上の関節を中心に回ります。トラッカーの役割と腰のトラッカーが必要です"
 
 #~ msgid "dark"
 #~ msgstr "消灯"

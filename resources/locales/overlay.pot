@@ -228,7 +228,7 @@ msgid "Settings"
 msgstr ""
 
 #: apps/openhouse-overlay/ui.cpp:324
-#: apps/openhouse-overlay/ui.cpp:1755
+#: apps/openhouse-overlay/ui.cpp:1761
 msgid "Debug"
 msgstr ""
 
@@ -497,7 +497,7 @@ msgid "Power off %s"
 msgstr ""
 
 #: apps/openhouse-overlay/ui.cpp:791
-#: apps/openhouse-overlay/ui.cpp:1736
+#: apps/openhouse-overlay/ui.cpp:1742
 msgid "Enabled"
 msgstr ""
 
@@ -1130,136 +1130,144 @@ msgid "%.0f s"
 msgstr ""
 
 #: apps/openhouse-overlay/ui.cpp:1725
-msgid "Move covered legs"
+msgid "Move covered body"
 msgstr ""
 
 #: apps/openhouse-overlay/ui.cpp:1726
-msgid "A covered foot or knee swings around the joint above it. Needs tracker roles and a waist tracker"
+msgid "A covered chest, waist, knee or foot swings around the joint above it. Needs tracker roles; the waist needs a chest tracker, the chest a lighthouse headset"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1729
-msgid "Hide lost controllers and trackers"
-msgstr ""
-
-#: apps/openhouse-overlay/ui.cpp:1729
-msgid "Off keeps them where they were last seen"
+#: apps/openhouse-overlay/ui.cpp:1730
+msgid "Move covered arms"
 msgstr ""
 
 #: apps/openhouse-overlay/ui.cpp:1731
-msgid "Hide after"
-msgstr ""
-
-#: apps/openhouse-overlay/ui.cpp:1731
-msgid "Short dropouts don't make them blink out"
-msgstr ""
-
-#: apps/openhouse-overlay/ui.cpp:1733
-msgid "Show repeaters in SteamVR"
-msgstr ""
-
-#: apps/openhouse-overlay/ui.cpp:1733
-#: apps/openhouse-overlay/ui.cpp:1748
-msgid "Restart SteamVR after changing it"
+msgid "A covered elbow, wrist or controller swings around the joint above it. Needs a lighthouse headset, or an elbow tracker for the hand"
 msgstr ""
 
 #: apps/openhouse-overlay/ui.cpp:1735
-msgid "Mixed basestations (experimental)"
+msgid "Hide lost controllers and trackers"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1735
+msgid "Off keeps them where they were last seen"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1737
+msgid "Hide after"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1737
+msgid "Short dropouts don't make them blink out"
 msgstr ""
 
 #: apps/openhouse-overlay/ui.cpp:1739
+msgid "Show repeaters in SteamVR"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1739
+#: apps/openhouse-overlay/ui.cpp:1754
+msgid "Restart SteamVR after changing it"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1741
+msgid "Mixed basestations (experimental)"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1745
 msgid "Controllers use both kinds"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1740
+#: apps/openhouse-overlay/ui.cpp:1746
 msgid "Trackers use both kinds"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1741
+#: apps/openhouse-overlay/ui.cpp:1747
 msgid "Headset times the 2.0 stations"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1741
+#: apps/openhouse-overlay/ui.cpp:1747
 msgid "Fewer blips"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1742
+#: apps/openhouse-overlay/ui.cpp:1748
 msgid "Rotor reference"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1742
+#: apps/openhouse-overlay/ui.cpp:1748
 msgid "The headset measures the 2.0 rotor wobble for the other devices"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1743
+#: apps/openhouse-overlay/ui.cpp:1749
 msgid "1.0 as fallback only"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1743
+#: apps/openhouse-overlay/ui.cpp:1749
 msgid "Use 1.0 light only when 2.0 doesn't see a device well"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1746
+#: apps/openhouse-overlay/ui.cpp:1752
 msgid "Room"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1748
+#: apps/openhouse-overlay/ui.cpp:1754
 msgid "Use SteamVR's rooms"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1750
-#: apps/openhouse-overlay/ui.cpp:1785
+#: apps/openhouse-overlay/ui.cpp:1756
+#: apps/openhouse-overlay/ui.cpp:1791
 msgid "Updates"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1751
+#: apps/openhouse-overlay/ui.cpp:1757
 msgid "Disable openhouse updates"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1782
+#: apps/openhouse-overlay/ui.cpp:1788
 #, c-format
 msgid "Version: v%s"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1784
+#: apps/openhouse-overlay/ui.cpp:1790
 #, c-format
 msgid "Driver: %s"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1786
+#: apps/openhouse-overlay/ui.cpp:1792
 msgid "Disabled (OPENHOUSE_NO_UPDATE_CHECK)"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1787
+#: apps/openhouse-overlay/ui.cpp:1793
 msgid "Off in Settings"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1788
+#: apps/openhouse-overlay/ui.cpp:1794
 msgid "Checking..."
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1789
+#: apps/openhouse-overlay/ui.cpp:1795
 msgid "Couldn't check"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1790
+#: apps/openhouse-overlay/ui.cpp:1796
 #, c-format
 msgid "Update available: %s"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1791
+#: apps/openhouse-overlay/ui.cpp:1797
 #, c-format
 msgid "Can't compare this build with %s"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1795
+#: apps/openhouse-overlay/ui.cpp:1801
 msgid "Check"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1803
+#: apps/openhouse-overlay/ui.cpp:1809
 msgid "Open GitHub Releases"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1806
+#: apps/openhouse-overlay/ui.cpp:1812
 msgid "Quit"
 msgstr ""
 

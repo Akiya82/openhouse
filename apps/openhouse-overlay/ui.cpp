@@ -1722,8 +1722,14 @@ void Ui::SettingsPage() {
   slider("holdCoveredSeconds", TR("Keep them for"), TR("Longer covers drift more"), 5, 300, TR("%.0f s"), 10);
   ImGui::EndDisabled();
   ImGui::BeginDisabled(!st.value("holdCoveredTrackers", false));
-  toggle("moveCoveredLegs", TR("Move covered legs"),
-         TR("A covered foot or knee swings around the joint above it. Needs tracker roles and a waist tracker"));
+  toggle("moveCoveredBody", TR("Move covered body"),
+         TR("A covered chest, waist, knee or foot swings around the joint above it. Needs tracker roles; the waist "
+            "needs a chest tracker, the chest a lighthouse headset"));
+  ImGui::EndDisabled();
+  ImGui::BeginDisabled(!st.value("holdCoveredTrackers", false) && !st.value("holdCoveredControllers", false));
+  toggle("moveCoveredArms", TR("Move covered arms"),
+         TR("A covered elbow, wrist or controller swings around the joint above it. Needs a lighthouse headset, or an "
+            "elbow tracker for the hand"));
   ImGui::EndDisabled();
   ImGui::BeginDisabled(!steamvr);  // only SteamVR hides a lost device
   toggle("hideLostDevices", TR("Hide lost controllers and trackers"), TR("Off keeps them where they were last seen"));

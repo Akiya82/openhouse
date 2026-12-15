@@ -241,18 +241,19 @@ inline bool IsOpenhouseDriver(const std::filesystem::path& file) {
 // SteamVR's own lighthouse driver, for the headset's display, when it isn't beside openhouse:
 // the installer's ".stock" copy if there is one, else the installed driver unless it is ours
 // (an openhouse installed into SteamVR without a backup must not load itself). Empty if none.
-inline std::string FindStockDriver(const std::filesystem::path& steamvr) {
+// steamvr and the result are UTF-8 (FsPath in, PathUtf8 out).
+inline std::string FindStockDriver(const std::string& steamvr) {
 #ifdef _WIN32
-  const auto dir = steamvr / "drivers/lighthouse/bin/win64";
+  const auto dir = FsPath(steamvr) / "drivers/lighthouse/bin/win64";
   const char *stock = "driver_lighthouse.dll.stock", *original = "driver_lighthouse.dll";
 #else
-  const auto dir = steamvr / "drivers/lighthouse/bin/linux64";
+  const auto dir = FsPath(steamvr) / "drivers/lighthouse/bin/linux64";
   const char *stock = "driver_lighthouse.so.stock", *original = "driver_lighthouse.so";
 #endif
   std::error_code ec;
-  if (std::filesystem::exists(dir / stock, ec)) return (dir / stock).string();
+  if (std::filesystem::exists(dir / stock, ec)) return PathUtf8(dir / stock);
   if (!std::filesystem::exists(dir / original, ec) || IsOpenhouseDriver(dir / original)) return {};
-  return (dir / original).string();
+  return PathUtf8(dir / original);
 }
 // std::filesystem::rename doesn't replace an existing destination on Windows.
 // Never delete the old valid file before installing the new one.

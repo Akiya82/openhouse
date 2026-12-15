@@ -105,13 +105,13 @@ TEST(Platform, StockDriverIsSteamVRsOwnAndNeverOurs) {
   fs::remove_all(steamvr);
   fs::create_directories(bin);
   auto write = [&](const char* name, const char* content) { std::ofstream(bin / name, std::ios::binary) << content; };
-  EXPECT_EQ(lh::platform::FindStockDriver(steamvr), "");  // no driver at all
+  EXPECT_EQ(lh::platform::FindStockDriver(steamvr.string()), "");  // no driver at all
   write("driver_lighthouse.so", "openhouse 1.0: liblh session started (live USB)");
-  EXPECT_EQ(lh::platform::FindStockDriver(steamvr), "");  // ours installed without a backup: never load it
+  EXPECT_EQ(lh::platform::FindStockDriver(steamvr.string()), "");  // ours installed without a backup: never load it
   write("driver_lighthouse.so", "Valve's own driver");
-  EXPECT_EQ(lh::platform::FindStockDriver(steamvr), (bin / "driver_lighthouse.so").string());
+  EXPECT_EQ(lh::platform::FindStockDriver(steamvr.string()), (bin / "driver_lighthouse.so").string());
   write("driver_lighthouse.so.stock", "Valve's backup");
-  EXPECT_EQ(lh::platform::FindStockDriver(steamvr), (bin / "driver_lighthouse.so.stock").string());  // the installer's copy wins
+  EXPECT_EQ(lh::platform::FindStockDriver(steamvr.string()), (bin / "driver_lighthouse.so.stock").string());  // the installer's copy wins
   fs::remove_all(steamvr);
 }
 #endif

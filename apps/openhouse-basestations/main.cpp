@@ -1103,13 +1103,17 @@ int main(int argc, char** argv) {
   Lib lib;
   std::string error;
   const bool once = argc >= 3 && !std::strcmp(argv[1], "--once");
+  // The stdin reader, and with it the exit watch, before anything that can block: a Bluetooth call that never
+  // returns must not leave a helper the host is waiting on. init() on a machine with no adapter is exactly that
+  // (a SteamVR stuck on "Stopping" until the helper is killed by hand, #261).
+  if (!once) std::thread(ReadInput).detach();
   if (!lib.Open(&error)) {
     if (once) { std::fprintf(stderr, "%s\n", error.c_str()); return 1; }
     // Told once, then kept: the driver shows why there's no base station management.
     Emit({{"type", "status"}, {"library", false}, {"adapter", false}, {"adapterInfo", ""}, {"error", error},
           {"scanning", false}, {"scanned", false}, {"stations", json::array()}});
-    std::string line;
-    while (std::getline(std::cin, line)) {}
+    // The reader owns stdin now: wait for it to see the driver go (it arms the exit watch on the way).
+    while (!g_eof) std::this_thread::sleep_for(std::chrono::milliseconds(100));
     return 0;
   }
   Manager m(lib);
@@ -1119,7 +1123,6 @@ int main(int argc, char** argv) {
   std::string lockError;
   if (!lock.Open(&lockError)) Log("warn", "can't tell whether a previous base station helper is running (" + lockError + "); not waiting for one");
   else if (!lock.TryTake()) m.WaitForPrevious(&lock);
-  std::thread(ReadInput).detach();
   while (m.Step()) {}
   m.Status();
   // The library's runtime threads: not torn down (ShayBox's own advice), the process just ends.

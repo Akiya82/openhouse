@@ -126,6 +126,7 @@ class LighthouseDirect {
   double LastOpticalTime() const { return lastOpticalTime_; }
   size_t PrimarySwitches() const { return primarySwitches_; }
   size_t SecondaryBases() const { return secondaryBases_; }
+  size_t FallbackSolves() const { return fallbackSolves_; }  // leave-one-out and multi-start runs
   uint32_t Counters() const { return filter_.flags; }
   // Process the buffered IMU prefix before a measurement time without adding a
   // measurement; useful to independently verify prediction/update scheduling.
@@ -220,6 +221,8 @@ class LighthouseDirect {
   std::optional<double> observedTime_;
   uint64_t bootstrapAttempts_ = 0;
   std::map<uint32_t, double> lastMultiStart_, multiStartWait_;  // per base
+  std::map<uint32_t, double> lastLeaveOneOut_, leaveOneOutWait_;  // per base
+  size_t fallbackSolves_ = 0;
   bool multiStart_ = false;  // SetImprovements
   double diameter_ = 0, radius_ = 0;
   bool calibrationSeen_ = false;  // filter_.flags & 0x100

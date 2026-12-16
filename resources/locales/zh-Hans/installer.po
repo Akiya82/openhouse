@@ -52,74 +52,86 @@ msgstr "无法写入接收器的 USB 驱动器"
 msgid "the UF2 drive stopped accepting firmware blocks"
 msgstr "UF2 驱动器已停止接收固件数据块"
 
-#: apps/openhouse-installer/radio.cpp:365
+#: apps/openhouse-installer/radio.cpp:386
 msgid "couldn't open the Doorman Dongle (close SteamVR and doorman-dongle-manager)"
 msgstr "无法打开 Doorman 接收器（请关闭 SteamVR 和 doorman-dongle-manager）"
 
-#: apps/openhouse-installer/radio.cpp:369
+#: apps/openhouse-installer/radio.cpp:390
 msgid "the device didn't answer (is it on and connected?)"
 msgstr "设备没有响应（它是否已开机并连接？）"
 
-#: apps/openhouse-installer/radio.cpp:381
+#: apps/openhouse-installer/radio.cpp:402
 #, c-format
 msgid "sending the firmware failed at byte %zu (the device's signal may be weak)"
 msgstr "固件发送在第 %zu 字节处失败（设备信号可能较弱）"
 
-#: apps/openhouse-installer/radio.cpp:386
+#: apps/openhouse-installer/radio.cpp:412
 msgid "the device's check of the firmware failed; its current radio firmware stays"
 msgstr "设备校验固件失败，当前射频固件保持不变"
 
-#: apps/openhouse-installer/radio.cpp:402
+#: apps/openhouse-installer/radio.cpp:416
+msgid "it restarted on its old radio: the firmware didn't check out; its current radio firmware stays"
+msgstr ""
+
+#: apps/openhouse-installer/radio.cpp:420
+msgid "the answer to the firmware check was lost and it didn't restart; turn it off and on and scan again, its radio version tells whether it took the update"
+msgstr ""
+
+#: apps/openhouse-installer/radio.cpp:422
+msgid "the answer to the firmware check was lost; if the device no longer connects to this dongle, it runs its original firmware now"
+msgstr ""
+
+#: apps/openhouse-installer/radio.cpp:442
 msgid "couldn't open the dongle (close SteamVR first)"
 msgstr "无法打开接收器（请先关闭 SteamVR）"
 
-#: apps/openhouse-installer/radio.cpp:431
+#: apps/openhouse-installer/radio.cpp:471
 msgid "the device didn't confirm the firmware; its current radio firmware stays"
 msgstr "设备未确认固件，当前射频固件保持不变"
 
-#: apps/openhouse-installer/radio.cpp:583
+#: apps/openhouse-installer/radio.cpp:623
 #, c-format
 msgid "the firmware file is missing (%s)"
 msgstr "缺少固件文件（%s）"
 
-#: apps/openhouse-installer/radio.cpp:598
+#: apps/openhouse-installer/radio.cpp:638
 #, c-format
 msgid "%s isn't a radio firmware image"
 msgstr "%s 不是射频固件映像"
 
-#: apps/openhouse-installer/radio.cpp:651
+#: apps/openhouse-installer/radio.cpp:691
 #, c-format
 msgid "SteamVR's firmware updater isn't there (%s)"
 msgstr "找不到 SteamVR 的固件更新程序（%s）"
 
-#: apps/openhouse-installer/radio.cpp:669
+#: apps/openhouse-installer/radio.cpp:709
 msgid "the controller didn't restart into its bootloader; unplug it, plug it back in and try again"
 msgstr "控制器没有重启进入 bootloader，请拔下后重新插入，然后重试"
 
-#: apps/openhouse-installer/radio.cpp:680
+#: apps/openhouse-installer/radio.cpp:720
 msgid "this device's radio can't be flashed here"
 msgstr "无法在此刷写该设备的射频模块"
 
-#: apps/openhouse-installer/radio.cpp:698
+#: apps/openhouse-installer/radio.cpp:738
 msgid "couldn't start SteamVR's firmware updater"
 msgstr "无法启动 SteamVR 的固件更新程序"
 
-#: apps/openhouse-installer/radio.cpp:698
+#: apps/openhouse-installer/radio.cpp:738
 #, c-format
 msgid "SteamVR's firmware updater failed: %s"
 msgstr "SteamVR 的固件更新程序失败：%s"
 
-#: apps/openhouse-installer/radio.cpp:807
+#: apps/openhouse-installer/radio.cpp:847
 msgid "this firmware is for another kind of device"
 msgstr "此固件适用于其他类型的设备"
 
-#: apps/openhouse-installer/radio.cpp:839
+#: apps/openhouse-installer/radio.cpp:879
 #: apps/openhouse-installer/ui.cpp:828
 #: apps/openhouse-installer/ui.cpp:2626
 msgid "couldn't open the dongle, close SteamVR and doorman-dongle-manager"
 msgstr "无法打开接收器，请关闭 SteamVR 和 doorman-dongle-manager"
 
-#: apps/openhouse-installer/radio.cpp:848
+#: apps/openhouse-installer/radio.cpp:888
 msgid "writing the firmware failed"
 msgstr "写入固件失败"
 

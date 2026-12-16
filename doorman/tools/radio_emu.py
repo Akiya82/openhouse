@@ -3,7 +3,7 @@
 the way our LPC does, to check the updater BEFORE installing an image on the real radio.
 
 Modelled: SPIS1 (semaphore, EasyDMA buffers, AMOUNTRX/TX, END->ACQUIRE short), NVMC (erase/write with
-real flash semantics: a write can only clear bits), TIMER0 capture, CLOCK, WDT, FICR, AIRCR reset.
+real flash semantics: a write can only clear bits), TIMER0 capture, CLOCK, WDT, FICR, AIRCR reset, RNG.
 Every flash write and erase is checked to stay inside the staging bank 0x10000-0x1F7FF.
 
   python radio_emu.py [IMAGE]          HTC nRF51 layout (Vive Tracker 1.0)
@@ -13,7 +13,7 @@ The stock radio image (HTC 2016 / Valve Index) is staged too when SteamVR is ins
 overrides ~/.local/share/Steam/steamapps/common/SteamVR); without it our own image is staged twice.
 Run: uv run --with unicorn python radio_emu.py [--idx]
 """
-import os, struct, sys
+import os, random, struct, sys
 from unicorn import Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_MODE_MCLASS, UC_HOOK_MEM_WRITE, UC_HOOK_MEM_READ, UcError
 from unicorn.arm_const import UC_ARM_REG_PC
 from unicorn.arm_const import UC_ARM_REG_SP, UC_ARM_REG_PC
@@ -31,6 +31,7 @@ def AB(c):
     return bytes([ACK(c)])
 SPIS = 0x40004000
 NVMC = 0x4001E000
+RNG = 0x4000D000
 STAGE, STAGE_END = 0x10000, 0x1F800
 
 class Fail(Exception): pass
@@ -60,6 +61,11 @@ class Radio:
         self.max_sp_used = 0
         mu.hook_add(UC_HOOK_MEM_WRITE, self.on_write)
         mu.hook_add(UC_HOOK_MEM_READ, self.on_read, begin=0x40008540, end=0x40008540)
+        # RNG: the link keys draw random bytes at boot (start, wait for VALRDY, read VALUE); without it the radio
+        # waits there for ever. VALRDY is always set, VALUE comes from a fixed seed, so every run is the same.
+        rng = random.Random(1)
+        mu.hook_add(UC_HOOK_MEM_READ, lambda *_: self.w32(RNG + 0x100, 1), begin=RNG + 0x100, end=RNG + 0x103)
+        mu.hook_add(UC_HOOK_MEM_READ, lambda *_: self.w32(RNG + 0x508, rng.randrange(256)), begin=RNG + 0x508, end=RNG + 0x50B)
         sp, pc = struct.unpack_from('<II', img, 0)
         mu.reg_write(UC_ARM_REG_SP, sp)
         self.pc = pc
@@ -288,13 +294,23 @@ def main():
         sig = radio_signature(image)
         check("  F0 '[' wrong signature -> 1", a.req(b'\xf0[' + bytes(x ^ 1 for x in sig)) == b'\xf0[\x01')
         check('    ...no marker', r.r32(STAGE + MARK_OFF) == 0xFFFFFFFF)
+        # The host resends a '[' whose answer it didn't get: after a refused one, nothing is taken.
+        check("    ...its resend -> 1", a.req(b'\xf0[' + bytes(x ^ 1 for x in sig)) == b'\xf0[\x01')
+        check("    ...nor the right signature without staging again -> 1", a.req(b'\xf0[' + sig) == b'\xf0[\x01')
+        check('    ...still no marker', r.r32(STAGE + MARK_OFF) == 0xFFFFFFFF)
         a.req(b'\xf0Y')
         for off in range(0, len(pad), 48): a.req(b'\xf0Z' + struct.pack('<I', off) + pad[off:off + 48])
         check("  F0 '[' right signature -> 0", a.req(b'\xf0[' + sig) == b'\xf0[\x00')
         check('    ...marker 0x01051974', r.r32(STAGE + MARK_OFF) == 0x01051974)
+        # Its answer lost on the way back: the resend is told it's committed, not that it failed.
+        check("  F0 '[' resent (its answer lost) -> 0 again", a.req(b'\xf0[' + sig) == b'\xf0[\x00')
+        check("  F0 '[' resent with another signature -> 1", a.req(b'\xf0[' + bytes(x ^ 1 for x in sig)) == b'\xf0[\x01')
+        check('    ...marker unchanged, nothing rewritten', r.r32(STAGE + MARK_OFF) == 0x01051974 and
+              bytes(r.mu.mem_read(STAGE, len(image))) == image[:MARK_OFF] + struct.pack('<I', 0x01051974) + image[MARK_OFF + 4:])
     check("F0 'Z' without 'Y' -> 2", a.req(b'\xf0Z' + bytes(4) + bytes(8))[2] == 2)
     r.cmd(b'Y', ACK('Y'))
     check("main MCU 'Y' takes staging over (air Z refused)", a.req(b'\xf0Z' + bytes(4) + bytes(8))[2] == 2)
+    check("  ...and a resend of the last air '[' is refused now", a.req(b'\xf0[' + sig) == b'\xf0[\x01')
     r.cmd(b'[' + bytes(16), ACK('['))
     rep = a.req(b'\xf0R'); check("F0 'R' -> 0, reset scheduled", rep == b'\xf0R\x00' and r.r32(a.s['air_reset_at']) != 0)
     r.mu.mem_write(a.s['air_reset_at'], bytes(4))

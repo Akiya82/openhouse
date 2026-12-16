@@ -408,8 +408,10 @@ class Dongle {
   bool airDone_ = false;
   // One command relayed to repeater satId; its USB-style reply ([cmd][seq][status][data]) or empty after timeout.
   std::vector<uint8_t> RepeaterCommand(int satId, const std::vector<uint8_t>& inner, double timeout);
+  // `sends`: how often the request went out (an answer to a resend can't tell which one it answers).
   std::vector<uint8_t> AirRequest(int slot, char sub, const std::string& payload,
-                                  std::function<bool(const std::vector<uint8_t>&)> want = nullptr, int tries = 4);
+                                  std::function<bool(const std::vector<uint8_t>&)> want = nullptr, int tries = 4,
+                                  int* sends = nullptr);
   std::array<double, kSlots> radioAskT_{};
   std::array<int, kSlots> radioTries_{};
   double nextLive_ = 0, nextSlow_ = 0, nextStats_ = 0, nextList_ = 0;

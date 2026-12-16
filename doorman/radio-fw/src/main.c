@@ -165,6 +165,8 @@ static void flash_write(uint32_t a, const uint32_t *w, uint32_t n)
 static uint8_t stg_open;
 static uint8_t stg_air;                /* staging opened over the radio link: keep the link up */
 static uint32_t stg_off;
+static uint8_t stg_air_sig[16];        /* the signature the radio link's last '[' committed, */
+static uint8_t stg_air_done;           /* valid until staging opens again: a resend of it is answered 0 again */
 
 static int page_blank(uint32_t a)
 {
@@ -563,7 +565,7 @@ static void handle_lpc_frame(const uint8_t *f, uint32_t n)
                                                               they never stretch a Z frame with fill */
     if (tx_loaded) { rq_head = (rq_head + tx_used) & (RQ_BYTES - 1); tx_loaded = 0; }
     rq_head = rq_tail;
-    stg_open = 1; stg_air = 0; stg_off = 0; reply2('Y', 0); return;
+    stg_open = 1; stg_air = 0; stg_off = 0; stg_air_done = 0; reply2('Y', 0); return;
   case 'Z': reply2('Z', stage_write(f + 1, n - 1) ? 0 : 1); return;
   /* (never data staged over the air: that commits only through air_update's checks) */
   case '[': reply2('[', (n == 17 && !stg_air && stage_commit(f + 1, MARK_INSTALL)) ? 0 : 1); return;
@@ -1704,7 +1706,8 @@ static void exchange_done(void)                            /* our RESP pb[armed]
  *   F0 'X'          -> F0 'X' ver[4] open off[4]
  *   F0 'Y'          -> F0 'Y' 0          open staging (link stays up)
  *   F0 'Z' off[4] d -> F0 'Z' st off[4]  write d at off (must equal the next offset; resends are acked)
- *   F0 '[' sig[16]  -> F0 '[' st         check + commit (installs at the next reset)
+ *   F0 '[' sig[16]  -> F0 '[' st         check + commit (installs at the next reset); a resend of the '[' that
+ *                                        committed (its answer lost on the way back) is answered 0 again
  *   F0 'R'          -> F0 'R' 0          reset ~300 ms later */
 static uint32_t air_reset_at;
 __attribute__((noipa)) static void air_reply(const uint8_t *b, uint8_t n) { uplink_push(b, n); }   /* noipa: auth_pentest.py watches it */
@@ -1819,7 +1822,7 @@ __attribute__((noipa)) static void air_update(const uint8_t *f, uint8_t n)   /* 
   case 'Y':
     /* A new session cancels whatever was committed before: nothing written now can land in an image already checked. */
     if (!page_blank(STAGE_BASE)) flash_erase_page(STAGE_BASE);
-    stg_open = 1; stg_air = 1; stg_off = 0; r[2] = 0; air_reply(r, 3); return;
+    stg_open = 1; stg_air = 1; stg_off = 0; stg_air_done = 0; r[2] = 0; air_reply(r, 3); return;
 #endif
   case 'Z': {
     uint32_t off; if (n < 6) return;
@@ -1834,7 +1837,12 @@ __attribute__((noipa)) static void air_update(const uint8_t *f, uint8_t n)   /* 
     else r[2] = stage_write(f + 6, n - 6) ? 0 : 1;
     memcpy(r + 3, &stg_off, 4); air_reply(r, 7); return;
   }
-  case '[': r[2] = (n == 18 && stg_air && stage_commit(f + 2, MARK_INSTALL)) ? 0 : 1; stg_air = 0; air_reply(r, 3); return;
+  case '[':
+    if (n != 18) r[2] = 1;
+    else if (stg_air && stage_commit(f + 2, MARK_INSTALL)) { memcpy(stg_air_sig, f + 2, 16); stg_air_done = 1; r[2] = 0; }
+    else r[2] = (!stg_air && stg_air_done && memcmp(f + 2, stg_air_sig, 16) == 0 &&   /* the resend of one that */
+                 *(volatile uint32_t *)(STAGE_BASE + HDR_MARK) == MARK_INSTALL) ? 0 : 1;   /* committed: still is */
+    stg_air = 0; air_reply(r, 3); return;
   case 'R': r[2] = 0; air_reply(r, 3); air_reset_at = now_us() + 300000u; if (!air_reset_at) air_reset_at = 1; return;
   }
 }

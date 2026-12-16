@@ -30,6 +30,10 @@ env:
   OPENVR_TAG: v2.15.6
   LIGHTHOUSE_TAG: 2.2.0
   LIGHTHOUSE_HEADER_SHA256: 4ba763d111f90af32fa0203aa2a0ffbcc9f530155d0b9d8709ab60a0b011c023
+  # ShayBox's Lighthouse library, built here (lighthouse-ble) from a commit past LIGHTHOUSE_TAG: its 1.0 station sleep
+  # fix (power management on before sleeping) isn't in a release yet. Its C header is still LIGHTHOUSE_TAG's (checked).
+  # Back to the release files (scripts/fetch-lighthouse-ble.py) once a release has it: drop the job and the env.
+  LIGHTHOUSE_COMMIT: 80382aa240be3217102cbcfb37d8fac9fad3e5f8
   VCPKG_MAX_CONCURRENCY: 4
   # vcpkg's built packages (Ceres takes most of a cold build), reused between runs: see
   # the "vcpkg cache" steps. vcpkg itself is checked out at vcpkg.json's builtin-baseline,
@@ -38,10 +42,65 @@ env:
   LH_VCPKG_ROOT: ${{ github.workspace }}/.vcpkg
 
 jobs:
+  # ShayBox's Lighthouse library at LIGHTHOUSE_COMMIT, as its own release workflow builds it (cdylib, MSVC on
+  # Windows). Kept by commit in the cache, so it's only built again when the commit changes.
+  lighthouse-ble:
+    strategy:
+      matrix:
+        include:
+          - os: linux
+            runner: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            file: liblighthouse.so
+          - os: windows
+            runner: windows-2025
+            target: x86_64-pc-windows-msvc
+            file: lighthouse.dll
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Cached build
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: out
+          key: lighthouse-ble-${{ matrix.target }}-${{ env.LIGHTHOUSE_COMMIT }}
+      - uses: actions/checkout@v4
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          repository: ShayBox/Lighthouse
+          ref: ${{ env.LIGHTHOUSE_COMMIT }}
+          path: src
+      - name: Build
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          if [ "${{ matrix.os }}" = linux ]; then sudo apt-get update && sudo apt-get install -y libdbus-1-dev pkg-config; fi
+          rustup update stable
+          rustup target add ${{ matrix.target }}
+          (cd src && cargo build --locked --release --lib --target ${{ matrix.target }})
+          mkdir -p out
+          cp "src/target/${{ matrix.target }}/release/${{ matrix.file }}" out/
+          cp src/include/lighthouse.h out/
+      - name: Same C header as the release (drop-in)
+        run: (cd out && echo "$LIGHTHOUSE_HEADER_SHA256  lighthouse.h" | sha256sum -c -)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lighthouse-ble-${{ matrix.os }}
+          path: out/${{ matrix.file }}
+          retention-days: 7
+
   linux:
+    needs: lighthouse-ble
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: lighthouse-ble-linux
+          path: ${{ runner.temp }}/lighthouse-ble
+      - run: echo "LIGHTHOUSE_BLE_DIR=$RUNNER_TEMP/lighthouse-ble" >> "$GITHUB_ENV"
       # Built alongside the firmware job: linux-package / windows-package add its images afterwards.
       - run: echo "OPENHOUSE_FIRMWARES=none" >> "$GITHUB_ENV"
       - name: Install build tools
@@ -105,9 +164,15 @@ jobs:
           retention-days: 1
 
   windows:
+    needs: lighthouse-ble
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: lighthouse-ble-windows
+          path: ${{ runner.temp }}/lighthouse-ble
+      - run: echo "LIGHTHOUSE_BLE_DIR=$RUNNER_TEMP/lighthouse-ble" >> "$GITHUB_ENV"
       # Built alongside the firmware job: linux-package / windows-package add its images afterwards.
       - run: echo "OPENHOUSE_FIRMWARES=none" >> "$GITHUB_ENV"
       - name: Install build tools

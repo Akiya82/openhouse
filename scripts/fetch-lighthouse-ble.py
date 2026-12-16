@@ -2,8 +2,10 @@
 """Puts ShayBox's Lighthouse library (BLE channel changes, apps/openhouse-overlay/base_channels.cpp)
 into a package: scripts/fetch-lighthouse-ble.py linux|windows OUT_DIR
 Pinned to a release and checked against its SHA-256; kept in ~/.cache/openhouse once downloaded.
+LIGHTHOUSE_BLE_DIR=DIR: the library built from source instead (CI's lighthouse-ble job), taken as it is.
 Its licenses (MIT, and its main dependencies') are in third_party/lighthouse-ble."""
 import hashlib
+import os
 from pathlib import Path
 import shutil
 import sys
@@ -18,6 +20,12 @@ FILES = {
 }
 asset, name, sha = FILES[sys.argv[1]]
 out = Path(sys.argv[2])
+built = os.environ.get('LIGHTHOUSE_BLE_DIR')
+if built:
+    out.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(Path(built) / name, out / name)
+    print(out / name)
+    sys.exit(0)
 cache = Path.home() / '.cache/openhouse' / f'lighthouse-{TAG}-{asset}'
 if not cache.is_file() or hashlib.sha256(cache.read_bytes()).hexdigest() != sha:
     cache.parent.mkdir(parents=True, exist_ok=True)

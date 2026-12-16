@@ -4,8 +4,8 @@
 // with or without the openhouse driver running (with it, the driver updates the device radios).
 //
 //   openhouse-updater [--auto] [--dongle OHDG-...]
-//     --auto: update everything that needs it without asking (the driver starts it this way when a
-//     device's radio is too old to track with); devices that are off are updated once turned on.
+//     --auto: update everything that needs it without asking (the driver starts it this way for a dongle
+//     not on its firmware, or a connected device's radio); devices that are off update once they connect.
 //   OPENHOUSE_UPDATER_SNAPSHOT=FILE.ppm  (testing) the frame after ~3 s goes to FILE, then exit
 #include <GLFW/glfw3.h>
 #include <imgui.h>

@@ -15,6 +15,7 @@
 #include <string.h>
 #include "nrf.h"
 #include "doorman_link.h"
+#include <stddef.h>
 #include "ohauth.h"                                         /* link keys: ai/doorman/link-keys.md */
 static void addr_check(void);
 #ifdef DML_FAKE
@@ -1342,67 +1343,88 @@ __attribute__((noipa)) static void auth_session(void)   /* noipa: auth_pentest.p
   AU->last_ctr = 0; AU->n_due = 1; AU->rejected = 0;
   AU->proven = 0; AU->join_us = now_us();
 }
-#define AUTH_PROVE_US 3000000u
-/* A JOIN from base: one it may join? With a key, only its own dongle's (unless pairing); without one, any. */
+/* A JOIN from base: one it may join? Any dongle that lists it, keyed or not: the key only guards what changes the
+   device for good, so a dongle without it tracks the device as ever and just can't update it (several dongles in
+   step, or a lost proof under loss, never cost a dropout). key_base is kept for the host to see. */
 __attribute__((noipa)) static int join_mine(uint32_t base)   /* noipa: auth_pentest.py calls it */
 {
-  return !AU->keyed || pair_mode || !AU->key_base || base == AU->key_base;
+  (void)base;
+  return 1;
 }
 static int auth_keyable(void)
 {
   return !AU->keyed || !AU->confirmed || (AU->pair_joined && now_us() - AU->pair_join_us < OHAUTH_PAIR_WINDOW_MS * 1000u);
 }
 #ifndef DML_FAKE
-/* The key in flash: two copies (KEY_PAGE_A/B), the higher gen wins; magic is written last, so a copy with it is whole. */
-#define KEY_MAGIC 0x594B484Fu                              /* "OHKY" */
+/* The key in flash: two copies (KEY_PAGE_A/B), the higher gen wins. Each page holds records one after another
+   (KEY_SLOT bytes apart), the last whole one counting: a new key goes in the next blank slot, so the page is only
+   erased once full (an erase holds the CPU, so the radio: tens of ms on the Tracker 1.0, ~85 ms on the Index
+   family). Magic is written last, so a record with it is whole. "OHK2": records of the radios before 0x6A00003D /
+   0x0A00002C ("OHKY", at the page's start) are left unused, so a key from the earlier keys-on builds that its dongle
+   may since have lost never locks a device out of updates: every device takes a fresh one. */
+#define KEY_MAGIC 0x324B484Fu                              /* "OHK2" */
+#define KEY_SLOT  64u
 /* confirm: left erased when written, then 0 (no erase) once its dongle confirmed the key; not in check. */
 typedef struct { uint32_t gen; uint8_t key[16]; uint32_t base, check, magic, confirm; } key_rec_t;
 static uint32_t key_check(const key_rec_t *k) { uint32_t w[4]; memcpy(w, k->key, 16); return 0x5AA5C33Cu ^ k->gen ^ w[0] ^ w[1] ^ w[2] ^ w[3] ^ k->base; }
-static int key_valid(uint32_t page) { const key_rec_t *k = (const key_rec_t *)page; return k->magic == KEY_MAGIC && k->check == key_check(k); }
+static int key_whole(const key_rec_t *k) { return k->magic == KEY_MAGIC && k->check == key_check(k); }
+static int slot_blank(uint32_t a) { for (uint32_t i = 0; i < KEY_SLOT; i += 4) if (*(volatile uint32_t *)(a + i) != 0xFFFFFFFFu) return 0; return 1; }
+static const key_rec_t *key_last(uint32_t page)            /* the page's last whole record, or none */
+{
+  const key_rec_t *last = 0;
+  for (uint32_t a = page; a < page + NRF_FICR->CODEPAGESIZE; a += KEY_SLOT)
+    if (key_whole((const key_rec_t *)a)) last = (const key_rec_t *)a;
+  return last;
+}
+static int key_valid(uint32_t page) { return key_last(page) != 0; }
 static void key_write(uint32_t page, const key_rec_t *k)   /* only ever the two key pages */
 {
   if (page != KEY_PAGE_A && page != KEY_PAGE_B) return;
   wdt_feed();
-  NRF_NVMC->CONFIG = 2; nvmc_wait();
-  NRF_NVMC->ERASEPAGE = page; nvmc_wait();
+  /* the first blank slot past everything written (a torn record's slot isn't reused) */
+  uint32_t at = page, end = page + NRF_FICR->CODEPAGESIZE;
+  for (uint32_t a = page; a < end; a += KEY_SLOT) if (!slot_blank(a)) at = a + KEY_SLOT;
+  if (at >= end) { NRF_NVMC->CONFIG = 2; nvmc_wait(); NRF_NVMC->ERASEPAGE = page; nvmc_wait(); at = page; }
   NRF_NVMC->CONFIG = 1; nvmc_wait();
   const uint32_t *w = (const uint32_t *)k;
-  for (uint32_t i = 0; i < sizeof *k / 4; i++) { ((volatile uint32_t *)page)[i] = w[i]; nvmc_wait(); }   /* magic last */
+  for (uint32_t i = 0; i < sizeof *k / 4; i++) { ((volatile uint32_t *)at)[i] = w[i]; nvmc_wait(); }   /* magic last */
   NRF_NVMC->CONFIG = 0; nvmc_wait();
 }
+static void key_confirm(void);
 __attribute__((noipa)) static void key_load(void)          /* at boot: the newest copy, and both copies made whole */
 {
 #ifdef AU_NO_KX
   return;                                                  /* link keys off (doorman_link.h): a stored key is left unused */
 #endif
-  const int a = key_valid(KEY_PAGE_A), b = key_valid(KEY_PAGE_B);
-  if (!a && !b) return;
-  const key_rec_t *ka = (const key_rec_t *)KEY_PAGE_A, *kb = (const key_rec_t *)KEY_PAGE_B;
-  const key_rec_t *k = a && (!b || ka->gen >= kb->gen) ? ka : kb;
+  const key_rec_t *ka = key_last(KEY_PAGE_A), *kb = key_last(KEY_PAGE_B);
+  if (!ka && !kb) return;
+  const key_rec_t *k = ka && (!kb || ka->gen >= kb->gen) ? ka : kb;
   key_rec_t c = *k;
   memcpy(AU->key, c.key, 16); AU->keyed = 1; AU->key_base = c.base;
-  AU->confirmed = (a && ka->confirm == 0) || (b && kb->confirm == 0);
-  c.confirm = AU->confirmed ? 0 : 0xFFFFFFFFu;
-  if (!a || memcmp(ka, &c, sizeof c)) key_write(KEY_PAGE_A, &c);
-  if (!b || memcmp(kb, &c, sizeof c)) key_write(KEY_PAGE_B, &c);
+  AU->confirmed = (ka && ka->confirm == 0 && ka->gen == c.gen) || (kb && kb->confirm == 0 && kb->gen == c.gen);
+  c.confirm = 0xFFFFFFFFu;                                 /* (written erased; confirmed below, one word) */
+  if (!ka || memcmp(ka, &c, offsetof(key_rec_t, confirm))) key_write(KEY_PAGE_A, &c);
+  if (!kb || memcmp(kb, &c, offsetof(key_rec_t, confirm))) key_write(KEY_PAGE_B, &c);
+  if (AU->confirmed) key_confirm();
 }
 static void key_store(void)
 {
-  const key_rec_t *ka = (const key_rec_t *)KEY_PAGE_A, *kb = (const key_rec_t *)KEY_PAGE_B;
+  const key_rec_t *ka = key_last(KEY_PAGE_A), *kb = key_last(KEY_PAGE_B);
   uint32_t gen = 0;
-  if (key_valid(KEY_PAGE_A) && ka->gen > gen) gen = ka->gen;
-  if (key_valid(KEY_PAGE_B) && kb->gen > gen) gen = kb->gen;
+  if (ka && ka->gen > gen) gen = ka->gen;
+  if (kb && kb->gen > gen) gen = kb->gen;
   key_rec_t c; c.gen = gen + 1; memcpy(c.key, AU->key, 16); c.base = AU->key_base; c.check = key_check(&c); c.magic = KEY_MAGIC;
   c.confirm = 0xFFFFFFFFu; AU->confirmed = 0;
   key_write(KEY_PAGE_A, &c);
   key_write(KEY_PAGE_B, &c);
 }
-static void key_confirm(void)                              /* one word to 0 in each copy: no erase */
+static void key_confirm(void)                              /* one word to 0 in each copy's last record: no erase */
 {
   wdt_feed();
   NRF_NVMC->CONFIG = 1; nvmc_wait();
-  if (key_valid(KEY_PAGE_A)) { ((volatile key_rec_t *)KEY_PAGE_A)->confirm = 0; nvmc_wait(); }
-  if (key_valid(KEY_PAGE_B)) { ((volatile key_rec_t *)KEY_PAGE_B)->confirm = 0; nvmc_wait(); }
+  const key_rec_t *ka = key_last(KEY_PAGE_A), *kb = key_last(KEY_PAGE_B);
+  if (ka && ka->confirm) { ((volatile key_rec_t *)ka)->confirm = 0; nvmc_wait(); }
+  if (kb && kb->confirm) { ((volatile key_rec_t *)kb)->confirm = 0; nvmc_wait(); }
   NRF_NVMC->CONFIG = 0; nvmc_wait();
 }
 #else
@@ -1473,9 +1495,6 @@ __attribute__((noipa)) static void auth_tick(void)
   if (!nonce_pool_ok) { rng_bytes(nonce_pool, 8); nonce_pool_ok = 1; }
   if (AU->commit_due) { AU->commit_due = 0; key_store(); AU->pair_joined = 0; AU->n_due = 1; }
   if (AU->confirm_due) { AU->confirm_due = 0; if (AU->keyed && !AU->confirmed) { key_confirm(); AU->confirmed = 1; } }
-  /* Keyed and joined, but the dongle hasn't shown it has the key: not its dongle (gone, or someone posing as it).
-     Left after AUTH_PROVE_US; it keeps looking for its own (or pairs again). Not while it takes an exchange. */
-  if (AU->keyed && joined && !AU->proven && !auth_keyable() && now_us() - AU->join_us > AUTH_PROVE_US) go_unjoined();
   if (AU->rejected && joined && now_us() - AU->rej_us > 1000000u) { AU->rej_us = now_us(); AU->n_due = 1; }
   if (AU->n_due && joined && link_up) {
     uint8_t r[OHAUTH_N_LEN + 8] = { DML_AIR_UPD, 'N' };

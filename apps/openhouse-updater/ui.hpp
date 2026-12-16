@@ -116,7 +116,7 @@ class Ui {
   std::map<std::string, std::string> names_;   // device names by pair id (remembered)
   void CardLine(const ImVec4& c, const std::string& name, const std::string& note, const std::string& state);
   double deviceT_ = -1;   // when the --device request came
-  void StartRun(DongleView& v, bool ask);
+  void StartRun(DongleView& v, bool ask, bool automatic = false);
   void StartRadio(DongleView& v, int slot);
   void StartDongleUpdate(DongleView& v);
   void WriteDongle(DongleView& v);
@@ -146,6 +146,7 @@ class Ui {
   double valvePackageT_ = -100;
   bool autoStarted_ = false;
   std::set<std::string> autoTried_;   // --auto: what it started already ("serial/slot", "serial"): once each
+  std::map<std::string, int> lastKey_;   // --auto: each device's link-key state last seen ("serial/slot/pairId")
   double startT_ = -1;
   std::set<std::string> notified_;
   double now_ = 0;

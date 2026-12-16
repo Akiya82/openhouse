@@ -6,12 +6,14 @@
 #   make TARGET=fake Pro Micro (nRF52840) as a test device: synthetic LH2 load, no main MCU (DML_FAKE)
 #                    -> build-fake/radio_fake_sd.uf2 / radio_fake_nosd.uf2 (by the board's UF2 bootloader)
 #   DIAG=1           dev build: staging counters + SPI trace (tools/air_update.py info / trace)
+#   AU_NO_KX=1       without link keys: a stored key is left unused, none taken (nokeys_check.py)
 MDK = ../third_party/nrfx/mdk
 COMMON = -mthumb -Os -g -ffunction-sections -fdata-sections -Wall -Wextra -std=gnu11 \
   -I../common -I$(MDK) -I../third_party/CMSIS_5/CMSIS/Core/Include -ffreestanding
 ifeq ($(DIAG),1)
 COMMON += -DDML_DIAG
 endif
+COMMON += $(if $(AU_NO_KX),-DAU_NO_KX)
 ifeq ($(TARGET),fake)
 B = build-fake
 TUSB = ../third_party/tinyusb

@@ -270,6 +270,7 @@ typedef struct {
   uint32_t au_pend;                     /* an exchange's epoch (au_pkey its key), until the device shows it has it */
   uint8_t au_kx, au_n_due, au_n[OHAUTH_N_LEN + 8], au_n_len;
   uint8_t au_proved;                    /* this session: a tagged 'k' went out (a keyed device stays only after one) */
+  uint8_t au_wait;                      /* too early for a handout: 'n' every second until its 'N' can have one */
   uint32_t au_ctr, au_bctr, au_kx_ms, au_pair_ms, au_ask_ms;
   int16_t au_w_end;                     /* the 'w' frame's end in down_buf while it isn't acked (0: none) */   /* raw -dBm; min/max reset on read (0x29) */
 } slot_t;
@@ -741,7 +742,7 @@ static void slot_skip(slot_t *s) { s->skip_until = ms_ticks + 1500; if (!s->skip
 static int hop_of(uint8_t ch) { for (int k = 0; k < DML_NHOP; k++) if (dml_hop_ch[k] == ch) return k; return -1; }
 
 /* ---------------- link keys (ohauth.h, ai/doorman/link-keys.md) ---------------- */
-#define AU_HOLD_MS  600u                /* after a join, downlink waits this long for the device's 'N' */
+#define AU_HOLD_MS  600u                /* after a join, protected downlink waits this long for the device's 'N' */
 /* Each entry's last exchange epoch until its device confirms it (RAM): it outlives the slot's session, so a device
    that rejoined right after taking the key (saving it stalls the radio) still gets it confirmed. */
 static uint32_t au_pe[PAIR_LIST_MAX];
@@ -771,11 +772,12 @@ static int poll_build(slot_t *s, uint8_t *b, uint8_t i, uint8_t ch, int down_max
   p[3] = cycle; p[4] = (uint8_t)next_mask; p[5] = (uint8_t)(next_mask >> 8);
   p[6] = (uint8_t)(period_us >= PERIOD_MAX_US ? 255 : period_us / 50); p[7] = max_resp;
   /* Link keys: a device that has a key takes only tagged downlink (and the exchange's frames without). Right after
-     a join, held until its 'N' (radios without link keys never send one). */
+     a join, what needs a tag waits for its 'N' (radios without link keys never send one); everything else goes
+     at once, so feature reports and commands are never held up. */
   const int hold = !s->au_have && ms_ticks - s->join_ms < AU_HOLD_MS;
-  if (!s->down_sent && !hold)
+  if (!s->down_sent)
     while (s->down_sent < s->down_len && s->down_sent + 1 + s->down_buf[s->down_sent] <= down_max &&
-           (s->au_on || !s->au_dev_keyed || !au_prot_frame(s->down_buf + s->down_sent)))
+           (!au_prot_frame(s->down_buf + s->down_sent) || (!hold && (s->au_on || !s->au_dev_keyed))))
       s->down_sent = (uint8_t)(s->down_sent + 1 + s->down_buf[s->down_sent]);
   if (s->down_sent) {
     p[2] |= DML_F_DOWN;
@@ -1167,7 +1169,7 @@ static void slot_reset(uint8_t i)
   s->tst_state = 0xFF; s->tst_ask_ms = 0;
   s->g_have = 0; s->g_miss = 0; s->g_per[1] = 0;           /* joined afresh from a beacon: no old hop state */
   s->au_have = 0; s->au_on = 0; s->au_dev_keyed = 0; s->au_kx = 0; s->au_n_due = 0;   /* a new session */
-  s->au_ctr = 0; s->au_bctr = 0; s->au_w_end = 0; s->au_pend = 0; s->au_proved = 0;
+  s->au_ctr = 0; s->au_bctr = 0; s->au_w_end = 0; s->au_pend = 0; s->au_proved = 0; s->au_wait = 0;
   rebase_slots &= (uint16_t)~(1u << i);
   s->active = 1; s->last_resp_ms = ms_ticks;               /* poll it right away */
 }
@@ -2612,6 +2614,10 @@ static void au_tick(void)
       static const uint8_t n[2] = { DML_AIR_UPD, 'n' };     /* its 'N' says where it stands */
       down_push(s, n, 2);
     }
+    if (s->au_wait && (!s->au_ask_ms || au_age(s->au_ask_ms) >= 1000)) {   /* asked again: its 'N' decides */
+      static const uint8_t n[2] = { DML_AIR_UPD, 'n' };
+      if (down_push(s, n, 2)) { s->au_wait = 0; s->au_ask_ms = ms_ticks | 1u; }
+    }
     if (s->au_kx == 3) {                                    /* the key went over: a tagged 'n' asks for its 'N' */
       static const uint8_t n[2] = { DML_AIR_UPD, 'n' };
       if (down_push(s, n, 2)) { s->au_kx = 4; s->au_kx_ms = ms_ticks | 1u; }
@@ -2674,10 +2680,10 @@ static void au_tick(void)
     const int window = s->au_pair_ms && au_age(s->au_pair_ms) < (int32_t)OHAUTH_PAIR_WINDOW_MS;
     const int32_t gap = (int32_t)(conf && !window ? AU_KX_GAP_KEYED_MS : AU_KX_GAP_MS);
     if (!(flags & OHAUTH_F_READY) || (s->au_kx_ms && au_age(s->au_kx_ms) < gap)) {
-      static const uint8_t n[2] = { DML_AIR_UPD, 'n' };     /* not yet: asked again in a while */
-      if (!s->au_ask_ms || au_age(s->au_ask_ms) >= 1000) { down_push(s, n, 2); s->au_ask_ms = ms_ticks | 1u; }
+      s->au_wait = 1;                                       /* not yet: asked again in a second (above), until it is */
       continue;
     }
+    s->au_wait = 0;
     au_offer(s, e);
   }
 }

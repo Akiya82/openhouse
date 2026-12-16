@@ -44,13 +44,23 @@ the key: the page erases stall its radio) just runs another.
 | `w` key[16] | dongle | a key (pending until the device's tagged `N`) |
 | `k` | dongle | tagged, nothing else: the dongle kept the key; also proves to a keyed device that this is its dongle |
 
-## One dongle at a time
-A device with a key belongs to the dongle it's from: it keeps that dongle's network base with the key and answers
-only its beacons (`join_mine`), and stays only once that dongle proves it has the key: a tagged frame within 3 s of
-joining (the dongle sends a tagged `k` when the device's `N` checks out). Otherwise it leaves and keeps looking for
-its own. So another dongle that still lists it can't take it, and if its dongle is gone the user pairs it again
-(pairing lets it join any dongle with pairing open, and takes that dongle's key). A device without a key joins any
-dongle that lists it, and gets that dongle's key there.
+## Any dongle tracks it, only its own updates it
+Joining never depends on the key (from radios 0x6A00003D / 0x0A00002C): a keyed device joins any dongle that lists
+it, and stays without a proof. A dongle without its key (another one in step, one it was paired to later without
+pairing mode, or its own whose tagged `k` got lost) tracks it as ever and sends it everyday downlink; it just can't
+update it (the host sees state 4). Before, a keyed device joined only its key's dongle and left one that hadn't sent
+a tagged frame within 3 s: under heavy loss that cost dropouts, and devices paired to several dongles stuck to one.
+A device without a key joins any dongle that lists it, and gets that dongle's key there.
+
+Right after a join, only protected frames wait (`AU_HOLD_MS`, 600 ms) for the device's `N`; feature reports and
+commands go at once. Each key page holds records 64 bytes apart (`OHK2`), the last whole one counting; a new key goes in the next blank
+slot, so a page is only erased once full (16 keys on the Tracker 1.0, 64 on the Index family): an erase holds the CPU
+for tens of ms. Records of the earlier keys-on radios (`OHKY`) are left unused, so a key its dongle may since have
+lost never locks a device out of updates: every device takes a fresh one on its first join. A device that has no key
+again too soon after a handout (`AU_KX_GAP_*`) is asked for its `N` every second until one is due.
+
+The key is kept per pairing entry on the dongle (`key`/`ep_hi`), not per slot: a device that's listed but has no slot
+keeps its key, and has it again when it next gets one.
 
 Updates: a wireless radio update keeps the key (two copies, outside what an install writes); a device that comes back
 without one gets a new key from its dongle on its own. Dongle updates keep the secret (pairing page). A dongle
@@ -63,8 +73,8 @@ whose downlink holds a protected frame (`au_prot_frame`), and every POLL while a
 A keyed device takes an untagged POLL only if it holds none of `Y`/`Z`/`[`/`U`/`k`, and `w` only while it takes a
 key; anything else (an empty one too) isn't taken or acked. A tagged one must check out, whatever it holds. While a
 keyed device's `N` doesn't check out the dongle holds protected frames back and sends the rest. The dongle holds
-downlink for 600 ms after a join until the device's `N` (radios without link keys never send one: untagged after
-that).
+protected downlink for 600 ms after a join until the device's `N` (radios without link keys never send one: untagged
+after that); everything else goes at once.
 
 ## Tests
 * `doorman/test/auth_pentest.py`: the radio firmware in Unicorn (both families) against a reference dongle written

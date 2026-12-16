@@ -160,7 +160,7 @@ void Ui::Poll(double now) {
   AdvanceRuns(now);
   if (!options_.device.empty() && now - startT_ > 1) StartAsked(now);
   // --auto: every dongle with something to update starts once the dongles and the driver had a moment to
-  // show up (devices that are off wait to be turned on). After that, a device turned on later with an old
+  // show up (devices that are off aren't waited for). After that, a device turned on later with an old
   // radio (or a dongle plugged in) starts too, in this window: once each.
   if (options_.automatic && now - startT_ > 2) {
     const bool first = !autoStarted_;
@@ -170,18 +170,23 @@ void Ui::Poll(double now) {
       const std::string serial = v.state.serial;
       const auto& run = runs_[serial];
       std::vector<int> slots;
-      for (const auto& d : v.devices)
-        if (d.outdated && d.on && !run.radios.count(d.slot) && autoTried_.insert(serial + "/" + std::to_string(d.slot) + "/" + d.pairId).second)
-          slots.push_back(d.slot);
+      for (const auto& d : v.devices) {
+        // paired again after its update was refused for another dongle's link key: due again
+        const std::string tried = serial + "/" + std::to_string(d.slot) + "/" + d.pairId;
+        const int key = v.state.slots[size_t(d.slot)].key;
+        int& last = lastKey_[tried];
+        if (last == 4 && (key == 3 || key == 5)) autoTried_.erase(tried);
+        if (v.state.slots[size_t(d.slot)].active) last = key;
+        if (d.outdated && d.on && !run.radios.count(d.slot) && autoTried_.insert(tried).second) slots.push_back(d.slot);
+      }
       const bool dongle = v.firmwareOld && v.canUpdateHere && autoTried_.insert(serial).second;
       if (first && (dongle || !slots.empty())) {
-        for (const auto& d : v.devices) if (d.outdated) autoTried_.insert(serial + "/" + std::to_string(d.slot) + "/" + d.pairId);
-        StartRun(v, false);
-        for (const auto& d : v.devices) devices += d.outdated;
+        StartRun(v, false, true);
+        devices += int(slots.size());
         continue;
       }
       if (run.active) { for (int slot : slots) { runs_[serial].radios.insert(slot); StartRadio(v, slot); devices++; } }
-      else if (dongle || !slots.empty()) { StartRun(v, false); devices += int(slots.size()); }
+      else if (dongle || !slots.empty()) { StartRun(v, false, true); devices += int(slots.size()); }
       devices += StartOldRepeaters(v);   // a repeater that joined later (once each)
     }
     if (devices) Notify(devices == 1 ? TR("Updating a device's radio firmware") : TR("Updating your devices' radio firmware"));
@@ -506,7 +511,7 @@ void Ui::MigrateRadio(DongleView& v) {
   }).detach();
 }
 
-void Ui::StartRun(DongleView& v, bool ask) {
+void Ui::StartRun(DongleView& v, bool ask, bool automatic) {
   // Devices that are off would miss their update: asked first.
   int off = 0;
   for (const auto& d : v.devices) off += !d.on;
@@ -515,7 +520,9 @@ void Ui::StartRun(DongleView& v, bool ask) {
   run = {};
   run.active = true;
   for (const auto& d : v.devices) {
-    // Off with an old (or unknown) radio: waits for it to be turned on.
+    // Off with an old (or unknown) radio: waits for it to be turned on. Not when it started on its own: a device
+    // that's off updates once it connects (then it starts again), the dongle doesn't wait for it.
+    if (automatic && !d.on) continue;
     if (d.outdated || (!d.on && !d.radio)) {
       run.radios.insert(d.slot);
       StartRadio(v, d.slot);

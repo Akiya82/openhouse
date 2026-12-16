@@ -225,7 +225,7 @@ class SessionImpl final : public Session, public InputSinkBase {
         o.firmware = r.firmware; o.radio = r.radio; o.firmwareOld = r.firmwareOld; o.radioOld = r.radioOld;
         o.viaRepeaterPerSec = r.viaRepeaterPerSec; o.viaRepeaterPercent = r.viaRepeaterPercent;
         o.lossAlonePercent = r.lossAlonePercent;
-        o.radioIncompatible = r.radioIncompatible; o.update = r.update; o.updateProgress = r.updateProgress;
+        o.radioIncompatible = r.radioIncompatible; o.repairs = r.repairs; o.update = r.update; o.updateProgress = r.updateProgress;
         o.updateError = r.updateError;
         o.diag = r.diag;
         o.port = r.port;

@@ -673,7 +673,7 @@ std::vector<UsbTransport::Receiver> UsbTransport::Receivers() const {
       r.firmware = st.dongleFirmware; r.radio = st.radio; r.firmwareOld = st.dongleOld; r.radioOld = st.radioOld;
       r.viaRepeaterPerSec = st.viaRepeaterPerSec; r.viaRepeaterPercent = st.viaRepeaterPercent;
       r.lossAlonePercent = st.lossAlonePercent;
-      r.radioIncompatible = st.radioIncompatible;
+      r.radioIncompatible = st.radioIncompatible; r.repairs = st.repairs;
       r.update = RadioUpdateStateName(st.update);
       r.updateProgress = st.updateProgress;
       r.updateError = st.updateError;

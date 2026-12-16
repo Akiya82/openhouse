@@ -64,7 +64,11 @@ msgstr ""
 msgid "Done: the dongle restarts with the new firmware"
 msgstr ""
 
-#: apps/doorman-dongle-manager/dongle.cpp:1438
+#: apps/doorman-dongle-manager/dongle.cpp:1439
+msgid "it's paired with another dongle's key: pair it again, then it updates"
+msgstr ""
+
+#: apps/doorman-dongle-manager/dongle.cpp:1442
 msgid "the device didn't answer (is it on?)"
 msgstr ""
 

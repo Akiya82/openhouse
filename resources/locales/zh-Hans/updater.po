@@ -5,245 +5,245 @@ msgstr ""
 "X-Language-Name: 简体中文\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
-#: apps/openhouse-updater/ui.cpp:187
+#: apps/openhouse-updater/ui.cpp:192
 msgid "Updating a device's radio firmware"
 msgstr "正在更新设备的无线电固件"
 
-#: apps/openhouse-updater/ui.cpp:187
+#: apps/openhouse-updater/ui.cpp:192
 msgid "Updating your devices' radio firmware"
 msgstr "正在更新设备的无线电固件"
 
-#: apps/openhouse-updater/ui.cpp:351
+#: apps/openhouse-updater/ui.cpp:356
 #, c-format
 msgid "%s is missing next to the app"
 msgstr "应用目录中找不到 %s"
 
-#: apps/openhouse-updater/ui.cpp:402
-#: apps/openhouse-updater/ui.cpp:460
+#: apps/openhouse-updater/ui.cpp:407
+#: apps/openhouse-updater/ui.cpp:465
 msgid "The dongle's firmware is missing next to the app"
 msgstr "应用旁边缺少接收器固件"
 
-#: apps/openhouse-updater/ui.cpp:547
+#: apps/openhouse-updater/ui.cpp:554
 msgid "the update didn't install; try again"
 msgstr "更新未安装成功，请重试"
 
-#: apps/openhouse-updater/ui.cpp:567
+#: apps/openhouse-updater/ui.cpp:574
 msgid "it didn't come back: unplug it and plug it back in"
 msgstr "未能恢复：请拔下后重新插入"
 
-#: apps/openhouse-updater/ui.cpp:616
-#: apps/openhouse-updater/ui.cpp:619
+#: apps/openhouse-updater/ui.cpp:623
+#: apps/openhouse-updater/ui.cpp:626
 msgid "Doorman Firmware Updater"
 msgstr "Doorman 固件更新器"
 
-#: apps/openhouse-updater/ui.cpp:621
+#: apps/openhouse-updater/ui.cpp:628
 msgid "openhouse is running"
 msgstr "openhouse 正在运行"
 
-#: apps/openhouse-updater/ui.cpp:621
+#: apps/openhouse-updater/ui.cpp:628
 msgid "openhouse isn't running"
 msgstr "openhouse 未运行"
 
-#: apps/openhouse-updater/ui.cpp:638
+#: apps/openhouse-updater/ui.cpp:645
 msgid "< Dongles"
 msgstr "< 接收器"
 
-#: apps/openhouse-updater/ui.cpp:648
+#: apps/openhouse-updater/ui.cpp:655
 msgid "Turn all your devices on first"
 msgstr "请先打开所有设备"
 
-#: apps/openhouse-updater/ui.cpp:649
+#: apps/openhouse-updater/ui.cpp:656
 msgid "Are you sure you want to update?"
 msgstr "确定要更新吗？"
 
-#: apps/openhouse-updater/ui.cpp:691
+#: apps/openhouse-updater/ui.cpp:698
 #, c-format
 msgid "%d radio to update"
 msgid_plural "%d radios to update"
 msgstr[0] "%d 个无线模块需要更新"
 msgstr[1] "%d 个无线模块需要更新"
 
-#: apps/openhouse-updater/ui.cpp:691
+#: apps/openhouse-updater/ui.cpp:698
 msgid "Firmware up to date"
 msgstr "固件已是最新"
 
-#: apps/openhouse-updater/ui.cpp:693
+#: apps/openhouse-updater/ui.cpp:700
 #, c-format
 msgid "Firmware %s, update available"
 msgstr "固件 %s，有可用更新"
 
-#: apps/openhouse-updater/ui.cpp:693
+#: apps/openhouse-updater/ui.cpp:700
 #, c-format
 msgid "Firmware %s, up to date"
 msgstr "固件 %s，已是最新"
 
-#: apps/openhouse-updater/ui.cpp:695
+#: apps/openhouse-updater/ui.cpp:702
 #, c-format
 msgid "%d device to update"
 msgid_plural "%d devices to update"
 msgstr[0] "%d 个设备待更新"
 msgstr[1] "%d 个设备待更新"
 
-#: apps/openhouse-updater/ui.cpp:724
+#: apps/openhouse-updater/ui.cpp:731
 msgid "Dongle firmware: getting the dongle from openhouse..."
 msgstr "接收器固件：正在从 openhouse 获取接收器…"
 
-#: apps/openhouse-updater/ui.cpp:726
+#: apps/openhouse-updater/ui.cpp:733
 msgid "Dongle firmware: updating"
 msgstr "接收器固件：正在更新"
 
-#: apps/openhouse-updater/ui.cpp:729
+#: apps/openhouse-updater/ui.cpp:736
 msgid "Dongle firmware: restarting..."
 msgstr "接收器固件：正在重启…"
 
-#: apps/openhouse-updater/ui.cpp:731
+#: apps/openhouse-updater/ui.cpp:738
 #, c-format
 msgid "Dongle update failed: %s"
 msgstr "接收器更新失败：%s"
 
-#: apps/openhouse-updater/ui.cpp:733
+#: apps/openhouse-updater/ui.cpp:740
 #, c-format
 msgid "Dongle firmware %s (no firmware files next to the app)"
 msgstr "接收器固件 %s（应用旁边没有固件文件）"
 
-#: apps/openhouse-updater/ui.cpp:735
+#: apps/openhouse-updater/ui.cpp:742
 #, c-format
 msgid "Dongle firmware %s, update to %s"
 msgstr "接收器固件 %s，可更新至 %s"
 
-#: apps/openhouse-updater/ui.cpp:737
-#: apps/openhouse-updater/ui.cpp:830
+#: apps/openhouse-updater/ui.cpp:744
+#: apps/openhouse-updater/ui.cpp:837
 msgid "Update it from openhouse-installer"
 msgstr "请通过 openhouse-installer 更新"
 
-#: apps/openhouse-updater/ui.cpp:737
+#: apps/openhouse-updater/ui.cpp:744
 msgid "Too old to update here: use openhouse-installer"
 msgstr "版本过旧，无法在此更新：请使用 openhouse-installer"
 
-#: apps/openhouse-updater/ui.cpp:739
+#: apps/openhouse-updater/ui.cpp:746
 #, c-format
 msgid "Dongle firmware %s, up to date"
 msgstr "接收器固件 %s，已是最新"
 
-#: apps/openhouse-updater/ui.cpp:742
-#: apps/openhouse-updater/ui.cpp:802
-#: apps/openhouse-updater/ui.cpp:1051
+#: apps/openhouse-updater/ui.cpp:749
+#: apps/openhouse-updater/ui.cpp:809
+#: apps/openhouse-updater/ui.cpp:1058
 msgid "Starting the update..."
 msgstr "正在开始更新…"
 
-#: apps/openhouse-updater/ui.cpp:769
-#: apps/openhouse-updater/ui.cpp:859
+#: apps/openhouse-updater/ui.cpp:776
+#: apps/openhouse-updater/ui.cpp:866
 msgid "Everything that's on is up to date"
 msgstr "已开启的设备都是最新版本"
 
-#: apps/openhouse-updater/ui.cpp:769
-#: apps/openhouse-updater/ui.cpp:859
+#: apps/openhouse-updater/ui.cpp:776
+#: apps/openhouse-updater/ui.cpp:866
 msgid "Everything is up to date"
 msgstr "全部已是最新"
 
-#: apps/openhouse-updater/ui.cpp:772
-#: apps/openhouse-updater/ui.cpp:862
+#: apps/openhouse-updater/ui.cpp:779
+#: apps/openhouse-updater/ui.cpp:869
 msgid "Turn on the devices that are off to check them too"
 msgstr "请打开已关闭的设备，以便一并检查"
 
-#: apps/openhouse-updater/ui.cpp:777
-#: apps/openhouse-updater/ui.cpp:867
+#: apps/openhouse-updater/ui.cpp:784
+#: apps/openhouse-updater/ui.cpp:874
 #, c-format
 msgid "%d paired device is off"
 msgid_plural "%d paired devices are off"
 msgstr[0] "%d 个已配对设备处于关闭状态"
 msgstr[1] "%d 个已配对设备处于关闭状态"
 
-#: apps/openhouse-updater/ui.cpp:782
-#: apps/openhouse-updater/ui.cpp:876
+#: apps/openhouse-updater/ui.cpp:789
+#: apps/openhouse-updater/ui.cpp:883
 msgid "The devices first, then the dongle"
 msgstr "先更新设备，再更新接收器"
 
-#: apps/openhouse-updater/ui.cpp:782
-#: apps/openhouse-updater/ui.cpp:876
+#: apps/openhouse-updater/ui.cpp:789
+#: apps/openhouse-updater/ui.cpp:883
 msgid "The dongle restarts: devices drop for a few seconds"
 msgstr "接收器会重启：设备将断开几秒"
 
-#: apps/openhouse-updater/ui.cpp:783
-#: apps/openhouse-updater/ui.cpp:877
+#: apps/openhouse-updater/ui.cpp:790
+#: apps/openhouse-updater/ui.cpp:884
 msgid "Each device restarts when it's done"
 msgstr "每个设备完成后会重启"
 
-#: apps/openhouse-updater/ui.cpp:817
+#: apps/openhouse-updater/ui.cpp:824
 msgid "Getting it from openhouse..."
 msgstr "正在从 openhouse 获取..."
 
-#: apps/openhouse-updater/ui.cpp:818
+#: apps/openhouse-updater/ui.cpp:825
 #, c-format
 msgid "Updating %d%%"
 msgstr "正在更新 %d%%"
 
-#: apps/openhouse-updater/ui.cpp:819
-#: apps/openhouse-updater/ui.cpp:891
+#: apps/openhouse-updater/ui.cpp:826
+#: apps/openhouse-updater/ui.cpp:898
 msgid "Restarting"
 msgstr "正在重启"
 
-#: apps/openhouse-updater/ui.cpp:822
+#: apps/openhouse-updater/ui.cpp:829
 #, c-format
 msgid "Update to %s"
 msgstr "更新到 %s"
 
-#: apps/openhouse-updater/ui.cpp:826
+#: apps/openhouse-updater/ui.cpp:833
 #, c-format
 msgid "firmware %s"
 msgstr "固件 %s"
 
-#: apps/openhouse-updater/ui.cpp:888
+#: apps/openhouse-updater/ui.cpp:895
 msgid "Waiting for the device to be turned on, please turn it on!"
 msgstr "正在等待设备开启，请打开设备！"
 
-#: apps/openhouse-updater/ui.cpp:890
+#: apps/openhouse-updater/ui.cpp:897
 msgid "Checking the firmware"
 msgstr "正在检查固件"
 
-#: apps/openhouse-updater/ui.cpp:892
+#: apps/openhouse-updater/ui.cpp:899
 msgid "Turn on the device to verify the update"
 msgstr "请打开设备以验证更新"
 
-#: apps/openhouse-updater/ui.cpp:895
+#: apps/openhouse-updater/ui.cpp:902
 msgid "Off, turn it on to check"
 msgstr "已关闭，打开后可检查"
 
-#: apps/openhouse-updater/ui.cpp:896
+#: apps/openhouse-updater/ui.cpp:903
 msgid "Off, turn it on to update"
 msgstr "已关闭，打开后可更新"
 
-#: apps/openhouse-updater/ui.cpp:898
+#: apps/openhouse-updater/ui.cpp:905
 msgid "Update is required to use it with this version of openhouse. Update it"
 msgstr "需先更新才能与此版本的 openhouse 配合使用。请更新"
 
-#: apps/openhouse-updater/ui.cpp:901
+#: apps/openhouse-updater/ui.cpp:908
 #, c-format
 msgid "radio %d, slot %d"
 msgstr "无线模块 %d，插槽 %d"
 
-#: apps/openhouse-updater/ui.cpp:902
+#: apps/openhouse-updater/ui.cpp:909
 #, c-format
 msgid "slot %d"
 msgstr "槽位 %d"
 
-#: apps/openhouse-updater/ui.cpp:1052
+#: apps/openhouse-updater/ui.cpp:1059
 msgid "Updated, restarting"
 msgstr "已更新，正在重启"
 
-#: apps/openhouse-updater/ui.cpp:1055
+#: apps/openhouse-updater/ui.cpp:1062
 msgid "Update available: update it on its own page"
 msgstr "有可用更新：请在其单独的页面中更新"
 
-#: apps/openhouse-updater/ui.cpp:1056
+#: apps/openhouse-updater/ui.cpp:1063
 msgid "Update available: plug it in here to update it"
 msgstr "有可用更新：在此插入即可更新"
 
-#: apps/openhouse-updater/ui.cpp:1062
+#: apps/openhouse-updater/ui.cpp:1069
 #, c-format
 msgid "Repeater %s"
 msgstr "中继器 %s"
 
-#: apps/openhouse-updater/ui.cpp:1065
+#: apps/openhouse-updater/ui.cpp:1072
 msgid "Retry"
 msgstr "重试"

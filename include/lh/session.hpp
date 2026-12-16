@@ -353,6 +353,7 @@ class Session {
     // share of the slot's answers, and the loss there would be without them (lossPercent is with them)
     double viaRepeaterPerSec = -1, viaRepeaterPercent = -1, lossAlonePercent = -1;
     bool radioIncompatible = false;   // openhouse: its radio is too old to track with until it's updated
+    int repairs = 0;                  // openhouse: paired again since its radio update was refused (another dongle's key)
     // openhouse: its radio's update: "none", "waiting" (for the device to be on), "sending", "checking",
     // "restarting", "turnOn" (turn the device on to finish), "done", "failed" (updateError says why)
     std::string update = "none";

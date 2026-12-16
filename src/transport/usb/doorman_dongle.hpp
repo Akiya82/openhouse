@@ -182,6 +182,8 @@ class DoormanDongle {
     // slot's answers, and the loss there would be without them (lossPercent is the loss with them).
     double viaRepeaterPerSec = -1, viaRepeaterPercent = -1, lossAlonePercent = -1;
     bool radioIncompatible = false;            // too old for this driver's dongles: its device isn't tracked
+    bool keyOther = false;                     // it has another dongle's link key: this one can't update it
+    int repairs = 0;                           // paired again since (from another dongle's key to this one's)
     RadioUpdateState update = RadioUpdateState::None;
     float updateProgress = 0;                  // 0..1 while sending
     std::string updateError;                   // Failed: why
@@ -241,6 +243,9 @@ class DoormanDongle {
     uint32_t radio = 0; double radioAskT = -1e9; int radioTries = 0;   // its radio's firmware ('X' status)
     uint32_t storedRadio = 0;   // what the dongle remembers for the slot (cmd 0x38, fw 0x002C+), the device off too
     bool incompatibleLogged = false;
+    // Its link key with this dongle (cmd 0x29): 4 = another dongle's, so its radio refuses this dongle's updates.
+    // repairs counts the times it went from that to this dongle's key (paired again): its update is due again.
+    int keyState = 0, repairs = 0;
     // Its radio's update over the air (RunRadioUpdate)
     struct RadioJob {
       RadioUpdateState state = RadioUpdateState::None;

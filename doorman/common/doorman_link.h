@@ -61,12 +61,9 @@
 #define DML_VERSION        DML_VERSION_HTC
 #endif        /* radio fw version reported for 'X' (HTC: 0x576B0104) */
 #define DML_AIR_UPD        0xF0u              /* downlink/uplink frame op: radio's own updater */
-/* Link keys are off: radios ignore a key they stored and take no new one, so any dongle listing a device may update
-   it; dongles hand out none (they still tag for a radio that has one, so its own dongle can update it onto a
-   radio without keys). Dongle images stay signed (ohsign.h). AU_KEYS=1 builds them back in. */
-#if !defined(AU_KEYS) && !defined(AU_NO_KX)
-#define AU_NO_KX 1
-#endif
+/* Link keys are on (again from dongle 0x0057 / radios 0x6A00003D, 0x0A00002C): a device takes its dongle's key at
+   once, and only that dongle may update it over the air; tracking and joining never depend on the key. AU_NO_KX=1
+   builds them out (radios ignore a stored key, dongles hand out none); dongle images stay signed (ohsign.h). */
 /* Testing switches (dongle cmd 0x4B, air 'q'; RAM only, off after a restart). Changes made after dongle 0x0038 /
    radio 0x6A00002B that testers' setups lost packets with are off by default since 0x0054 / 0x6A000038 (as in
    1.0.5); each switch turns one back on, to find which one costs a setup its packets. */

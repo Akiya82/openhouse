@@ -42,7 +42,7 @@ msgstr ""
 #: apps/doorman-dongle-manager/ui.cpp:439
 #: apps/openhouse-installer/ui.cpp:726
 #: apps/openhouse-installer/ui.cpp:3303
-#: apps/openhouse-updater/ui.cpp:216
+#: apps/openhouse-updater/ui.cpp:221
 msgid "Doorman Dongle"
 msgstr ""
 
@@ -57,7 +57,7 @@ msgstr ""
 #: apps/doorman-dongle-manager/ui.cpp:574
 #: apps/doorman-dongle-manager/ui.cpp:593
 #: apps/openhouse-installer/ui.cpp:3054
-#: apps/openhouse-updater/ui.cpp:690
+#: apps/openhouse-updater/ui.cpp:697
 #, c-format
 msgid "%d radio"
 msgid_plural "%d radios"
@@ -183,7 +183,7 @@ msgid "Multi Receiver"
 msgstr ""
 
 #: apps/doorman-dongle-manager/ui.cpp:1212
-#: apps/openhouse-updater/ui.cpp:810
+#: apps/openhouse-updater/ui.cpp:817
 msgid "Radios"
 msgstr ""
 
@@ -204,7 +204,7 @@ msgstr ""
 #: apps/doorman-dongle-manager/ui.cpp:1353
 #: apps/doorman-dongle-manager/ui.cpp:4061
 #: apps/doorman-dongle-manager/ui.cpp:4074
-#: apps/openhouse-updater/ui.cpp:779
+#: apps/openhouse-updater/ui.cpp:786
 msgid "Updating..."
 msgstr ""
 
@@ -218,7 +218,7 @@ msgstr ""
 #: apps/doorman-dongle-manager/ui.cpp:1390
 #: apps/doorman-dongle-manager/ui.cpp:4121
 #: apps/doorman-dongle-manager/ui.cpp:4158
-#: apps/openhouse-updater/ui.cpp:820
+#: apps/openhouse-updater/ui.cpp:827
 #, c-format
 msgid "Update failed: %s"
 msgstr ""
@@ -276,12 +276,12 @@ msgid "Dongle"
 msgstr ""
 
 #: apps/openhouse-installer/ui.cpp:726
-#: apps/openhouse-updater/ui.cpp:216
+#: apps/openhouse-updater/ui.cpp:221
 msgid "Valve Index Radio"
 msgstr ""
 
 #: apps/openhouse-installer/ui.cpp:840
-#: apps/openhouse-updater/ui.cpp:489
+#: apps/openhouse-updater/ui.cpp:494
 msgid "the radio didn't come up in its bootloader: unplug the receiver, plug it back in and try again"
 msgstr ""
 
@@ -344,41 +344,41 @@ msgid "Kuroshin"
 msgstr ""
 
 #: apps/openhouse-installer/ui.cpp:3042
-#: apps/openhouse-updater/ui.cpp:667
+#: apps/openhouse-updater/ui.cpp:674
 msgid "Select the dongle"
 msgstr ""
 
 #: apps/openhouse-installer/ui.cpp:3080
-#: apps/openhouse-updater/ui.cpp:634
+#: apps/openhouse-updater/ui.cpp:641
 msgid "No Doorman Dongles plugged in"
 msgstr ""
 
 #: apps/openhouse-installer/ui.cpp:3080
-#: apps/openhouse-updater/ui.cpp:634
+#: apps/openhouse-updater/ui.cpp:641
 msgid "Looking for dongles..."
 msgstr ""
 
 #: apps/openhouse-installer/ui.cpp:3124
 #: apps/openhouse-installer/ui.cpp:3139
 #: apps/openhouse-installer/ui.cpp:3184
-#: apps/openhouse-updater/ui.cpp:889
+#: apps/openhouse-updater/ui.cpp:896
 msgid "Updating"
 msgstr ""
 
 #: apps/openhouse-installer/ui.cpp:3270
-#: apps/openhouse-updater/ui.cpp:261
+#: apps/openhouse-updater/ui.cpp:266
 msgid "Paired device"
 msgstr ""
 
 #: apps/openhouse-installer/ui.cpp:3280
-#: apps/openhouse-updater/ui.cpp:897
+#: apps/openhouse-updater/ui.cpp:904
 msgid "Off, up to date"
 msgstr ""
 
 #: apps/openhouse-installer/ui.cpp:3345
 #: apps/openhouse-installer/ui.cpp:3348
-#: apps/openhouse-updater/ui.cpp:643
-#: apps/openhouse-updater/ui.cpp:646
+#: apps/openhouse-updater/ui.cpp:650
+#: apps/openhouse-updater/ui.cpp:653
 msgid "Devices off"
 msgstr ""
 
@@ -389,7 +389,7 @@ msgid "Manage base stations"
 msgstr ""
 
 #: apps/openhouse-overlay/ui.cpp:1386
-#: apps/openhouse-updater/ui.cpp:1034
+#: apps/openhouse-updater/ui.cpp:1041
 msgid "Repeaters"
 msgstr ""
 

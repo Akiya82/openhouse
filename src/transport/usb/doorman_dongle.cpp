@@ -75,6 +75,10 @@ bool DongleOutdated(int firmware) { return firmware > 0 && firmware != DONGLE_FW
 bool RadioOutdated(uint32_t radio) { return radio::Outdated(radio); }
 
 namespace {
+const char* const kKeyOtherError = "it's paired with another dongle's key: pair it again, then it updates";
+}  // namespace
+
+namespace {
 std::mutex g_radioMutex;
 std::string g_radioDir;
 std::map<int, std::shared_ptr<const radio::Image>> g_radioImages;   // by family, loaded once
@@ -811,6 +815,12 @@ void DoormanDongle::OnReport(double t, const uint8_t* r, int n, bool last) {
       const bool active = (e[0] & 2) != 0;
       if (s.active && !active) ResetSlot(i);
       s.active = active;
+      const int key = (e[0] >> 2) & 7;
+      if (active && s.keyState == 4 && (key == 3 || key == 5)) {   // paired again: an update it refused is due now
+        s.repairs++;
+        if (s.job.state == RadioUpdateState::Failed) s.job.endT = -1e9;
+      }
+      if (active) s.keyState = key;
     }
   } else if (r[0] == kCmdSlots && r[2] == 0 && n >= 63 && (r[1] == idsSeq_[0] || r[1] == idsSeq_[1])) {
     const int page = r[1] == idsSeq_[0] ? 0 : 1;
@@ -1808,6 +1818,7 @@ void DoormanDongle::RefreshStatsCache(double now) {     // reader thread: slots_
     st.update = s.job.state;
     st.updateProgress = s.job.padded.empty() ? 0.f : float(s.job.offset) / float(s.job.padded.size());
     st.updateError = s.job.error;
+    st.keyOther = s.keyState == 4; st.repairs = s.repairs;
     if (s.used) {
       char d[160];
       std::snprintf(d, sizeof d, "last data %.1f s ago, last light %s, rejoins: silent %d, no light %d, garbled %d; ",
@@ -1846,7 +1857,8 @@ void DoormanDongle::AirSend(int slot, double now, const std::string& request) {
 void DoormanDongle::EndRadioUpdate(int slot, double now, RadioUpdateState state, const std::string& error) {
   Slot& s = slots_[slot];
   s.job.state = state;
-  s.job.error = error;
+  // Refused because it holds another dongle's link key: whatever went wrong on the way, that's the reason
+  s.job.error = state == RadioUpdateState::Failed && s.keyState == 4 ? kKeyOtherError : error;
   s.job.endT = now;
   s.job.request.clear();
   const std::string who = s.serial.empty() ? "Doorman Dongle " + serial_ + " slot " + std::to_string(slot) : std::string(s.serial);
@@ -1911,6 +1923,7 @@ void DoormanDongle::BeginRadioUpdate(int slot, double now) {
   std::string error;
   auto image = RadioImageFor(s.radio, &error);
   if (!image) { EndRadioUpdate(slot, now, RadioUpdateState::Failed, error); return; }
+  if (s.keyState == 4) { EndRadioUpdate(slot, now, RadioUpdateState::Failed, kKeyOtherError); return; }   // it would refuse it
   // Already what it runs (asked for from a version remembered before the device said its own): nothing to send.
   if (image->version == s.radio) { s.job.image = image; EndRadioUpdate(slot, now, RadioUpdateState::Done); return; }
   s.job.image = image;

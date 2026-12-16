@@ -213,6 +213,7 @@ class UsbTransport {
     bool firmwareOld = false, radioOld = false;  // older than this driver's
     double viaRepeaterPerSec = -1, viaRepeaterPercent = -1, lossAlonePercent = -1;   // openhouse: DoormanDongle::SlotStat
     bool radioIncompatible = false;              // openhouse: too old to track with until updated
+    int repairs = 0;                             // openhouse: paired again since its update was refused (another dongle's key)
     std::string update = "none";                 // openhouse: its radio update (RadioUpdateStateName)
     float updateProgress = 0;
     std::string updateError;

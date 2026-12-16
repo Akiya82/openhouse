@@ -1910,10 +1910,11 @@ class Provider : public IServerTrackedDeviceProvider {
             dongles[r.connected] = r.serial;
             if (r.firmwareOld || r.radioOld) old.insert(r.connected);
           }
-          // A radio being updated on its own (not this openhouse's): its window, once per device on a slot (a spare
-          // that takes the slot later is another device).
-          const std::string radioKey = r.serial + "/" + r.connected;
-          if (r.radioOld && r.update != "none" && !updaterFor_.count(radioKey)) autoUpdating = radioKey;
+          // A radio being updated on its own (not this openhouse's): its window, once per connected device on a slot
+          // (a spare that takes the slot later is another device; one paired again after its update was refused for
+          // another dongle's key gets it again). A device that's off never opens it: it updates once it connects.
+          const std::string radioKey = r.serial + "/" + r.connected + "/" + std::to_string(r.repairs);
+          if (r.linked && !r.connected.empty() && r.radioOld && r.update != "none" && !updaterFor_.count(radioKey)) autoUpdating = radioKey;
           // A dongle not on this openhouse's firmware (older or newer): it always matches its radios. Once per dongle.
           const std::string dongle = r.serial.substr(0, r.serial.find('/'));
           if (r.firmware > 0 && r.firmware != int(DONGLE_FW_VERSION) && dongle.rfind("OHDG-", 0) == 0 && !updaterFor_.count(dongle)) {

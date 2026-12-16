@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Radios without link keys (doorman_link.h AU_NO_KX, the default since 2026-12-11), on the real firmware in Unicorn:
+"""Radios without link keys (AU_NO_KX=1 builds; the default 2026-12-11 to 0x6A00003D), on the real firmware in Unicorn:
 a key stored by an older radio is left unused, any dongle's untagged update is taken, a key handed out isn't.
 Needs unicorn and cryptography (auth_pentest.py's harness)."""
 import os, pathlib, struct, sys, tempfile
@@ -28,7 +28,7 @@ def run(d, fam):
 
 def main():
     with tempfile.TemporaryDirectory() as t:
-        d = ap.build(pathlib.Path(t))
+        d = ap.build(pathlib.Path(t), ('AU_NO_KX=1',))
         for fam in ('htc', 'valve'):
             run(d, fam)
     print('no-keys check: ' + ('all passed' if not ap.fails else f'{ap.fails} FAILED'))

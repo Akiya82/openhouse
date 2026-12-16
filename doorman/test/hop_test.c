@@ -2005,11 +2005,16 @@ static void test_link_keys(void)
   static const uint8_t feat[3] = { 'P', 0x05, 0 };
   static const uint8_t zf[8] = { 0xF0, 'Z', 0, 0, 0, 0, 0xAA, 0xBB };   /* a radio update write: protected */
 
-  /* held after the join until its 'N' */
+  /* right after the join (no 'N' yet): everyday downlink goes at once, an update frame waits for its 'N' */
   down_push(s, feat, 3);
   poll_build(s, b, 0, cur_ch, 255);
-  CHECK(!s->down_sent, "link keys: downlink held right after a join (no 'N' yet)");
-  /* 'N' without a key: the key handed out plainly ('w'), pending; the queued feature read goes first, untagged */
+  CHECK(s->down_sent == 4 && b[1 + DML_POLL_HDR + 1] != DML_AUTH, "link keys: a feature read right after a join goes at once, untagged");
+  au_ack(s, 0);
+  down_push(s, zf, sizeof zf);
+  poll_build(s, b, 0, cur_ch, 255);
+  CHECK(!s->down_sent, "link keys: an update frame right after a join waits for its 'N'");
+  s->down_len = 0;
+  /* 'N' without a key: the key handed out plainly ('w'), pending */
   au_n(s, nonce, OHAUTH_F_KEYABLE | OHAUTH_F_READY, 0);
   const uint8_t *wf = au_find(s, 'w');
   uint8_t k1[16]; au_dev_key(id, 1, k1);
@@ -2117,6 +2122,20 @@ static void test_link_keys(void)
   /* epochs are never handed out twice, across resets too */
   const uint32_t res = plist.kx_reserved; kx_issued = res;
   CHECK(au_next_epoch() == res + 1 && plist.kx_reserved == res + 16, "link keys: after a reset, epochs go on past the reserved ones");
+  /* it lost its key (a radio update that drops an older key record) right after a handout: too early for another,
+     so the dongle asks again every second, also when the device answers at once, until one is due */
+  s->down_len = s->down_sent = 0; s->au_kx = 0; s->au_kx_ms = ms_ticks | 1u; s->au_ask_ms = 0;
+  au_n(s, nonce2, OHAUTH_F_KEYABLE | OHAUTH_F_READY, 0);
+  CHECK(!au_find(s, 'w') && s->au_wait, "link keys: no key again right after a handout: none yet, waiting");
+  int asks = 0;
+  for (int i = 0; i < 40; i++) {
+    ms_ticks += 1000; s->down_len = s->down_sent = 0;
+    au_tick();
+    if (au_find(s, 'n')) { asks++; s->down_len = 0; au_n(s, nonce2, OHAUTH_F_KEYABLE | OHAUTH_F_READY, 0); }   /* answered at once */
+    if (au_find(s, 'w')) break;
+  }
+  CHECK(au_find(s, 'w') && asks >= 25, "link keys: ... asked every second (%d), and the key handed out once due", asks);
+  s->down_len = s->down_sent = 0; s->au_kx = 0; s->au_pend = 0; s->au_wait = 0;
   /* another dongle's key, not taking a key: nothing to do but pair again */
   s->down_len = s->down_sent = 0;
   au_n(s, nonce2, OHAUTH_F_KEYED, bogus);
@@ -2130,9 +2149,9 @@ static void test_link_keys(void)
   CHECK(k1s >= 0, "link keys: paired (slot %d)", k1s);
   if (k1s < 0) { list_reset(); return; }
   answered(k1s);
-  down_push(&sl[k1s], feat, 3);
+  down_push(&sl[k1s], zf, sizeof zf);
   poll_build(&sl[k1s], b, (uint8_t)k1s, cur_ch, 255);
-  CHECK(!sl[k1s].down_sent, "link keys: held at first");
+  CHECK(!sl[k1s].down_sent, "link keys: an update frame held at first");
   ms_ticks += AU_HOLD_MS + 1;
   poll_build(&sl[k1s], b, (uint8_t)k1s, cur_ch, 255);
   CHECK(sl[k1s].down_sent && b[1 + DML_POLL_HDR + 1] != DML_AUTH, "link keys: a radio without them: untagged after %u ms", AU_HOLD_MS);

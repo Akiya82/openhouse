@@ -1434,8 +1434,12 @@ void Dongle::UpdateRadio(int slot, std::string image, uint32_t version, std::fun
   Queue([=, this, image = std::move(image)]() mutable {
     const std::string sig = lh::radio::Signature(image);
     image.resize((image.size() + 3) & ~size_t(3), '\xFF');
+    // Another dongle's link key: its radio refuses this dongle's updates (the dongle doesn't even send them)
+    const auto keyOther = [&] { std::lock_guard l(mutex_); return slot >= 0 && slot < int(state_.slots.size()) && state_.slots[size_t(slot)].key == 4; };
+    const char* const keyError = TR("it's paired with another dongle's key: pair it again, then it updates");
+    if (keyOther()) { if (done) done(false, keyError); return; }
     auto r = AirRequest(slot, 'Y', "");
-    if (r.size() < 3 || r[2]) { if (done) done(false, TR("the device didn't answer (is it on?)")); return; }
+    if (r.size() < 3 || r[2]) { if (done) done(false, keyOther() ? keyError : TR("the device didn't answer (is it on?)")); return; }
     constexpr size_t kBlock = 48;
     for (size_t off = 0; off < image.size(); off += kBlock) {
       const std::string block = image.substr(off, kBlock);

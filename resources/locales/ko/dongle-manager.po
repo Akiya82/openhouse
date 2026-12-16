@@ -75,7 +75,11 @@ msgstr "쓰기 실패"
 msgid "Done: the dongle restarts with the new firmware"
 msgstr "완료: 동글이 새 펌웨어로 재시작합니다"
 
-#: apps/doorman-dongle-manager/dongle.cpp:1438
+#: apps/doorman-dongle-manager/dongle.cpp:1439
+msgid "it's paired with another dongle's key: pair it again, then it updates"
+msgstr "다른 동글의 키로 페어링되어 있습니다. 다시 페어링하면 업데이트됩니다"
+
+#: apps/doorman-dongle-manager/dongle.cpp:1442
 msgid "the device didn't answer (is it on?)"
 msgstr "기기가 응답하지 않았습니다 (켜져 있나요?)"
 

@@ -101,6 +101,24 @@ typedef struct { uint32_t magic, quick_boots, sum; } boot_rec_t;
 static boot_rec_t boot_rec __attribute__((section(".noinit")));
 #define BOOT_MAGIC 0x4F48524Fu
 static int safe_mode;
+#ifdef DML_IDX
+static uint8_t crash_boot;             /* this boot came from a watchdog or lockup reset: no DC/DC (DML_TST_DCDC) */
+#endif
+/* The testing switches this radio takes. DC/DC (REG1 instead of the LDO) only on an Index-family board, which has
+   the inductors (DCC -> DEC4; without them the chip can stop for good), and never after a crash. */
+static uint8_t tst_mask(void)
+{
+#if defined(DML_IDX) && !defined(DML_FAKE)
+  if (!crash_boot) return DML_TST_RADIO;
+#endif
+  return DML_TST_RADIO & ~DML_TST_DCDC;
+}
+static void dcdc_apply(void)           /* RAM only: any reset, a brownout too, starts on the LDO again (main) */
+{
+#if defined(DML_IDX) && !defined(DML_FAKE)
+  NRF_POWER->DCDCEN = (tst_flags & DML_TST_DCDC) ? 1u : 0u;
+#endif
+}
 
 static void wdt_feed(void) { NRF_WDT->RR[0] = 0x6E524635u; }
 static void wdt_start(void)
@@ -125,6 +143,7 @@ static void boot_count(void)
      only crashes count (watchdog, lockup). Requested resets (the main MCU's \RESET, the bootloader's
      install restart, our own) are normal: an update alone makes two in a row. */
   if (!(NRF_POWER->RESETREAS & (POWER_RESETREAS_DOG_Msk | POWER_RESETREAS_LOCKUP_Msk))) boot_rec.quick_boots = 0;
+  crash_boot = (NRF_POWER->RESETREAS & (POWER_RESETREAS_DOG_Msk | POWER_RESETREAS_LOCKUP_Msk)) != 0;
 #endif
   boot_rec.quick_boots++;
   boot_rec.magic = BOOT_MAGIC; boot_rec.sum = boot_rec.magic ^ boot_rec.quick_boots;
@@ -1757,15 +1776,16 @@ __attribute__((noipa)) static void air_update(const uint8_t *f, uint8_t n)   /* 
     air_reply(x, 36 + 4 * OPS_N); return;
 #endif
   }
-  case 'q': {                                              /* testing switches: [DML_TST_* / 0xFF: just ask] -> them */
+  case 'q': {                                              /* testing switches: [DML_TST_* / 0xFF: just ask] -> them, which it takes */
     if (n > 2 && f[2] != 0xFF) {
-      tst_flags = f[2] & DML_TST_RADIO;
+      tst_flags = f[2] & tst_mask();
+      dcdc_apply();
       radio_pcnf0();                                       /* (read when the radio next starts) */
       if ((tst_flags & DML_TST_KEYS_OFF) && AU->keyed) { AU->keyed = 0; au_held = 1; AU->n_due = 1; }   /* RAM only */
       else if (!(tst_flags & DML_TST_KEYS_OFF) && au_held) { AU->keyed = 1; AU->proven = 1; au_held = 0; AU->n_due = 1; }
     }
-    uint8_t x[3] = { DML_AIR_UPD, 'q', tst_flags };
-    air_reply(x, 3); return;
+    uint8_t x[4] = { DML_AIR_UPD, 'q', tst_flags, tst_mask() };
+    air_reply(x, 4); return;
   }
   case 'Q': {                                              /* low latency: [0 off / 1 on / other: just ask] -> state */
     if (n > 2 && f[2] <= 1) lat_level = f[2];
@@ -1803,7 +1823,8 @@ __attribute__((noipa)) static void air_update(const uint8_t *f, uint8_t n)   /* 
     air_reply(x, 6); return;
   }
 #endif
-  case 'W': {                                              /* power: [tx dBm, 0x7F keep][rx sleep 0/1][wake lead /10 us][cpu sleep 0-3] */
+  case 'W': {                                              /* power: [tx dBm, 0x7F keep][rx sleep 0/1][wake lead /10 us][cpu sleep 0-3]
+                                                              [dcdc 0/1] */
     if (n > 2 && (uint8_t)f[2] != 0x7F) {
       const int8_t d = (int8_t)f[2];
       if (d == 4 || d == 3 || d == 0 || d == -4 || d == -8 || d == -12 || d == -16 || d == -20) {
@@ -1813,13 +1834,20 @@ __attribute__((noipa)) static void air_update(const uint8_t *f, uint8_t n)   /* 
     if (n > 3 && f[3] <= 1) rx_sleep = f[3];
     if (n > 4 && f[4] >= 5) rx_wake_us = (uint16_t)(f[4] * 10u);
     if (n > 5 && f[5] <= 3) { cpu_sleep = f[5]; if (cpu_sleep == 2) NRF_POWER->TASKS_CONSTLAT = 1; else NRF_POWER->TASKS_LOWPWR = 1; }
-    uint8_t x[12] = { DML_AIR_UPD, 'W', (uint8_t)tx_dbm, rx_sleep };
+    if (n > 6 && f[6] <= 1 && (tst_mask() & DML_TST_DCDC)) {   /* [6] DC/DC, as the testing switch (the dongle's wins at a rejoin) */
+      tst_flags = (uint8_t)(f[6] ? tst_flags | DML_TST_DCDC : tst_flags & ~DML_TST_DCDC);
+      dcdc_apply();
+    }
+    uint8_t x[13] = { DML_AIR_UPD, 'W', (uint8_t)tx_dbm, rx_sleep };
 #ifndef DML_MULTI
     memcpy(x + 4, &rx_sleeps, 4);                         /* [4] sleeps u32, [8] ms asleep u24, [11] cpu_sleep */
     { const uint32_t ms = rx_sleep_us / 1000u; memcpy(x + 8, &ms, 3); }
 #endif
     x[11] = cpu_sleep;
-    air_reply(x, 12); return;
+#ifdef DML_IDX
+    x[12] = (uint8_t)(NRF_POWER->DCDCEN & 1);
+#endif
+    air_reply(x, 13); return;
   }
   case 'T': {                                              /* link timing (lt) */
     uint8_t x[2 + sizeof lt] = { DML_AIR_UPD, 'T' };
@@ -2312,6 +2340,9 @@ int main(void)
 {
 #ifdef DML_IDX
   NRF_NVMC->ICACHECNF = NVMC_ICACHECNF_CACHEEN_Msk;        /* off after reset: every fetch waited on flash (~3x slower codec) */
+#ifndef DML_FAKE
+  NRF_POWER->DCDCEN = 0;                                   /* the LDO, whatever came before (DML_TST_DCDC switches it) */
+#endif
 #endif
   DG(dg_boot());
   boot_count();

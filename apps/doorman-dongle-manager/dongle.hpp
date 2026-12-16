@@ -176,6 +176,11 @@ struct DongleState {
   bool haveTesting = false;
   uint8_t testFlags = 0;
   std::array<uint8_t, kSlots> testRadio{};
+  // (fw 0x0058+) per slot, the switches its radio takes (0xFF: not known yet); with them the DC/DC switch (0x10)
+  bool haveDcdc = false;
+  std::array<uint8_t, kSlots> testMask{};
+  // (fw 0x0058+, cmd 0x4C) per slot, its own converter setting: 0 the switch, 1 off, 2 on
+  std::array<uint8_t, kSlots> testDcdc{};
   bool haveHopTuning = false;
   lh::DoormanChannelPolicy::HopTuning hopTuning;
   std::array<uint8_t, kHops> hopChannel{}, hopLoss{};

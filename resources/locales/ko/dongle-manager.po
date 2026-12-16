@@ -1410,6 +1410,27 @@ msgstr "응답 추가 채우기"
 msgid "Earlier channel drop (4 %)"
 msgstr "더 빠른 채널 제외 (4 %)"
 
+#: apps/doorman-dongle-manager/ui.cpp:2836
+msgid "Power saving converter (experimental)"
+msgstr "절전 컨버터 (실험적)"
+
+#: apps/doorman-dongle-manager/ui.cpp:2845
+msgid "Experimental"
+msgstr "실험적"
+
+#: apps/doorman-dongle-manager/ui.cpp:2847
+#, c-format
+msgid "Index controllers and VIVE Tracker 3.0s run their radio on a more efficient power converter. In battery tests they lasted about 3 to 4 % longer."
+msgstr "Index 컨트롤러와 VIVE Tracker 3.0의 무선을 더 효율적인 전원 컨버터로 작동합니다. 배터리 테스트에서 약 3~4 % 더 오래 갔습니다."
+
+#: apps/doorman-dongle-manager/ui.cpp:2849
+msgid "The stock firmware never uses this converter, so the long-term effects are not known yet."
+msgstr "정품 펌웨어는 이 컨버터를 사용하지 않으므로 장기적인 영향은 아직 알 수 없습니다."
+
+#: apps/doorman-dongle-manager/ui.cpp:2850
+msgid "Off again when the dongle restarts."
+msgstr "동글을 다시 시작하면 꺼집니다."
+
 #: apps/doorman-dongle-manager/ui.cpp:2834
 #, c-format
 msgid "Average loss: %.1f %%"
@@ -1418,6 +1439,10 @@ msgstr "평균 손실: %.1f %%"
 #: apps/doorman-dongle-manager/ui.cpp:2835
 msgid "No devices connected"
 msgstr "연결된 장치 없음"
+
+#: apps/doorman-dongle-manager/ui.cpp:2865
+msgid "Converter"
+msgstr "컨버터"
 
 #: apps/doorman-dongle-manager/ui.cpp:2851
 msgid "Needs update"
@@ -1430,6 +1455,18 @@ msgstr "적용됨"
 #: apps/doorman-dongle-manager/ui.cpp:2853
 msgid "Applying"
 msgstr "적용 중"
+
+#: apps/doorman-dongle-manager/ui.cpp:2889
+msgid "Not available"
+msgstr "사용 불가"
+
+#: apps/doorman-dongle-manager/ui.cpp:2890
+msgid "Power saving"
+msgstr "절전"
+
+#: apps/doorman-dongle-manager/ui.cpp:2891
+msgid "Standard"
+msgstr "표준"
 
 #: apps/doorman-dongle-manager/ui.cpp:2865
 msgid "repeater role"
@@ -1973,9 +2010,6 @@ msgstr "슬롯당 기기 하나"
 #: apps/doorman-dongle-manager/ui.cpp:4198
 msgid "Release page"
 msgstr "릴리스 페이지"
-
-#~ msgid "Off again when the dongle restarts."
-#~ msgstr "동글을 다시 시작하면 꺼집니다."
 
 #~ msgid "Short preamble"
 #~ msgstr "짧은 프리앰블"

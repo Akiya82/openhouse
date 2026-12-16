@@ -71,7 +71,9 @@
 #define DML_TST_LONG_PRE   0x02u              /* 16-bit preamble both ways for the Index family (8, as in 1.0.5) */
 #define DML_TST_TOPUP      0x04u              /* radios top up an armed answer just before the poll */
 #define DML_TST_CH_NEW     0x08u              /* dongle drops a channel at 4 points over typical (8, as in 1.0.5) */
-#define DML_TST_RADIO      0x07u              /* the switches the radios take */
+#define DML_TST_DCDC       0x10u              /* experimental: Index-family radios on their DC/DC converter, not the LDO
+                                                 (Valve's radios never use it; ~8 mA less on an Index controller) */
+#define DML_TST_RADIO      0x17u              /* the switches the radios take (each radio says which: air 'q' [3]) */
 #define DML_JOIN_CHANNEL   80                 /* 2480 MHz */
 #define DML_JOIN_BASE      0x4F484A4Eu        /* "OHJN" */
 #define DML_JOIN_PREFIX    0x5Au

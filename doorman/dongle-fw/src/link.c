@@ -101,6 +101,8 @@ typedef struct {
 _Static_assert(sizeof(pair_list_t) <= 4096, "the pairing list must fit one flash page");
 static pair_list_t plist;
 static int8_t slot_ent[DML_SLOTS];     /* the list entry bound to each slot, -1 none */
+static uint8_t tst_dcdc[DML_SLOTS];    /* per slot, cmd 0x4C: 0 the testing switch, 1 converter off, 2 on (RAM only; kept
+                                          through a rejoin, moved with its device, cleared when another device takes the slot) */
 static uint32_t ent_else_ms[PAIR_LIST_MAX];   /* another dongle was heard taking this device (0: never) */
 static void view_push(void);
 static uint32_t kx_issued;             /* epochs handed out (<= plist.kx_reserved) */
@@ -243,6 +245,7 @@ typedef struct {
   uint8_t lat_state;                    /* its radio's low latency state as it last said (0xFF: not known yet) */
   uint32_t lat_ask_ms;                  /* when the level was last sent to it (0: nothing waiting) */
   uint8_t tst_state;                    /* its radio's testing switches as it last said (0xFF: not known yet) */
+  uint8_t tst_mask;                     /* the switches its radio takes, as it said (air 'q' [3]; older radios: 0x07) */
   uint32_t tst_ask_ms;                  /* when they were last sent to it (0: nothing waiting) */
   uint8_t ver_asked;                    /* its radio was asked for its version (air 'X') since it joined */
   uint32_t late_ask_ms;                 /* when late answers were last sent to it (0: nothing waiting) */
@@ -312,7 +315,7 @@ static void ent_forget(int e)
 {
   const uint8_t k = plist.e[e].slot;
   memset(&plist.e[e], 0, sizeof plist.e[e]); plist.e[e].slot = 0xFF; plist.ep_hi[e] = 0; ent_else_ms[e] = 0;
-  if (k < DML_SLOTS && slot_ent[k] == e) { slot_ent[k] = -1; view_slot(k); }
+  if (k < DML_SLOTS && slot_ent[k] == e) { slot_ent[k] = -1; tst_dcdc[k] = 0; view_slot(k); }
 }
 /* Entry e takes slot k; whoever had k stays on the list without a slot. */
 static void bind(int e, int k)
@@ -321,8 +324,9 @@ static void bind(int e, int k)
   if (old == e) return;
   if (old >= 0) plist.e[old].slot = 0xFF;
   const uint8_t was = plist.e[e].slot;
-  if (was < DML_SLOTS && slot_ent[was] == e) { slot_ent[was] = -1; view_slot(was); }
-  plist.e[e].slot = (uint8_t)k; slot_ent[k] = (int8_t)e;
+  uint8_t dc = 0;                                          /* its own converter setting goes with it */
+  if (was < DML_SLOTS && slot_ent[was] == e) { slot_ent[was] = -1; dc = tst_dcdc[was]; tst_dcdc[was] = 0; view_slot(was); }
+  plist.e[e].slot = (uint8_t)k; slot_ent[k] = (int8_t)e; tst_dcdc[k] = dc;
   view_slot(k);
 }
 /* Changes made to the slot view (the host's commands, a radio's version, a test) onto the list. */
@@ -531,7 +535,13 @@ static void deliver(slot_t *s, const uint8_t *f, int gl)
   }
   if (f[0] == 0xF0 && f[1] == 'A' && gl >= 3) { s->late_state = f[2] ? 1 : 0; s->late_ask_ms = 0; }   /* late answers: its state */
   if (f[0] == 0xF0 && f[1] == 'Q' && gl >= 3) { s->lat_state = f[2]; s->lat_ask_ms = 0; }   /* latency level: its state */
-  if (f[0] == 0xF0 && f[1] == 'q' && gl >= 3) { s->tst_state = f[2]; s->tst_ask_ms = 0; }   /* testing switches: its state */
+  if (f[0] == 0xF0 && f[1] == 'q' && gl >= 3) {          /* testing switches: its state, and which it takes */
+    s->tst_state = f[2]; s->tst_mask = gl >= 4 ? f[3] : 0x07u; s->tst_ask_ms = 0;
+  }
+  if (f[0] == 0xF0 && f[1] == 'W' && gl >= 13 && s->tst_state != 0xFF && s->tst_mask != 0xFF && (s->tst_mask & DML_TST_DCDC)) {
+    /* air 'W' [6] set its converter itself ([12] says): known now, so late_tick puts back the dongle's setting */
+    s->tst_state = (uint8_t)(f[12] ? s->tst_state | DML_TST_DCDC : s->tst_state & ~DML_TST_DCDC); s->tst_ask_ms = 0;
+  }
   if (f[0] == 0xF0 && f[1] == 'N' && (gl == OHAUTH_N_LEN || gl == OHAUTH_N_LEN + 8)) {   /* link keys: handled in au_tick */
     memcpy(s->au_n, f, (size_t)gl); s->au_n_len = (uint8_t)gl; s->au_n_due = 1; return;
   }
@@ -1138,8 +1148,9 @@ static void late_tick(uint32_t period, int forbid)
       const uint8_t q[3] = { DML_AIR_UPD, 'Q', lat_level };
       if (down_push(s, q, 3)) s->lat_ask_ms = ms_ticks | 1u;
     }
-    const uint8_t tw = tst_flags & DML_TST_RADIO;
-    if (v >= (v >> 24 == 0x6Au ? TST_RADIO_IDX : TST_RADIO_HTC) && s->tst_state != tw &&
+    uint8_t tw = tst_flags & DML_TST_RADIO;
+    if (tst_dcdc[k]) tw = (uint8_t)(tst_dcdc[k] == 2 ? tw | DML_TST_DCDC : tw & ~DML_TST_DCDC);
+    if (v >= (v >> 24 == 0x6Au ? TST_RADIO_IDX : TST_RADIO_HTC) && s->tst_state != (tw & s->tst_mask) &&
         (!s->tst_ask_ms || ms_ticks - s->tst_ask_ms >= LATE_RETRY_MS)) {
       const uint8_t q[3] = { DML_AIR_UPD, 'q', tw };
       if (down_push(s, q, 3)) s->tst_ask_ms = ms_ticks | 1u;
@@ -1166,7 +1177,7 @@ static void slot_reset(uint8_t i)
   s->held = 0;
   s->late_state = 0xFF; s->ver_asked = 0; s->late_ask_ms = 0;   /* told again: a radio that rebooted has them on */
   s->lat_state = 0xFF; s->lat_ask_ms = 0;                  /* (a joining radio is back at off) */
-  s->tst_state = 0xFF; s->tst_ask_ms = 0;
+  s->tst_state = 0xFF; s->tst_mask = 0xFF; s->tst_ask_ms = 0;
   s->g_have = 0; s->g_miss = 0; s->g_per[1] = 0;           /* joined afresh from a beacon: no old hop state */
   s->au_have = 0; s->au_on = 0; s->au_dev_keyed = 0; s->au_kx = 0; s->au_n_due = 0;   /* a new session */
   s->au_ctr = 0; s->au_bctr = 0; s->au_w_end = 0; s->au_pend = 0; s->au_proved = 0; s->au_wait = 0;
@@ -2507,7 +2518,7 @@ void link_init(void)
   NVIC_ClearPendingIRQ(RADIO_IRQn); NVIC_EnableIRQ(RADIO_IRQn);   /* a main never sets INTEN: no interrupts */
   NRF_PPI->CHENSET = 1u << PPI_ADDR | 1u << PPI_TXRDY | 1u << PPI_ENDCNT;
   pairs_load(); sat_on = pairs.r.sat_mask;
-  for (int i = 0; i < DML_SLOTS; i++) { sl[i].last_seq = 7; sl[i].dseq = 0; sl[i].lat_state = 0xFF; sl[i].tst_state = 0xFF; }
+  for (int i = 0; i < DML_SLOTS; i++) { sl[i].last_seq = 7; sl[i].dseq = 0; sl[i].lat_state = 0xFF; sl[i].tst_state = 0xFF; sl[i].tst_mask = 0xFF; }
 }
 
 /* A main with no devices: listens on the join channel for a JOIN from another main that has some. */
@@ -3197,7 +3208,18 @@ int link_cmd(const uint8_t *in, uint8_t *d, uint8_t *st)    /* 0x20..0x3F, 0x43,
   case 0x4B:                                                /* testing switches: [DML_TST_*, 0xFF keeps] -> them, per slot radio state */
     if (in[2] != 0xFF) tst_flags = in[2] & (DML_TST_RADIO | DML_TST_CH_NEW);
     d[0] = tst_flags;
-    for (int k = 0; k < DML_SLOTS; k++) d[1 + k] = sl[k].tst_state;   /* 0xFF: not known (old radio, or not yet) */
+    for (int k = 0; k < DML_SLOTS; k++) {
+      d[1 + k] = sl[k].tst_state;                           /* 0xFF: not known (old radio, or not yet) */
+      d[1 + DML_SLOTS + k] = sl[k].tst_mask;                /* (0x0058+) the switches it takes, 0xFF: not known */
+    }
+    return 1;
+  case 0x4C:                                                /* (0x0058+) converter per slot: [slot][0 the switch / 1 off / 2 on,
+                                                              0xFF keeps] -> each slot's setting (sent again at every rejoin) */
+    if (in[2] != 0xFF) {
+      if (in[2] >= DML_SLOTS || (in[3] > 2 && in[3] != 0xFF)) { *st = 2; return 1; }
+      if (in[3] != 0xFF) { tst_dcdc[in[2]] = in[3]; sl[in[2]].tst_ask_ms = 0; }
+    }
+    memcpy(d, tst_dcdc, DML_SLOTS);
     return 1;
   case 0x4A:                                                /* low latency: [0 off / 1 on, 0xFF keeps] -> state, per slot state */
     if (in[2] != 0xFF) {

@@ -1402,6 +1402,27 @@ msgstr "应答补充"
 msgid "Earlier channel drop (4 %)"
 msgstr "更早的信道剔除 (4 %)"
 
+#: apps/doorman-dongle-manager/ui.cpp:2836
+msgid "Power saving converter (experimental)"
+msgstr "省电转换器（实验性）"
+
+#: apps/doorman-dongle-manager/ui.cpp:2845
+msgid "Experimental"
+msgstr "实验性"
+
+#: apps/doorman-dongle-manager/ui.cpp:2847
+#, c-format
+msgid "Index controllers and VIVE Tracker 3.0s run their radio on a more efficient power converter. In battery tests they lasted about 3 to 4 % longer."
+msgstr "让 Index 控制器和 VIVE Tracker 3.0 的无线模块使用更高效的电源转换器。在电池测试中续航延长了约 3–4 %。"
+
+#: apps/doorman-dongle-manager/ui.cpp:2849
+msgid "The stock firmware never uses this converter, so the long-term effects are not known yet."
+msgstr "原厂固件从不使用此转换器，因此长期影响尚不清楚。"
+
+#: apps/doorman-dongle-manager/ui.cpp:2850
+msgid "Off again when the dongle restarts."
+msgstr "接收器重启后恢复默认。"
+
 #: apps/doorman-dongle-manager/ui.cpp:2834
 #, c-format
 msgid "Average loss: %.1f %%"
@@ -1410,6 +1431,10 @@ msgstr "平均丢包: %.1f %%"
 #: apps/doorman-dongle-manager/ui.cpp:2835
 msgid "No devices connected"
 msgstr "没有已连接的设备"
+
+#: apps/doorman-dongle-manager/ui.cpp:2865
+msgid "Converter"
+msgstr "转换器"
 
 #: apps/doorman-dongle-manager/ui.cpp:2851
 msgid "Needs update"
@@ -1422,6 +1447,18 @@ msgstr "已应用"
 #: apps/doorman-dongle-manager/ui.cpp:2853
 msgid "Applying"
 msgstr "正在应用"
+
+#: apps/doorman-dongle-manager/ui.cpp:2889
+msgid "Not available"
+msgstr "不可用"
+
+#: apps/doorman-dongle-manager/ui.cpp:2890
+msgid "Power saving"
+msgstr "省电"
+
+#: apps/doorman-dongle-manager/ui.cpp:2891
+msgid "Standard"
+msgstr "标准"
 
 #: apps/doorman-dongle-manager/ui.cpp:2865
 msgid "repeater role"
@@ -1965,9 +2002,6 @@ msgstr "每个槽位一个设备"
 #: apps/doorman-dongle-manager/ui.cpp:4198
 msgid "Release page"
 msgstr "Release页面"
-
-#~ msgid "Off again when the dongle restarts."
-#~ msgstr "接收器重启后恢复默认。"
 
 #~ msgid "Short preamble"
 #~ msgstr "短前导码"

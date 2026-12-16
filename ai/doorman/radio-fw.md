@@ -147,6 +147,10 @@ controller rebooted.
   The Tracker 1.0 (nRF51) build doesn't sleep yet: not measured.
 * Transmit power +4 -> -8 dBm saved ~2 mA for twice the loss: kept at +4.
 * Air `W` switches all of it live (RAM only): `F0 'W' [tx dBm, 0x7F keeps][rx sleep 0/1][lead /10 us][cpu sleep 0-3]`.
+  Then `[dc/dc 0/1]`, the same as testing switch `DML_TST_DCDC` (0x10, air `q`); the reply's [12] says whether DC/DC
+  is on. The dongle's setting wins: it puts back its own (the 0x10 switch, or the slot's from dongle cmd 0x4C) when a
+  radio changes it, and at every rejoin. DC/DC starts off at every boot and is refused for the boot after a watchdog
+  or lockup reset (`crash_boot`); a reset of any kind is back on the LDO.
 * On by default from 0x6A00003C (rx sleep 1, cpu sleep 3; nRF51 build off): 0x6A00003B ran 2 h 21 m with four dongles
   in step and ten radios, no drops (loss 6.1 % median vs 4.6 % sleep-off on another day, mostly one Wi-Fi channel).
   It was off by default in 0x6A00003A/3B (0x6A00003B: the CPU sleep fixes; a new number so radios on an earlier

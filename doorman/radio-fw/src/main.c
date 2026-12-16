@@ -937,11 +937,9 @@ static uint8_t max_resp = DML_MAXLEN;
    nRF51 radios were never measured. */
 static uint16_t rx_wake_us = 400;   /* air 'W' [4]: x10 us */
 #define RX_WAKE_US rx_wake_us
-#ifdef DML_IDX
-static uint8_t rx_sleep = 1, cpu_sleep = 3;
-#else
+/* Off until air 'W' turns them on: with several dongles in step on xpc (2026-12-13) 0x6A000039's sleep lost
+   30-55 % of the answers and devices kept dropping, from the stale wake time fixed in handle_poll(). */
 static uint8_t rx_sleep, cpu_sleep;
-#endif
 static int8_t tx_dbm = 4;
 #ifndef DML_MULTI
 static uint32_t rx_wake_at, rx_sleeps, rx_sleep_us;
@@ -1845,8 +1843,11 @@ __attribute__((noipa)) static void handle_poll(const uint8_t *p, int len)   /* n
 {
   uint8_t cyc = p[3];
 #ifndef DML_MULTI
-  if (have_cycle && (uint8_t)(cyc - last_cycle) == 1) {    /* the gap to the previous poll, one cycle */
-    const uint32_t gap = t_addr - t_last_poll;
+  const uint8_t cycles = (uint8_t)(cyc - last_cycle);
+  if (have_cycle && cycles >= 1 && cycles <= 8) {          /* the gap per cycle since the previous poll */
+    /* Across missed polls too: a cycle that got shorter while the receiver slept has its first poll missed, and
+       only ever measuring two polls in a row kept the old wake time, so every other poll was missed for good. */
+    const uint32_t gap = (t_addr - t_last_poll) / cycles;
     if (!poll_gap_min || gap < poll_gap_min) poll_gap_min = gap;
     else poll_gap_min += 2;                                /* ~0.4 ms/s back up after a cycle got longer */
   }
@@ -2034,8 +2035,11 @@ static void radio_poll(void)
   if (joined) {
     exchange_done();
 #ifndef DML_MULTI
-    if (rx_sleep && have_cycle && poll_gap_min > RX_WAKE_US + 100u && (int32_t)(t_last_poll + poll_gap_min - RX_WAKE_US - now_us()) > 60) {
-      rx_defer_at = rx_wake_at = t_last_poll + poll_gap_min - RX_WAKE_US;   /* the receiver stays off until then */
+    /* No later than the cycle the dongle announces (period/50 rounds down: early, never late): cycles that vary
+       from one to the next average out in poll_gap_min and could leave it long. */
+    const uint32_t gap = poll_gap_min < period_us ? poll_gap_min : period_us;
+    if (rx_sleep && have_cycle && gap > RX_WAKE_US + 100u && (int32_t)(t_last_poll + gap - RX_WAKE_US - now_us()) > 60) {
+      rx_defer_at = rx_wake_at = t_last_poll + gap - RX_WAKE_US;   /* the receiver stays off until then */
       rx_sleeps++; rx_sleep_us += rx_defer_at - now_us();
     }
 #endif
@@ -2231,10 +2235,16 @@ static void fake_poll(void)
 /* CPU sleep (air 'W' [5]): the loop only polls events, so between them the CPU waits for one (WFE) instead
    of spinning. RADIO, SPIS1 and TIMER0 CC[2] set their interrupts pending (not enabled in the NVIC: no
    handlers) and SEVONPEND turns that into a wake; CC[2] wakes it at least every IDLE_MAX_US for everything
-   the loop does on time alone (watchdog, timeouts, button and ADC polls, a sleeping receiver's wake). */
+   the loop does on time alone (watchdog, timeouts, button and ADC polls, a sleeping receiver's wake).
+   Called after radio_setup (and spis_init), which clear these INTENs. Whatever the bootloader left on goes:
+   an NVIC enable would vector a pended IRQ to no handler, and a PPI channel (pre-set 27: RADIO END ->
+   TIMER0 CAPTURE[2]) would move CC[2], so the WFE never ends (watchdog). */
 #define IDLE_MAX_US 200u
 static void idle_setup(void)
 {
+  NVIC->ICER[0] = NVIC->ICER[1] = 0xFFFFFFFFu;
+  NRF_PPI->CHENCLR = ~(1u << 26);                          /* 26 is ours; 0 is off here (radio_stop) */
+  NRF_TIMER0->INTENCLR = 0xFFFFFFFFu;
   NRF_RADIO->INTENSET = RADIO_INTENSET_ADDRESS_Msk | RADIO_INTENSET_DISABLED_Msk;
   NRF_SPIS1->INTENSET = SPIS_INTENSET_END_Msk | SPIS_INTENSET_ACQUIRED_Msk;
   NRF_TIMER0->INTENSET = TIMER_INTENSET_COMPARE2_Msk;
@@ -2255,9 +2265,11 @@ static void idle_wait(void)
   NVIC_ClearPendingIRQ(TIMER0_IRQn);
   __SEV(); __WFE();                                        /* clear a stale event: the next WFE waits */
   if (NVIC_GetPendingIRQ(RADIO_IRQn) || NVIC_GetPendingIRQ(SPIM1_SPIS1_TWIM1_TWIS1_SPI1_TWI1_IRQn) ||
+      NRF_TIMER0->EVENTS_COMPARE[2] ||
       NRF_RADIO->EVENTS_ADDRESS || NRF_RADIO->EVENTS_DISABLED || NRF_SPIS1->EVENTS_ACQUIRED || NRF_SPIS1->EVENTS_END)
     return;                                                /* (one came meanwhile: its wake was taken above) */
   __WFE();
+  __NOP(); __NOP(); __NOP(); __NOP();                      /* nRF52832 anomaly 220: no RAM write right after a wake */
 }
 #else
 static void idle_setup(void) {}
@@ -2273,7 +2285,6 @@ int main(void)
   boot_count();
   wdt_start();
   timer_init();
-  idle_setup();
 #ifdef DML_FAKE
   fake_init();
 #else
@@ -2293,7 +2304,7 @@ int main(void)
     spis_kick();                                           /* a reply queued on an idle bus: raise ATTN now */
 #endif
     if (!link_enabled && !safe_mode && !link_safe_request && !link_sleep && !(stg_open && !stg_air) && now_us() - t0 > 1000000) {
-      radio_setup(); link_enabled = 1; go_unjoined();
+      radio_setup(); idle_setup(); link_enabled = 1; go_unjoined();
     }
     if (link_enabled && ((stg_open && !stg_air) || link_safe_request || link_sleep)) { /* updating / safe / asleep */
       radio_stop(); link_enabled = 0; joined = 0;

@@ -49,6 +49,11 @@ class LighthouseDirect {
   // Blind (no light for kBlindAfter s): velocity capped at kBlindMaxSpeed m/s and faded with
   // the time constant kBlindFade s (see ImuUpdate).
   static constexpr double kBlindAfter = 0.1, kBlindMaxSpeed = 6.0, kBlindFade = 0.2;
+  // Still (gyro under kStillGyro rad/s and |accel| within kStillAccel m/s/s of 1 g for kStillAfter s): the
+  // velocity and acceleration fade with kStillFade s (see ImuUpdate).
+  static constexpr double kStillGyro = 0.12, kStillAccel = 0.4, kStillAfter = 0.25, kStillFade = 0.05;
+  static constexpr double kImpactAccel = 40;  // m/s2, gravity removed: a clipped landing that stops a tracker
+  static constexpr double kImuGapReset = 0.75;  // s of IMU silence while tracking: reacquire (radio gaps reach ~0.5 s)
   explicit LighthouseDirect(TrackedObjectModel model, double opticalTimeout = 0.5);
   // Not stock, off by default (the oracle tests compare against the original):
   // multi-start acquisition (solver::SolveMultiStart) and per-row innovation gating
@@ -94,6 +99,7 @@ class LighthouseDirect {
   // Time between sweeps of the bases seen (1/60 stock; N/60 for a lhbs multi-station
   // slave): advancing on the IMU alone waits at least this long for light.
   void SetSweepInterval(double seconds) { sweepInterval_ = seconds; }
+  void SetImpactStops(bool on) { impactStops_ = on; }  // trackers: see PredictNow
   std::optional<TrackedPose> Pose() const;
   // Not stock: the filter state carried forward through the IMU samples queued
   // since its last update (strapdown with the filter's own biases, scales, IMU
@@ -120,6 +126,7 @@ class LighthouseDirect {
   double LastOpticalTime() const { return lastOpticalTime_; }
   size_t PrimarySwitches() const { return primarySwitches_; }
   size_t SecondaryBases() const { return secondaryBases_; }
+  size_t FallbackSolves() const { return fallbackSolves_; }  // leave-one-out and multi-start runs
   uint32_t Counters() const { return filter_.flags; }
   // Process the buffered IMU prefix before a measurement time without adding a
   // measurement; useful to independently verify prediction/update scheduling.
@@ -194,7 +201,10 @@ class LighthouseDirect {
   uint32_t slots_[4]{};
   double slotUsed_[4] = {-1e300, -1e300, -1e300, -1e300};  // SlotToGiveUp: or when the base got the slot
   double time_ = 0, lastOpticalTime_ = 0, opticalTimeout_ = 0.5;
+  double imuGap_ = 0;
+  double stillSince_ = -1;  // device time the IMU went still, -1 moving  // the IMU went silent this long while tracking (s): HealthCheck resets
   bool swing_ = false;
+  bool impactStops_ = false;
   bool imuDisabled_ = false;
   double accelClippedAt_ = -1e300;  // the last sample with an accelerometer axis clipped
   double violentUntil_ = -1e300;  // IMU calibration held until (freezeImuCalibration)
@@ -211,6 +221,8 @@ class LighthouseDirect {
   std::optional<double> observedTime_;
   uint64_t bootstrapAttempts_ = 0;
   std::map<uint32_t, double> lastMultiStart_, multiStartWait_;  // per base
+  std::map<uint32_t, double> lastLeaveOneOut_, leaveOneOutWait_;  // per base
+  size_t fallbackSolves_ = 0;
   bool multiStart_ = false;  // SetImprovements
   double diameter_ = 0, radius_ = 0;
   bool calibrationSeen_ = false;  // filter_.flags & 0x100

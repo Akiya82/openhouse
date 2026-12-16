@@ -36,9 +36,10 @@ int NekoVrHubPort(uint16_t vid, uint16_t pid, const std::string& serial, std::st
 // Linux: "1a86:8091"). location: the device's location path ("...#USB(2)#USB(3)") or sysfs dir (".../1-2.3").
 inline int ParseNekoVrHubPort(std::string parent, const std::string& location) {
   for (auto& c : parent) c = char(std::toupper(static_cast<unsigned char>(c)));
-  const bool hub = parent == "1A86:8091" || parent == "1A86:809E" || parent == "1A40:0201" ||
+  const bool hub = parent == "1A86:8091" || parent == "1A86:809E" || parent == "1A40:0201" || parent == "1A40:0101" ||
                    parent.rfind("USB\\VID_1A86&PID_8091", 0) == 0 || parent.rfind("USB\\VID_1A86&PID_809E", 0) == 0 ||
-                   parent.rfind("USB\\VID_1A40&PID_0201", 0) == 0;
+                   parent.rfind("USB\\VID_1A40&PID_0201", 0) == 0 ||
+                   parent.rfind("USB\\VID_1A40&PID_0101", 0) == 0;   // Tundra Labs SW dongles (Terminus FE1.1s)
   if (!hub) return 0;
   size_t at = location.rfind("USB(");   // Windows: the last USB(n)
   if (at != std::string::npos) at += 4;

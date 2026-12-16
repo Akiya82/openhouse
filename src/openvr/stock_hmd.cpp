@@ -2,6 +2,7 @@
 
 #include "device_abi.hpp"
 #include "pairing_mailbox.hpp"
+#include "platform/platform.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -201,7 +202,60 @@ std::string SerialOf(const char* path) {
   return Upper(out);
 }
 
-bool StockMayUse(const char* devicePath) {
+// Over HTC's wireless adapter a Vive Pro Eye's mainboard (display, proximity) comes up after
+// its tracking interfaces, and the stock driver tries it only once. Hold those back until it's up.
+constexpr unsigned short kHtcVid = 0x0bb4;
+constexpr unsigned short kHtcWireless = 0x09fe;
+constexpr unsigned short kViveProEyeMainboard = 0x0309;
+constexpr auto kMainboardWait = std::chrono::seconds(5);
+struct MainboardWait {
+  std::chrono::steady_clock::time_point since, lastAsked;
+  bool held = false;
+};
+std::map<std::string, MainboardWait> g_mainboardWait;  // headset interface path -> its wait
+
+bool MainboardReady(const std::string& path) {
+  bool wireless = false, mainboard = false;
+  hid_device_info* list = hid_enumerate(kHtcVid, 0);
+  for (auto* d = list; d; d = d->next) {
+    wireless |= d->product_id == kHtcWireless;
+    mainboard |= d->product_id == kViveProEyeMainboard;
+  }
+  hid_free_enumeration(list);
+  if (!wireless) return true;
+  const auto now = std::chrono::steady_clock::now();
+  std::string message;
+  std::function<void(const std::string&)> log;
+  bool ready = true;
+  {
+    std::lock_guard lock(g_openMutex);
+    auto at = g_mainboardWait.find(path);
+    if (at != g_mainboardWait.end() && now - at->second.lastAsked > std::chrono::seconds(2)) {
+      g_mainboardWait.erase(at);  // gone in between: a new connection
+      at = g_mainboardWait.end();
+    }
+    if (at == g_mainboardWait.end()) at = g_mainboardWait.emplace(path, MainboardWait{now, now}).first;
+    MainboardWait& wait = at->second;
+    wait.lastAsked = now;
+    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(now - wait.since).count();
+    if (!mainboard && now - wait.since < kMainboardWait) {
+      ready = false;
+      if (!wait.held) message = "holding " + path + " back until the headset's mainboard is up";
+      wait.held = true;
+    } else if (wait.held) {
+      message = std::string(mainboard ? "mainboard up" : "no mainboard") + " after " + std::to_string(ms) +
+                " ms; showing " + path;
+      wait.held = false;
+    }
+    if (!message.empty()) log = g_openLog;
+  }
+  if (log) log("stock driver: " + message);
+  return ready;
+}
+
+// `waiting` (optional) is set when the device is the headset's, held back for now.
+bool StockMayUse(const char* devicePath, bool* waiting = nullptr) {
+  if (waiting) *waiting = false;
   if (!devicePath) return true;
   const std::string path = Upper(devicePath);
   if (HexAfter(path, "VID_") != 0x28de) return true;
@@ -213,8 +267,16 @@ bool StockMayUse(const char* devicePath) {
     if (g_allowedHeadsets.count("*")) return true;
   }
   const std::string serial = SerialOf(devicePath);
-  std::lock_guard lock(g_openMutex);
-  return g_allowedHeadsets.count(serial) > 0;
+  bool allowed = false;
+  {
+    std::lock_guard lock(g_openMutex);
+    allowed = g_allowedHeadsets.count(serial) > 0;
+  }
+  if (allowed && !MainboardReady(path)) {
+    if (waiting) *waiting = true;
+    return false;
+  }
+  return allowed;
 }
 
 // Whether interface `index` of the set is hidden; reads its path with the real detail call.
@@ -226,8 +288,9 @@ bool HiddenInterface(HDEVINFO set, PSP_DEVICE_INTERFACE_DATA data) {
   auto* detail = reinterpret_cast<PSP_DEVICE_INTERFACE_DETAIL_DATA_A>(buffer);
   detail->cbSize = sizeof(SP_DEVICE_INTERFACE_DETAIL_DATA_A);
   if (!g_realDetail(set, data, detail, size, nullptr, nullptr)) return false;
-  if (StockMayUse(detail->DevicePath)) return false;
-  LogHidden(detail->DevicePath);
+  bool waiting = false;
+  if (StockMayUse(detail->DevicePath, &waiting)) return false;
+  if (!waiting) LogHidden(detail->DevicePath);
   return true;
 }
 
@@ -283,11 +346,12 @@ hid_device_info* StockEnumerate(unsigned short vid, unsigned short pid) {
   hid_device_info* hidden = nullptr;
   for (hid_device_info** at = &list; *at;) {
     hid_device_info* d = *at;
-    if (!d->path || StockMayUse(d->path)) {
+    bool waiting = false;
+    if (!d->path || StockMayUse(d->path, &waiting)) {
       at = &d->next;
       continue;
     }
-    LogHidden(d->path);
+    if (!waiting) LogHidden(d->path);
     *at = d->next;  // unlinked from what the stock driver sees, freed here
     d->next = hidden;
     hidden = d;
@@ -725,11 +789,15 @@ std::string StockHmd::DefaultPath() {
   const auto u8 = path.u8string();
   return std::string(u8.begin(), u8.end());
 #else
+  // The installer's copy beside us first (openhouse installed into SteamVR); else SteamVR's own
+  // driver where it lives (openhouse installed elsewhere, e.g. /opt/openhouse).
   Dl_info info{};
-  if (!dladdr(reinterpret_cast<void*>(&StockHmd::DefaultPath), &info) || !info.dli_fname) return {};
-  const auto path = std::filesystem::path(info.dli_fname).parent_path() / "driver_lighthouse.so.stock";
-  std::error_code ec;
-  return std::filesystem::exists(path, ec) ? path.string() : std::string();
+  if (dladdr(reinterpret_cast<void*>(&StockHmd::DefaultPath), &info) && info.dli_fname) {
+    const auto path = std::filesystem::path(info.dli_fname).parent_path() / "driver_lighthouse.so.stock";
+    std::error_code ec;
+    if (std::filesystem::exists(path, ec)) return path.string();
+  }
+  return lh::platform::FindStockDriver(lh::platform::SteamVRDirectory());
 #endif
 }
 

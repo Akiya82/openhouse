@@ -585,7 +585,7 @@ bool SessionImpl::Start(std::string* error) {
     usb::UsbTransportOptions o;
     o.steamLighthouseConfigDir = options_.steamConfigDir;
     o.capturePath = options_.capturePath;
-    o.recentCaptureDir = options_.replayPath.empty() ? options_.recentCaptureDir : std::string();
+    o.recentCapture = options_.replayPath.empty() && options_.recentCapture;
     o.radioImageDir = options_.radioImageDir;
     o.autoRadioUpdate = options_.autoRadioUpdate;
     o.onCommandResult = [this](const usb::DeviceCommandResult& result) {
@@ -857,6 +857,7 @@ bool SessionImpl::SetUpDevice(const DeviceId& id, const std::string& config) {
     d.tracker->SetSmoothing(smoothPosition_, smoothRotation_);
     d.tracker->SetReportAcceleration(reportAcceleration_);
     d.tracker->SetHoldStill(d.info.role != DeviceRole::Hmd);  // a still head must not freeze the view
+    d.tracker->SetImpactStops(d.info.role == DeviceRole::Tracker);
     if (disableImuDevices_.count(id)) {
       d.tracker->SetImuDisabled(true);
       Emit(SessionEventType::Log, id, id + ": IMU disabled (optical-only mode via disableImuDevices)", LogLevel::Info);
@@ -1834,7 +1835,7 @@ SessionSnapshot SessionImpl::Snapshot() const {
     s.seen = b.seen;
     s.mode = b.dynamic.mode;
     // lhbs multi channels are its slot (1-4 on the display), stock ones A, b, c.
-    s.lh2 = b.dynamic.sobChannel >= 0;
+    s.lh2 = b.dynamic.sobChannel >= 0 || (b.config.valid && b.config.model != 1);
     s.channelObservedAt = b.channelObservedAt;
     if (b.dynamic.sobChannel >= 0) s.channel = std::to_string(b.dynamic.sobChannel + 1);  // LH2: 1-16
     else if (b.dynamic.multiSlot >= 0) s.channel = std::to_string(b.dynamic.multiSlot + 1);

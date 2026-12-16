@@ -1012,7 +1012,7 @@ msgid "%s\n%d of %d devices on\nFirmware %04X"
 msgstr ""
 
 #: apps/openhouse-overlay/ui.cpp:1615
-msgid "Pairing on the NekoVR Receiver"
+msgid "Pairing on the Multi Receiver"
 msgstr ""
 
 #: apps/openhouse-overlay/ui.cpp:1618

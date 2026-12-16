@@ -2,69 +2,69 @@ msgid ""
 msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 
-#: apps/doorman-dongle-manager/dongle.cpp:113
+#: apps/doorman-dongle-manager/dongle.cpp:117
 msgid "Name saved on the dongle"
 msgstr ""
 
-#: apps/doorman-dongle-manager/dongle.cpp:113
+#: apps/doorman-dongle-manager/dongle.cpp:117
 msgid "the dongle didn't take the name"
 msgstr ""
 
-#: apps/doorman-dongle-manager/dongle.cpp:870
+#: apps/doorman-dongle-manager/dongle.cpp:874
 msgid "the repeater didn't answer (update its firmware by cable once)"
 msgstr ""
 
-#: apps/doorman-dongle-manager/dongle.cpp:897
+#: apps/doorman-dongle-manager/dongle.cpp:901
 msgid "the new firmware didn't check out; it keeps its firmware"
 msgstr ""
 
-#: apps/doorman-dongle-manager/dongle.cpp:898
+#: apps/doorman-dongle-manager/dongle.cpp:902
 msgid "Done: the repeater restarts with the new firmware"
 msgstr ""
 
-#: apps/doorman-dongle-manager/dongle.cpp:1010
+#: apps/doorman-dongle-manager/dongle.cpp:1014
 msgid "Pairing stopped"
 msgstr ""
 
-#: apps/doorman-dongle-manager/dongle.cpp:1045
+#: apps/doorman-dongle-manager/dongle.cpp:1049
 msgid "Unpaired"
 msgstr ""
 
-#: apps/doorman-dongle-manager/dongle.cpp:1069
+#: apps/doorman-dongle-manager/dongle.cpp:1073
 msgid "Renamed"
 msgstr ""
 
-#: apps/doorman-dongle-manager/dongle.cpp:1077
+#: apps/doorman-dongle-manager/dongle.cpp:1081
 msgid "Every slot unpaired"
 msgstr ""
 
-#: apps/doorman-dongle-manager/dongle.cpp:1077
+#: apps/doorman-dongle-manager/dongle.cpp:1081
 #, c-format
 msgid "Slot %d unpaired"
 msgstr ""
 
-#: apps/doorman-dongle-manager/dongle.cpp:1085
+#: apps/doorman-dongle-manager/dongle.cpp:1089
 #, c-format
 msgid "Power off sent to slot %d"
 msgstr ""
 
-#: apps/doorman-dongle-manager/dongle.cpp:1361
+#: apps/doorman-dongle-manager/dongle.cpp:1379
 msgid "Dongle restarting"
 msgstr ""
 
-#: apps/doorman-dongle-manager/dongle.cpp:1368
+#: apps/doorman-dongle-manager/dongle.cpp:1386
 msgid "Dongle in update mode"
 msgstr ""
 
-#: apps/doorman-dongle-manager/dongle.cpp:1384
+#: apps/doorman-dongle-manager/dongle.cpp:1402
 msgid "writing failed"
 msgstr ""
 
-#: apps/doorman-dongle-manager/dongle.cpp:1388
+#: apps/doorman-dongle-manager/dongle.cpp:1406
 msgid "Done: the dongle restarts with the new firmware"
 msgstr ""
 
-#: apps/doorman-dongle-manager/dongle.cpp:1418
+#: apps/doorman-dongle-manager/dongle.cpp:1436
 msgid "the device didn't answer (is it on?)"
 msgstr ""
 
@@ -1150,7 +1150,7 @@ msgid "Three-way channel split restored"
 msgstr ""
 
 #: apps/doorman-dongle-manager/ui.cpp:2028
-msgid "For a receiver with 4 or more radios carrying devices (NekoVR and similar). Each radio gets 4 channels of its own, but has no spare to drop when Wi-Fi hits one. Needs dongle firmware 0x003A; older dongles keep all 16 channels until updated."
+msgid "For a receiver with 4 or more radios carrying devices (a Multi Receiver). Each radio gets 4 channels of its own, but has no spare to drop when Wi-Fi hits one. Needs dongle firmware 0x003A; older dongles keep all 16 channels until updated."
 msgstr ""
 
 #: apps/doorman-dongle-manager/ui.cpp:2032

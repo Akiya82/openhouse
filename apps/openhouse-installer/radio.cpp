@@ -3,6 +3,7 @@
 #include "common/i18n.hpp"
 #include "common/nordic_dfu.hpp"
 #include "common/valve_radio.hpp"
+#include "transport/usb/hid_list.hpp"
 
 #include <hidapi/hidapi.h>
 #include <nlohmann/json.hpp>
@@ -451,6 +452,14 @@ static bool IndexControllerRadio(uint32_t hwid) {
 // ids. Their radio is a variant of Valve's Index controller radio build (same image layout and entry).
 static bool TundraTracker(uint32_t hwid) { return (hwid >> 28) == 0xf && (hwid & 0xff) == 0x09; }
 
+// The Pimax Dream Air's tracking board has a hardware id in Tundra's range (0xf0000009), so it's told
+// apart by the USB product name. From ListHid: on Windows hidapi gives the interface's name ("IMU").
+static bool PimaxDreamAir(const std::string& serial) {
+  for (const auto& e : lh::usb::ListHid(kValve))
+    if (Narrow(e.serial.c_str()) == serial && e.product.rfind(L"Pimax Dream Air", 0) == 0) return true;
+  return false;
+}
+
 RadioModel ModelFor(uint32_t hwid) {
   struct Known { uint32_t hwid; const char* name; RadioFamily family; };
   static const Known kKnown[] = {
@@ -621,6 +630,7 @@ std::vector<WiredDevice> FindWiredDevices() {
     if (!w.model.known) w.model.family = w.pid == kWired2 ? RadioFamily::Newer : RadioFamily::Tracker10;
     // A headset (Index, Beyond...) is on 28de:2300 too: never listed.
     if (w.model.family == RadioFamily::Unsupported && w.model.known) continue;
+    if (TundraTracker(w.model.hwid) && PimaxDreamAir(w.serial)) continue;
     out.push_back(w);
   }
   hid_free_enumeration(list);
@@ -921,7 +931,11 @@ std::vector<NekoVrRadio> FindNekoVrRadios(const std::vector<std::string>& stock,
     add(kValve, kWatchmanV2, r);
   }
   for (const auto& serial : bootloaders) {
-    if (serial.size() < 4 || serial.compare(serial.size() - 4, 4, "-RYB") != 0) continue;
+    // Tundra SW radios keep their app's "<chip>-<n>YX" serial in the bootloader instead of "-RYB".
+    const bool ryb = serial.size() >= 4 && serial.compare(serial.size() - 4, 4, "-RYB") == 0;
+    const bool nyx = serial.size() >= 4 && serial[serial.size() - 4] == '-' &&
+                     std::isdigit(static_cast<unsigned char>(serial[serial.size() - 3])) && serial.compare(serial.size() - 2, 2, "YX") == 0;
+    if (!ryb && !nyx) continue;
     NekoVrRadio r;
     r.serial = serial;
     r.state = NekoVrRadio::State::Bootloader;

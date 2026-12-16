@@ -1,6 +1,7 @@
 #include <cstdarg>
 #include <array>
 #include "usb_transport.hpp"
+#include "common/thread_priority.hpp"
 #include "hid_list.hpp"
 
 #include <mutex>
@@ -497,7 +498,7 @@ bool UsbTransport::Start() {
     Log(LogLevel::Error, "cannot open capture %s\n", opts_.capturePath.c_str());
     return false;
   }
-  capture_.SetRecent(opts_.recentCaptureDir, 60, 6);  // 5-6 minutes
+  capture_.SetRecent(opts_.recentCapture ? 60 : 0, 6);  // 5-6 minutes
   nextEp_ = 0;
   stop_ = false;
   {
@@ -1175,7 +1176,16 @@ void UsbTransport::Run() {
   struct Rep { unsigned char buf[64]; int n; double t; };
   Rep reps[10];
   healthFrom_ = lastPass_ = 0;
+  const std::string priority = RaiseThreadPriority(ThreadPriority::Realtime);
+  bool priorityLogged = false;
   while (!stop_) {
+    if (!priorityLogged) {   // the decoding thread's too, once it has set its own
+      const std::string decoding = decoder_.Priority();
+      if (!decoding.empty() || !decoder_.Threaded()) {
+        Log(LogLevel::Info, "thread priority: reads %s, tracking %s\n", priority.c_str(), decoding.empty() ? "inline" : decoding.c_str());
+        priorityLogged = true;
+      }
+    }
     const double passStart = HostNow();
     TrackHealth(passStart);
     if (havePending_) {
@@ -1390,7 +1400,7 @@ void UsbTransport::Run() {
         }
       }
       // A receiver whose device went silent (a USB stall on a headset's hub left Index controllers
-      // dead until a dongle reset, #211): keepalive it as stock does, then reopen it as one with no device.
+      // dead until a dongle reset): keepalive it as stock does, then reopen it as one with no device.
       // Bluetooth-mode receivers get no Valve data by design; closing one would forget it for set_radio_mode_valve.
       bool liveElsewhere = false;
       if (!o.disconnected && !o.bluetooth && o.lastData > 0 &&

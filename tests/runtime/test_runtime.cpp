@@ -610,6 +610,23 @@ TEST(RoomMap, LevelSettlesOnceItStopsChanging) {
   EXPECT_TRUE(imported.LevelSettled());
 }
 
+TEST(RoomMap, KeepsA2StationsChannelAcrossARestart) {
+  RoomMap room;
+  BaseConfig config = Config(7);
+  config.hardwareVersion = 15;
+  config.model = 2;
+  BaseDynamicState dynamic;
+  dynamic.sobChannel = 4;
+  room.OnBaseSeen(config, dynamic);
+  room.OnBaseSeen(config, {});  // seen again without a channel: the last one is kept
+  const std::string path = ::testing::TempDir() + "sob_channel_room.json";
+  ASSERT_TRUE(room.Save(path));
+  RoomMap restarted;
+  ASSERT_TRUE(restarted.Load(path));
+  ASSERT_TRUE(restarted.KnownConfigs().count(7));
+  EXPECT_EQ(restarted.KnownConfigs().at(7).second.sobChannel, 4);
+}
+
 TEST(RoomMap, LearnsRefinesAndRelearnsBases) {
   RoomMap room;
   room.OnBaseSeen(Config(1), {});

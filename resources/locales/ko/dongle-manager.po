@@ -13,69 +13,69 @@ msgstr ""
 "X-Language-Name: 한국어\n"
 "X-Generator: Poedit 3.10\n"
 
-#: apps/doorman-dongle-manager/dongle.cpp:113
+#: apps/doorman-dongle-manager/dongle.cpp:117
 msgid "Name saved on the dongle"
 msgstr "동글에 이름을 저장했습니다"
 
-#: apps/doorman-dongle-manager/dongle.cpp:113
+#: apps/doorman-dongle-manager/dongle.cpp:117
 msgid "the dongle didn't take the name"
 msgstr "동글이 이름을 받아들이지 않았습니다"
 
-#: apps/doorman-dongle-manager/dongle.cpp:870
+#: apps/doorman-dongle-manager/dongle.cpp:874
 msgid "the repeater didn't answer (update its firmware by cable once)"
 msgstr "리피터가 응답하지 않았습니다 (케이블로 펌웨어를 한 번 업데이트하세요)"
 
-#: apps/doorman-dongle-manager/dongle.cpp:897
+#: apps/doorman-dongle-manager/dongle.cpp:901
 msgid "the new firmware didn't check out; it keeps its firmware"
 msgstr "새 펌웨어 검증에 실패했습니다. 기존 펌웨어를 유지합니다"
 
-#: apps/doorman-dongle-manager/dongle.cpp:898
+#: apps/doorman-dongle-manager/dongle.cpp:902
 msgid "Done: the repeater restarts with the new firmware"
 msgstr "완료: 리피터가 새 펌웨어로 재시작합니다"
 
-#: apps/doorman-dongle-manager/dongle.cpp:1010
+#: apps/doorman-dongle-manager/dongle.cpp:1014
 msgid "Pairing stopped"
 msgstr "페어링 중지됨"
 
-#: apps/doorman-dongle-manager/dongle.cpp:1045
+#: apps/doorman-dongle-manager/dongle.cpp:1049
 msgid "Unpaired"
 msgstr "페어링 해제됨"
 
-#: apps/doorman-dongle-manager/dongle.cpp:1069
+#: apps/doorman-dongle-manager/dongle.cpp:1073
 msgid "Renamed"
 msgstr "이름 바뀜"
 
-#: apps/doorman-dongle-manager/dongle.cpp:1077
+#: apps/doorman-dongle-manager/dongle.cpp:1081
 msgid "Every slot unpaired"
 msgstr "모든 슬롯 페어링 해제됨"
 
-#: apps/doorman-dongle-manager/dongle.cpp:1077
+#: apps/doorman-dongle-manager/dongle.cpp:1081
 #, c-format
 msgid "Slot %d unpaired"
 msgstr "슬롯 %d 페어링 해제됨"
 
-#: apps/doorman-dongle-manager/dongle.cpp:1085
+#: apps/doorman-dongle-manager/dongle.cpp:1089
 #, c-format
 msgid "Power off sent to slot %d"
 msgstr "슬롯 %d에 전원 끄기를 보냈습니다"
 
-#: apps/doorman-dongle-manager/dongle.cpp:1361
+#: apps/doorman-dongle-manager/dongle.cpp:1379
 msgid "Dongle restarting"
 msgstr "동글 재시작 중"
 
-#: apps/doorman-dongle-manager/dongle.cpp:1368
+#: apps/doorman-dongle-manager/dongle.cpp:1386
 msgid "Dongle in update mode"
 msgstr "동글 업데이트 모드"
 
-#: apps/doorman-dongle-manager/dongle.cpp:1384
+#: apps/doorman-dongle-manager/dongle.cpp:1402
 msgid "writing failed"
 msgstr "쓰기 실패"
 
-#: apps/doorman-dongle-manager/dongle.cpp:1388
+#: apps/doorman-dongle-manager/dongle.cpp:1406
 msgid "Done: the dongle restarts with the new firmware"
 msgstr "완료: 동글이 새 펌웨어로 재시작합니다"
 
-#: apps/doorman-dongle-manager/dongle.cpp:1418
+#: apps/doorman-dongle-manager/dongle.cpp:1436
 msgid "the device didn't answer (is it on?)"
 msgstr "기기가 응답하지 않았습니다 (켜져 있나요?)"
 
@@ -1161,8 +1161,8 @@ msgid "Three-way channel split restored"
 msgstr "3분할 채널로 복원됨"
 
 #: apps/doorman-dongle-manager/ui.cpp:2028
-msgid "For a receiver with 4 or more radios carrying devices (NekoVR and similar). Each radio gets 4 channels of its own, but has no spare to drop when Wi-Fi hits one. Needs dongle firmware 0x003A; older dongles keep all 16 channels until updated."
-msgstr "기기가 연결된 라디오가 4개 이상인 리시버용 (NekoVR 등). 각 라디오가 전용 채널 4개를 받지만, Wi-Fi가 겹쳐도 뺄 여유 채널이 없습니다. 동글 펌웨어 0x003A가 필요하며, 이전 동글은 업데이트될 때까지 16채널을 모두 사용합니다."
+msgid "For a receiver with 4 or more radios carrying devices (a Multi Receiver). Each radio gets 4 channels of its own, but has no spare to drop when Wi-Fi hits one. Needs dongle firmware 0x003A; older dongles keep all 16 channels until updated."
+msgstr "기기가 연결된 라디오가 4개 이상인 리시버용 (Multi Receiver). 각 라디오가 전용 채널 4개를 받지만, Wi-Fi가 겹쳐도 뺄 여유 채널이 없습니다. 동글 펌웨어 0x003A가 필요하며, 이전 동글은 업데이트될 때까지 16채널을 모두 사용합니다."
 
 #: apps/doorman-dongle-manager/ui.cpp:2032
 #, c-format

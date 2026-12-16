@@ -38,8 +38,11 @@ Eigen::Isometry3d PoseFromJson(const json& j) {
 }
 
 json ConfigJson(const BaseConfig& c, const BaseDynamicState& d) {
-  return {{"serial", c.serial}, {"calibration", c.cal}, {"hardwareVersion", c.hardwareVersion},
-          {"ootxVersion", c.ootxVersion}, {"gravity", d.accelDir}, {"resetCount", d.sysUnlockCount}, {"mode", d.mode}};
+  json j = {{"serial", c.serial}, {"calibration", c.cal}, {"hardwareVersion", c.hardwareVersion},
+            {"ootxVersion", c.ootxVersion}, {"gravity", d.accelDir}, {"resetCount", d.sysUnlockCount}, {"mode", d.mode}};
+  // A 2.0 station's channel: its light is named at start, before its identity comes in again.
+  if (d.sobChannel >= 0) j["sobChannel"] = d.sobChannel;
+  return j;
 }
 
 double Angle(const Eigen::Matrix3d& a, const Eigen::Matrix3d& b) {
@@ -155,6 +158,7 @@ bool RoomMap::Load(const std::string& path, std::string* error) {
         if (c.contains("gravity")) dynamic.accelDir = c.at("gravity").get<std::array<float, 3>>();
         dynamic.sysUnlockCount = c.value("resetCount", uint8_t(0));
         dynamic.mode = c.value("mode", 0);
+        dynamic.sobChannel = c.value("sobChannel", -1);
         if (config.cal.size() == 14) configs[config.serial] = {config, dynamic};
         if (c.contains("ootxFrame")) {
           std::vector<uint8_t> frame;
@@ -359,7 +363,9 @@ void RoomMap::OnBaseSeen(const BaseConfig& config, const BaseDynamicState& dynam
   const uint32_t serial = config.serial;
   if (Conflicted(serial)) return;
   const auto previousConfig = configs_.find(serial);
-  if (previousConfig == configs_.end() || previousConfig->second.first.cal != config.cal) dirty_ = true;
+  if (previousConfig == configs_.end() || previousConfig->second.first.cal != config.cal ||
+      (dynamic.sobChannel >= 0 && previousConfig->second.second.sobChannel != dynamic.sobChannel))
+    dirty_ = true;
   const bool firstSighting = !seenResetCount_.count(serial);
   std::optional<Eigen::Vector3d> saved;  // the gravity this base had when the room was saved
   if (firstSighting && previousConfig != configs_.end()) {
@@ -369,7 +375,9 @@ void RoomMap::OnBaseSeen(const BaseConfig& config, const BaseDynamicState& dynam
       if (!keptGravity_.count(serial)) keptGravity_[serial] = g;
     }
   }
+  const int lastChannel = previousConfig != configs_.end() ? previousConfig->second.second.sobChannel : -1;
   configs_[serial] = {config, dynamic};
+  if (dynamic.sobChannel < 0) configs_[serial].second.sobChannel = lastChannel;  // seen without one: keep the last
   const int resetCount = dynamic.sysUnlockCount;
   seenResetCount_[serial] = resetCount;
   CheckAccel(serial, dynamic, saved ? &*saved : nullptr);

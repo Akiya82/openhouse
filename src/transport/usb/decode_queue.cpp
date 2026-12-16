@@ -2,6 +2,7 @@
 #include <cstring>
 
 #include "usb_transport.hpp"
+#include "common/thread_priority.hpp"
 
 namespace lh::usb {
 namespace {
@@ -128,6 +129,11 @@ void DecodeQueue::Publish(const std::set<uint16_t>& touched) {
 }
 
 void DecodeQueue::Main() {
+  {
+    const std::string got = RaiseThreadPriority(ThreadPriority::High);
+    std::lock_guard lock(mutex_);
+    priority_ = got;
+  }
   std::vector<Item> batch;
   std::set<uint16_t> touched;
   for (;;) {

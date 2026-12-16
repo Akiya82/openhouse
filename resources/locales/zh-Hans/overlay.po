@@ -1015,8 +1015,8 @@ msgid "%s\n%d of %d devices on\nFirmware %04X"
 msgstr "%s\n%d / %d 个设备开启\n固件 %04X"
 
 #: apps/openhouse-overlay/ui.cpp:1615
-msgid "Pairing on the NekoVR Receiver"
-msgstr "正在 NekoVR Receiver 上配对"
+msgid "Pairing on the Multi Receiver"
+msgstr "正在 Multi Receiver 上配对"
 
 #: apps/openhouse-overlay/ui.cpp:1618
 msgid "Firmware needs an update"

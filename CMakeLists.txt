@@ -73,7 +73,8 @@ find_package(Threads REQUIRED)
 
 # ---- tracking: no hardware dependencies ---------------------------------------
 # ---- lh_common: what every layer shares (log levels) ---------------------------
-add_library(lh_common STATIC src/runtime/log_level.cpp src/common/net.cpp src/common/host_load.cpp)
+add_library(lh_common STATIC src/runtime/log_level.cpp src/common/net.cpp src/common/host_load.cpp src/common/thread_priority.cpp)
+target_link_libraries(lh_common PRIVATE ${CMAKE_DL_LIBS})
 # Translations for the apps (src/common/i18n.hpp): resources/locales/<lang>/*.po, embedded.
 file(GLOB LH_LOCALE_CATALOGS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/resources/locales/*/*.po")
 set(LH_LOCALES_CPP "${CMAKE_CURRENT_BINARY_DIR}/generated/locales_embedded.cpp")
@@ -427,7 +428,7 @@ if(LH_BUILD_VIEWER)
                    apps/openhouse-installer/system.cpp apps/openhouse-installer/driver_install.cpp
                    apps/openhouse-installer/drives.cpp apps/openhouse-installer/radio.cpp
                    apps/openhouse-installer/device_type.cpp apps/openhouse-installer/self_update.cpp apps/openhouse-installer/shortcuts.cpp
-                   src/common/nordic_dfu.cpp src/common/valve_radio.cpp)
+                   src/common/nordic_dfu.cpp src/common/valve_radio.cpp src/transport/usb/hid_list.cpp)
     target_include_directories(openhouse-installer PRIVATE include src apps/openhouse-overlay)
     # The udev rule it installs (Linux), from the one file the Nix package installs too.
     file(READ "${CMAKE_SOURCE_DIR}/cmake/linux/60-openhouse.rules" LH_UDEV_RULES)
@@ -437,7 +438,7 @@ if(LH_BUILD_VIEWER)
     target_include_directories(openhouse-installer PRIVATE "${CMAKE_BINARY_DIR}/generated")
     target_link_libraries(openhouse-installer PRIVATE lh_ui_fonts ${LH_HIDAPI_TARGET} nlohmann_json::nlohmann_json ZLIB::ZLIB)
     if(WIN32)
-      target_link_libraries(openhouse-installer PRIVATE shell32 ole32 uuid setupapi cfgmgr32 winhttp)
+      target_link_libraries(openhouse-installer PRIVATE shell32 ole32 uuid setupapi cfgmgr32 winhttp hid)
     else()
       target_link_options(openhouse-installer PRIVATE -static-libstdc++ -static-libgcc)
     endif()

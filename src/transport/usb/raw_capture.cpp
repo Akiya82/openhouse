@@ -2,6 +2,7 @@
 
 #include <zlib.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <filesystem>
@@ -47,13 +48,93 @@ std::string EndpointRecord(const EndpointInfo& e) {
 }
 }  // namespace
 
+// A gzip member compressed into memory as it's written (level 1, as the files).
+struct RawCaptureWriter::Segment {
+  z_stream z{};
+  std::string out;
+  bool ok = false;
+  Segment() { ok = deflateInit2(&z, 1, Z_DEFLATED, 15 + 16, 8, Z_DEFAULT_STRATEGY) == Z_OK; }
+  ~Segment() { if (ok) deflateEnd(&z); }
+  void Deflate(const void* data, size_t n, int flush) {
+    if (!ok) return;
+    z.next_in = reinterpret_cast<Bytef*>(const_cast<void*>(data));
+    z.avail_in = uInt(n);
+    do {
+      const size_t at = out.size();
+      const size_t room = std::max<size_t>(n / 2 + 64, 16384);
+      if (out.capacity() < at + room) out.reserve(std::max(out.capacity() * 2, at + room));
+      out.resize(at + room);
+      z.next_out = reinterpret_cast<Bytef*>(out.data() + at);
+      z.avail_out = uInt(room);
+      const int r = deflate(&z, flush);
+      out.resize(at + room - z.avail_out);
+      if (r == Z_STREAM_ERROR) { ok = false; return; }
+      if (flush == Z_FINISH ? r == Z_STREAM_END : z.avail_out != 0) break;
+    } while (true);
+  }
+  void Put(const void* data, size_t n) { Deflate(data, n, Z_NO_FLUSH); }
+  std::string Finish() {
+    Deflate(nullptr, 0, Z_FINISH);
+    return ok ? std::move(out) : std::string();
+  }
+};
+
 RawCaptureWriter::File::~File() {
   if (gz) gzclose(gzFile(gz));
 }
 
+RawCaptureWriter::RawCaptureWriter() : thread_([this] { Run(); }) {}
+
 RawCaptureWriter::~RawCaptureWriter() {
   Close();
-  SetRecent("");
+  SetRecent(0);
+  {
+    std::lock_guard l(queueMutex_);
+    stop_ = true;
+  }
+  queueCv_.notify_all();
+  thread_.join();
+}
+
+void RawCaptureWriter::Run() {
+  std::vector<Item> batch;
+  std::unique_lock l(queueMutex_);
+  while (true) {
+    queueCv_.wait(l, [&] { return stop_ || !queue_.empty(); });
+    if (queue_.empty()) return;  // stopping, all written
+    batch.swap(queue_);
+    queuedBytes_ = 0;
+    busy_ = true;
+    l.unlock();
+    {
+      std::lock_guard w(mutex_);
+      for (auto& item : batch) Apply(item);
+    }
+    batch.clear();
+    l.lock();
+    busy_ = false;
+    drainedCv_.notify_all();
+  }
+}
+
+void RawCaptureWriter::Drain() {
+  std::unique_lock l(queueMutex_);
+  drainedCv_.wait(l, [&] { return queue_.empty() && !busy_; });
+}
+
+void RawCaptureWriter::Apply(Item& item) {
+  if (item.endpoint) {
+    endpoints_[item.e.ep] = item.e;
+    const std::string r = EndpointRecord(item.e);
+    if (main_) Put(*main_, r.data(), r.size());
+    if (recent_) recent_->Put(r.data(), r.size());
+    return;
+  }
+  if (!main_ && recentSeconds_ <= 0) return;
+  const double t = item.hostTime;
+  if (recentSeconds_ > 0 && (!recent_ || t - recentStart_ >= recentSeconds_ || t < recentStart_)) Rotate(t);
+  if (main_) Put(*main_, item.record.data(), item.record.size());
+  if (recent_) recent_->Put(item.record.data(), item.record.size());
 }
 
 bool RawCaptureWriter::IsOpen() const {
@@ -64,11 +145,6 @@ bool RawCaptureWriter::IsOpen() const {
 void RawCaptureWriter::Put(File& f, const void* data, size_t n) {
   if (!f.gz) return;
   if (gzwrite(gzFile(f.gz), data, unsigned(n)) != int(n)) failed_ = true;
-}
-
-void RawCaptureWriter::PutEndpoint(File& f, const EndpointInfo& e) {
-  const std::string r = EndpointRecord(e);
-  Put(f, r.data(), r.size());
 }
 
 bool RawCaptureWriter::Open(const std::string& path) {
@@ -82,91 +158,101 @@ bool RawCaptureWriter::Open(const std::string& path) {
   Put(*f, kMagic, 8);
   if (failed_) return false;
   main_ = std::move(f);
+  active_ = true;
   return true;
 }
 
 void RawCaptureWriter::Close() {
+  Drain();
   std::lock_guard lock(mutex_);
   if (main_ && main_->gz && gzclose(gzFile(main_->gz)) != Z_OK) failed_ = true;
   if (main_) main_->gz = nullptr;
   main_.reset();
+  active_ = recentSeconds_ > 0;
 }
 
+// Endpoints are always queued (kept for the recent segments and a file opened later), never dropped.
 void RawCaptureWriter::WriteEndpoint(const EndpointInfo& e) {
-  std::lock_guard lock(mutex_);
-  endpoints_[e.ep] = e;
-  if (main_) PutEndpoint(*main_, e);
-  if (recent_) PutEndpoint(*recent_, e);
+  Item item;
+  item.endpoint = true;
+  item.e = e;
+  {
+    std::lock_guard l(queueMutex_);
+    queue_.push_back(std::move(item));
+  }
+  queueCv_.notify_one();
 }
 
 void RawCaptureWriter::WriteReport(double hostTime, uint16_t ep, bool last, const uint8_t* data, size_t len) {
-  std::lock_guard lock(mutex_);
-  if (!main_ && recentDir_.empty()) return;
+  if (!active_) return;
   if (len > std::numeric_limits<uint16_t>::max()) { failed_ = true; return; }
-  if (!recentDir_.empty() && (!recent_ || hostTime - recentStart_ >= recentSeconds_ || hostTime < recentStart_)) Rotate(hostTime);
-  std::string r;
+  Item item;
+  item.hostTime = hostTime;
+  std::string& r = item.record;
   r.reserve(len + 16);
   Append<uint8_t>(r, 2);
   Append(r, hostTime); Append(r, ep); Append<uint8_t>(r, last ? 1 : 0); Append<uint16_t>(r, uint16_t(len));
   r.append(reinterpret_cast<const char*>(data), len);
-  if (main_) Put(*main_, r.data(), r.size());
-  if (recent_) Put(*recent_, r.data(), r.size());
-}
-
-// The next recent segment, dropping the oldest past recentKeep_ (under mutex_).
-void RawCaptureWriter::Rotate(double hostTime) {
-  recent_.reset();
-  std::error_code ec;
-  while (int(recentFiles_.size()) >= recentKeep_) {
-    std::filesystem::remove(std::filesystem::u8path(recentFiles_.front()), ec);
-    recentFiles_.pop_front();
+  {
+    std::lock_guard l(queueMutex_);
+    if (queuedBytes_ + r.size() > kMaxQueued) return;  // the writer is that far behind: a hole, not a stall
+    queuedBytes_ += r.size();
+    queue_.push_back(std::move(item));
   }
-  auto f = std::make_unique<File>();
-  f->path = recentDir_ + "/recent-" + std::to_string(recentIndex_++ % (recentKeep_ + 1)) + ".lhraw";
-  f->gz = OpenGz(f->path, "wb1");
-  recentStart_ = hostTime;
-  if (!f->gz) return;  // tried again at the next segment
-  Put(*f, kMagic, 8);
-  for (const auto& [ep, e] : endpoints_) PutEndpoint(*f, e);
-  recentFiles_.push_back(f->path);
-  recent_ = std::move(f);
+  queueCv_.notify_one();
 }
 
-void RawCaptureWriter::SetRecent(const std::string& dir, double seconds, int keep) {
+// The segment being written, finished and kept; the oldest dropped past recentKeep_ (under mutex_).
+void RawCaptureWriter::EndSegment() {
+  if (!recent_) return;
+  std::string done = recent_->Finish();
+  recent_.reset();
+  if (done.empty()) return;
+  recentDone_.push_back(std::make_shared<const std::string>(std::move(done)));
+  while (int(recentDone_.size()) > recentKeep_) recentDone_.pop_front();
+}
+
+// The next recent segment (under mutex_).
+void RawCaptureWriter::Rotate(double hostTime) {
+  EndSegment();
+  // The one being written counts against recentKeep_ too.
+  while (!recentDone_.empty() && int(recentDone_.size()) >= recentKeep_) recentDone_.pop_front();
+  recent_ = std::make_unique<Segment>();
+  recentStart_ = hostTime;
+  recent_->Put(kMagic, 8);
+  for (const auto& [ep, e] : endpoints_) { const std::string r = EndpointRecord(e); recent_->Put(r.data(), r.size()); }
+}
+
+void RawCaptureWriter::SetRecent(double seconds, int keep) {
+  Drain();
   std::lock_guard lock(mutex_);
   recent_.reset();
-  std::error_code ec;
-  for (const auto& p : recentFiles_) std::filesystem::remove(std::filesystem::u8path(p), ec);
-  recentFiles_.clear();
-  recentDir_ = dir;
+  recentDone_.clear();
   recentSeconds_ = seconds;
   recentKeep_ = std::max(keep, 2);
   recentStart_ = -1;
-  if (dir.empty()) return;
-  std::filesystem::create_directories(std::filesystem::u8path(dir), ec);
-  // Leftovers from an earlier run: an older session, not this one.
-  for (const auto& e : std::filesystem::directory_iterator(std::filesystem::u8path(dir), ec))
-    if (e.path().filename().string().rfind("recent-", 0) == 0) std::filesystem::remove(e.path(), ec);
+  active_ = main_ != nullptr || seconds > 0;
 }
 
 bool RawCaptureWriter::SaveRecent(const std::string& path, std::string* error) {
-  std::lock_guard lock(mutex_);
-  if (recentFiles_.empty()) {
-    if (error) *error = "nothing recorded yet";
-    return false;
+  std::vector<std::shared_ptr<const std::string>> segments;
+  Drain();  // what came in before the save is in it
+  {
+    std::lock_guard lock(mutex_);
+    // The segment being written ends here (its gzip member complete), and a fresh one starts, with the
+    // endpoints again; the saved ones stay for the next save.
+    const double start = recentStart_;
+    EndSegment();
+    if (recentDone_.empty()) {
+      if (error) *error = "nothing recorded yet";
+      return false;
+    }
+    segments.assign(recentDone_.begin(), recentDone_.end());
+    if (recentSeconds_ > 0) Rotate(start);
   }
-  // Close the segment being written (its gzip member complete), join them all, start the next one.
-  const double start = recentStart_;
-  recent_.reset();
   std::ofstream out(std::filesystem::u8path(path), std::ios::binary);
-  for (const auto& p : recentFiles_) {
-    std::ifstream in(std::filesystem::u8path(p), std::ios::binary);
-    out << in.rdbuf();
-  }
+  for (const auto& seg : segments) out.write(seg->data(), std::streamsize(seg->size()));
   out.close();
-  // A fresh segment from here (the endpoints again), keeping the ones saved for the next save.
-  recentStart_ = start;
-  Rotate(start);
   if (!out) {
     if (error) *error = "couldn't write " + path;
     return false;

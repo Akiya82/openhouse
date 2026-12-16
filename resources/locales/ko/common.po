@@ -13,20 +13,20 @@ msgstr ""
 "X-Language-Name: 한국어\n"
 "X-Generator: Poedit 3.10\n"
 
-#: apps/doorman-dongle-manager/dongle.cpp:998
-#: apps/doorman-dongle-manager/dongle.cpp:1010
-#: apps/doorman-dongle-manager/dongle.cpp:1045
-#: apps/doorman-dongle-manager/dongle.cpp:1069
+#: apps/doorman-dongle-manager/dongle.cpp:1002
+#: apps/doorman-dongle-manager/dongle.cpp:1014
+#: apps/doorman-dongle-manager/dongle.cpp:1049
+#: apps/doorman-dongle-manager/dongle.cpp:1073
 msgid "the dongle didn't answer"
 msgstr "동글이 응답하지 않았습니다"
 
-#: apps/doorman-dongle-manager/dongle.cpp:1380
-#: apps/openhouse-installer/radio.cpp:834
+#: apps/doorman-dongle-manager/dongle.cpp:1398
+#: apps/openhouse-installer/radio.cpp:844
 msgid "the dongle didn't start the update"
 msgstr "동글이 업데이트를 시작하지 않았습니다"
 
-#: apps/doorman-dongle-manager/dongle.cpp:1387
-#: apps/openhouse-installer/radio.cpp:841
+#: apps/doorman-dongle-manager/dongle.cpp:1405
+#: apps/openhouse-installer/radio.cpp:851
 msgid "the new firmware didn't check out"
 msgstr "새 펌웨어 검증에 실패했습니다"
 
@@ -38,8 +38,8 @@ msgstr "예"
 
 #: apps/doorman-dongle-manager/ui.cpp:154
 #: apps/doorman-dongle-manager/ui.cpp:747
-#: apps/openhouse-installer/ui.cpp:1363
-#: apps/openhouse-installer/ui.cpp:2490
+#: apps/openhouse-installer/ui.cpp:1364
+#: apps/openhouse-installer/ui.cpp:2578
 msgid "Cancel"
 msgstr "취소"
 
@@ -52,7 +52,7 @@ msgstr "비어 있음"
 
 #: apps/doorman-dongle-manager/ui.cpp:439
 #: apps/openhouse-installer/ui.cpp:726
-#: apps/openhouse-installer/ui.cpp:3214
+#: apps/openhouse-installer/ui.cpp:3303
 #: apps/openhouse-updater/ui.cpp:216
 msgid "Doorman Dongle"
 msgstr "Doorman 동글"
@@ -67,7 +67,7 @@ msgstr "무선 모듈 %d"
 
 #: apps/doorman-dongle-manager/ui.cpp:574
 #: apps/doorman-dongle-manager/ui.cpp:593
-#: apps/openhouse-installer/ui.cpp:2965
+#: apps/openhouse-installer/ui.cpp:3054
 #: apps/openhouse-updater/ui.cpp:690
 #, c-format
 msgid "%d radio"
@@ -105,7 +105,7 @@ msgstr "정보"
 #: apps/doorman-dongle-manager/ui.cpp:816
 #: apps/doorman-dongle-manager/ui.cpp:1062
 #: apps/doorman-dongle-manager/ui.cpp:1403
-#: apps/openhouse-installer/ui.cpp:3156
+#: apps/openhouse-installer/ui.cpp:3245
 msgid "Slot"
 msgstr "슬롯"
 
@@ -153,8 +153,8 @@ msgstr "꺼짐"
 
 #: apps/doorman-dongle-manager/ui.cpp:894
 #: apps/doorman-dongle-manager/ui.cpp:3413
-#: apps/openhouse-installer/ui.cpp:3154
-#: apps/openhouse-installer/ui.cpp:3178
+#: apps/openhouse-installer/ui.cpp:3243
+#: apps/openhouse-installer/ui.cpp:3267
 #, c-format
 msgid "Slot %d"
 msgstr "슬롯 %d"
@@ -168,30 +168,30 @@ msgstr "페어링된 기기 없음"
 
 #: apps/doorman-dongle-manager/ui.cpp:967
 #: apps/doorman-dongle-manager/ui.cpp:1107
-#: apps/openhouse-installer/ui.cpp:2230
+#: apps/openhouse-installer/ui.cpp:2320
 #: apps/openhouse-overlay/ui.cpp:766
 msgid "Name"
 msgstr "이름"
 
 #: apps/doorman-dongle-manager/ui.cpp:1045
 #: apps/doorman-dongle-manager/ui.cpp:1315
-#: apps/openhouse-installer/ui.cpp:1795
+#: apps/openhouse-installer/ui.cpp:1796
 msgid "Reading..."
 msgstr "읽는 중..."
 
 #: apps/doorman-dongle-manager/ui.cpp:1064
-#: apps/openhouse-installer/ui.cpp:3158
+#: apps/openhouse-installer/ui.cpp:3247
 #: apps/openhouse-overlay/ui.cpp:601
 #: apps/openhouse-overlay/ui.cpp:729
 msgid "State"
 msgstr "상태"
 
 #: apps/doorman-dongle-manager/ui.cpp:1169
-#: apps/openhouse-installer/ui.cpp:1850
-#: apps/openhouse-installer/ui.cpp:1890
-#: apps/openhouse-installer/ui.cpp:2964
-msgid "NekoVR Receiver"
-msgstr "NekoVR Receiver"
+#: apps/openhouse-installer/ui.cpp:1851
+#: apps/openhouse-installer/ui.cpp:1891
+#: apps/openhouse-installer/ui.cpp:3053
+msgid "Multi Receiver"
+msgstr "Multi Receiver"
 
 #: apps/doorman-dongle-manager/ui.cpp:1212
 #: apps/openhouse-updater/ui.cpp:810
@@ -220,9 +220,9 @@ msgid "Updating..."
 msgstr "업데이트 중..."
 
 #: apps/doorman-dongle-manager/ui.cpp:1376
-#: apps/openhouse-installer/ui.cpp:3078
-#: apps/openhouse-installer/ui.cpp:3100
-#: apps/openhouse-installer/ui.cpp:3107
+#: apps/openhouse-installer/ui.cpp:3167
+#: apps/openhouse-installer/ui.cpp:3189
+#: apps/openhouse-installer/ui.cpp:3196
 msgid "Updated"
 msgstr "업데이트됨"
 
@@ -250,7 +250,7 @@ msgstr "채널"
 #: apps/doorman-dongle-manager/ui.cpp:2126
 #: apps/doorman-dongle-manager/ui.cpp:2826
 #: apps/doorman-dongle-manager/ui.cpp:2884
-#: apps/openhouse-installer/ui.cpp:1386
+#: apps/openhouse-installer/ui.cpp:1387
 #, c-format
 msgid "Failed: %s"
 msgstr "실패: %s"
@@ -280,9 +280,9 @@ msgid "%s failed: %s"
 msgstr "%s 실패: %s"
 
 #: apps/doorman-dongle-manager/ui.cpp:4019
-#: apps/openhouse-installer/ui.cpp:1847
-#: apps/openhouse-installer/ui.cpp:3154
-#: apps/openhouse-installer/ui.cpp:3214
+#: apps/openhouse-installer/ui.cpp:1848
+#: apps/openhouse-installer/ui.cpp:3243
+#: apps/openhouse-installer/ui.cpp:3303
 msgid "Dongle"
 msgstr "동글"
 
@@ -297,97 +297,97 @@ msgid "the radio didn't come up in its bootloader: unplug the receiver, plug it 
 msgstr "무선 모듈이 부트로더 상태로 전환되지 않았습니다. 수신기를 분리했다가 다시 꽂은 뒤 다시 시도하세요"
 
 #: apps/openhouse-installer/ui.cpp:926
-#: apps/openhouse-installer/ui.cpp:2140
-#: apps/openhouse-installer/ui.cpp:2366
-#: apps/openhouse-installer/ui.cpp:2522
+#: apps/openhouse-installer/ui.cpp:2146
+#: apps/openhouse-installer/ui.cpp:2459
+#: apps/openhouse-installer/ui.cpp:2611
 msgid "firmware not found in the firmwares folder"
 msgstr "firmwares 폴더에서 펌웨어를 찾을 수 없습니다"
 
-#: apps/openhouse-installer/ui.cpp:1475
-#: apps/openhouse-installer/ui.cpp:2967
+#: apps/openhouse-installer/ui.cpp:1476
+#: apps/openhouse-installer/ui.cpp:3056
 #: apps/openhouse-overlay/ui.cpp:488
 #: apps/openhouse-overlay/ui.cpp:495
 msgid "Update available"
 msgstr "업데이트 있음"
 
-#: apps/openhouse-installer/ui.cpp:1476
-#: apps/openhouse-installer/ui.cpp:2967
-#: apps/openhouse-installer/ui.cpp:3048
-#: apps/openhouse-installer/ui.cpp:3200
+#: apps/openhouse-installer/ui.cpp:1477
+#: apps/openhouse-installer/ui.cpp:3056
+#: apps/openhouse-installer/ui.cpp:3137
+#: apps/openhouse-installer/ui.cpp:3289
 msgid "Up to date"
 msgstr "최신 버전"
 
-#: apps/openhouse-installer/ui.cpp:1532
+#: apps/openhouse-installer/ui.cpp:1533
 #: apps/openhouse-overlay/ui.cpp:1777
 msgid "Reinstall"
 msgstr "다시 설치"
 
-#: apps/openhouse-installer/ui.cpp:1604
+#: apps/openhouse-installer/ui.cpp:1605
 #: apps/openhouse-overlay/ui.cpp:520
 msgid "Your room and settings are kept"
 msgstr "방과 설정이 유지됩니다"
 
-#: apps/openhouse-installer/ui.cpp:1622
+#: apps/openhouse-installer/ui.cpp:1623
 #: apps/openhouse-overlay/driver_check.cpp:319
 #: apps/openhouse-overlay/ui.cpp:523
 msgid "Uninstall"
 msgstr "제거"
 
-#: apps/openhouse-installer/ui.cpp:1797
+#: apps/openhouse-installer/ui.cpp:1798
 #: apps/openhouse-overlay/ui.cpp:73
 msgid "Controller"
 msgstr "컨트롤러"
 
-#: apps/openhouse-installer/ui.cpp:1797
+#: apps/openhouse-installer/ui.cpp:1798
 #: apps/openhouse-overlay/ui.cpp:73
 msgid "Tracker"
 msgstr "트래커"
 
-#: apps/openhouse-installer/ui.cpp:1864
-#: apps/openhouse-installer/ui.cpp:1876
+#: apps/openhouse-installer/ui.cpp:1865
+#: apps/openhouse-installer/ui.cpp:1877
 #: apps/openhouse-overlay/ui.cpp:1293
 msgid "Wireless"
 msgstr "무선"
 
-#: apps/openhouse-installer/ui.cpp:2186
+#: apps/openhouse-installer/ui.cpp:2271
 #: apps/openhouse-overlay/ui.cpp:1204
 msgid "Kuroshin"
 msgstr "Kuroshin"
 
-#: apps/openhouse-installer/ui.cpp:2953
+#: apps/openhouse-installer/ui.cpp:3042
 #: apps/openhouse-updater/ui.cpp:667
 msgid "Select the dongle"
 msgstr "동글을 선택하세요"
 
-#: apps/openhouse-installer/ui.cpp:2991
+#: apps/openhouse-installer/ui.cpp:3080
 #: apps/openhouse-updater/ui.cpp:634
 msgid "No Doorman Dongles plugged in"
 msgstr "연결된 Doorman 동글이 없습니다"
 
-#: apps/openhouse-installer/ui.cpp:2991
+#: apps/openhouse-installer/ui.cpp:3080
 #: apps/openhouse-updater/ui.cpp:634
 msgid "Looking for dongles..."
 msgstr "동글을 찾는 중..."
 
-#: apps/openhouse-installer/ui.cpp:3035
-#: apps/openhouse-installer/ui.cpp:3050
-#: apps/openhouse-installer/ui.cpp:3095
+#: apps/openhouse-installer/ui.cpp:3124
+#: apps/openhouse-installer/ui.cpp:3139
+#: apps/openhouse-installer/ui.cpp:3184
 #: apps/openhouse-updater/ui.cpp:889
 msgid "Updating"
 msgstr "업데이트 중"
 
-#: apps/openhouse-installer/ui.cpp:3181
+#: apps/openhouse-installer/ui.cpp:3270
 #: apps/openhouse-updater/ui.cpp:261
 msgid "Paired device"
 msgstr "페어링된 기기"
 
-#: apps/openhouse-installer/ui.cpp:3191
+#: apps/openhouse-installer/ui.cpp:3280
 #: apps/openhouse-updater/ui.cpp:897
 msgid "Off, up to date"
 msgstr "꺼짐, 최신 버전"
 
-#: apps/openhouse-installer/ui.cpp:3256
-#: apps/openhouse-installer/ui.cpp:3259
+#: apps/openhouse-installer/ui.cpp:3345
+#: apps/openhouse-installer/ui.cpp:3348
 #: apps/openhouse-updater/ui.cpp:643
 #: apps/openhouse-updater/ui.cpp:646
 msgid "Devices off"
@@ -404,41 +404,41 @@ msgstr "베이스 스테이션 관리"
 msgid "Repeaters"
 msgstr "리피터"
 
-#: src/common/slimevr_flash.hpp:82
+#: src/common/slimevr_flash.hpp:98
 msgid "couldn't determine SoftDevice layout from INFO_UF2.TXT; refusing to flash"
 msgstr "INFO_UF2.TXT에서 SoftDevice 구성을 확인할 수 없어 플래시하지 않았습니다"
 
-#: src/common/slimevr_flash.hpp:88
+#: src/common/slimevr_flash.hpp:104
 msgid "this board has no packaged SoftDevice firmware variant; refusing to flash"
 msgstr "이 보드용 SoftDevice 펌웨어가 패키지에 없어 플래시하지 않았습니다"
 
-#: src/common/slimevr_flash.hpp:89
+#: src/common/slimevr_flash.hpp:105
 msgid "this board has no packaged non-SoftDevice firmware variant; refusing to flash"
 msgstr "이 보드용 비 SoftDevice 펌웨어가 패키지에 없어 플래시하지 않았습니다"
 
-#: src/common/slimevr_flash.hpp:130
-#: src/common/slimevr_flash.hpp:135
+#: src/common/slimevr_flash.hpp:146
+#: src/common/slimevr_flash.hpp:151
 msgid "invalid UF2 image"
 msgstr "잘못된 UF2 이미지"
 
-#: src/common/slimevr_flash.hpp:141
+#: src/common/slimevr_flash.hpp:157
 #, c-format
 msgid "this SoftDevice ends at 0x%X, past the firmware's start (0x%X)"
 msgstr "이 SoftDevice는 0x%X에서 끝나 펌웨어 시작 위치(0x%X)를 넘습니다"
 
-#: src/common/slimevr_flash.hpp:183
+#: src/common/slimevr_flash.hpp:199
 msgid "multiple UF2 bootloaders appeared at once; disconnect other dongles and try again"
 msgstr "여러 UF2 부트로더를 찾았습니다. 다른 동글을 분리하고 다시 시도하세요"
 
-#: src/common/slimevr_flash.hpp:188
+#: src/common/slimevr_flash.hpp:204
 msgid "UF2 bootloader SoC does not match the selected receiver PCB; refusing to flash"
 msgstr "UF2 부트로더의 SoC가 선택한 수신기 PCB와 맞지 않아 플래시하지 않았습니다"
 
-#: src/common/slimevr_flash.hpp:230
+#: src/common/slimevr_flash.hpp:246
 msgid "multiple Nordic DFU bootloaders appeared at once; disconnect other dongles and try again"
 msgstr "여러 Nordic DFU 부트로더를 찾았습니다. 다른 동글을 분리하고 다시 시도하세요"
 
-#: src/common/slimevr_flash.hpp:250
+#: src/common/slimevr_flash.hpp:266
 msgid "couldn't read a USB serial or physical port for this bootloader; refusing to flash because the receiver can't be verified after restart"
 msgstr "이 부트로더의 USB 시리얼이나 물리 포트를 읽을 수 없습니다. 재시작 후 수신기를 확인할 수 없으므로 플래시하지 않았습니다"
 

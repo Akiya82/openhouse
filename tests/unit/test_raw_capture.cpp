@@ -76,10 +76,9 @@ TEST(RawCapture, ReadsUncompressedFiles) {
 // The recent capture: segments of a set length, the oldest dropped, saved as one file that reads like
 // a recording made over that time (each endpoint once, every report in order).
 TEST(RawCapture, RecentCaptureKeepsTheLastSegmentsAndSavesThemAsOne) {
-  const auto dir = (std::filesystem::temp_directory_path() / ("lh-recent-test-" + std::to_string(lh::platform::ProcessId()))).string();
   TemporaryFile saved;
   lh::usb::RawCaptureWriter writer;
-  writer.SetRecent(dir, 10, 3);  // 10 s segments, 3 kept
+  writer.SetRecent(10, 3);  // 10 s segments, 3 kept
   lh::usb::EndpointInfo a;
   a.ep = 1; a.serial = "LHR-A"; a.configJson = "{}";
   writer.WriteEndpoint(a);
@@ -92,9 +91,6 @@ TEST(RawCapture, RecentCaptureKeepsTheLastSegmentsAndSavesThemAsOne) {
     }
     writer.WriteReport(100.0 + i, i >= 25 && i % 2 ? 2 : 1, true, bytes, sizeof bytes);
   }
-  int files = 0;
-  for (const auto& e : std::filesystem::directory_iterator(dir)) files += e.path().filename().string().rfind("recent-", 0) == 0;
-  EXPECT_EQ(files, 3);
   ASSERT_TRUE(writer.SaveRecent(saved.path));
   writer.WriteReport(160.0, 1, true, bytes, sizeof bytes);  // recording goes on after a save
   lh::usb::RawCaptureReader reader;
@@ -105,11 +101,16 @@ TEST(RawCapture, RecentCaptureKeepsTheLastSegmentsAndSavesThemAsOne) {
   EXPECT_EQ(endpoints, (std::vector<std::string>{"LHR-A", "LHR-B"}));
   ASSERT_EQ(times.size(), 30u);
   for (size_t i = 0; i < times.size(); ++i) EXPECT_EQ(times[i], 130.0 + double(i));
-  writer.SetRecent("");
-  files = 0;
-  for (const auto& e : std::filesystem::directory_iterator(dir)) files += e.path().filename().string().rfind("recent-", 0) == 0;
-  EXPECT_EQ(files, 0) << "turned off: its segments removed";
-  std::error_code ec;
-  std::filesystem::remove_all(dir, ec);
+  // A second save: what was saved, and what came after.
+  TemporaryFile again;
+  ASSERT_TRUE(writer.SaveRecent(again.path));
+  lh::usb::RawCaptureReader second;
+  ASSERT_TRUE(second.Open(again.path));
+  times.clear();
+  ASSERT_TRUE(second.ReadAll([](const auto&) {}, [&](const auto& r) { times.push_back(r.hostTime); }));
+  ASSERT_FALSE(times.empty());
+  EXPECT_EQ(times.back(), 160.0);
+  writer.SetRecent(0);
+  EXPECT_FALSE(writer.SaveRecent(again.path)) << "turned off: nothing kept";
 }
 }  // namespace

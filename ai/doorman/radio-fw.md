@@ -147,3 +147,4 @@ controller rebooted.
   receiver slept, and the wake time was only ever learned from two polls in a row, so every other poll was missed for
   good. The gap is now measured across missed polls too (`doorman/test/poll_gap_check.py`), and the receiver wakes no
   later than the cycle each POLL announces; try it again with air `W` before turning it back on.
+* `doorman/tools/wm3_power.py` samples the current, `wm3_console.py` runs console lines; both `--via doorman|watchman`.

@@ -60,6 +60,7 @@ class DeviceTracker {
   void SetReportAcceleration(bool on) { reportAcceleration_ = on; }
   // Disable IMU integration for this device (optical-only tracking for a defective IMU).
   void SetImuDisabled(bool on);
+  void SetImpactStops(bool on) { impactStops_ = on; if (filter_) filter_->SetImpactStops(on); }
   void Restart() { ResetFilter(); }   // a fresh filter (bootstraps again from light)
   // Whether the output holds the pose while the device is physically still (on by
   // default). Off for head-mounted displays: a head sitting still passes the stillness
@@ -212,6 +213,7 @@ class DeviceTracker {
   double smoothPosition_ = kDefaultSmoothing, smoothRotation_ = kDefaultSmoothing;
   bool reportAcceleration_ = true;
   bool imuDisabled_ = false;
+  bool impactStops_ = false;
   std::map<uint32_t, double> lastUsed_;
   // consecutive well-lit frames of a base the filter rejected, per sweep axis: a view of
   // the base turned about one rotor's axis spoils only the other axis's angles

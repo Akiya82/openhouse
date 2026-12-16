@@ -117,6 +117,11 @@ bool LighthouseDirect::PredictTo(double time) {
 bool LighthouseDirect::ImuUpdate(const ImuSample& sample) {
   if (!slots_[0]) return false;
   const double dt = sample.time - time_;
+  // Not stock: the IMU silent this long (a headset's USB stream stopped ~1 s, now and then) leaves the
+  // orientation stale by however far the head turned: gravity then leaked into the acceleration, the
+  // velocity grew to 4 m/s, every station's light was refused as contradicting it, and the headset flew
+  // off. Reacquired from the light instead (HealthCheck).
+  if (dt > kImuGapReset && filter_.updateCount >= 101) imuGap_ = std::max(imuGap_, dt);
   if (!(0 <= dt && dt <= 0.25)) return false;
   std::vector<Residual> residuals;
   std::vector<double> measurements, variances;
@@ -223,6 +228,31 @@ bool LighthouseDirect::ImuUpdate(const ImuSample& sample) {
     const double k = (speed > kBlindMaxSpeed ? kBlindMaxSpeed / speed : 1.0) * std::exp(-dt / kBlindFade);
     for (int i = 3; i < 9; ++i) filter_.x[i] *= k;   // velocity and acceleration
   }
+  // Not stock: an IMU at rest says the device isn't moving, but a constant velocity doesn't show in it. A
+  // foot tracker seen by one 1.0 station (~14 sensor hits) slid at 0.2-0.3 m/s for 16 s while its IMU read
+  // still, 5 m away until out of bounds: that station's light alone held its distance poorly. Lit by one
+  // station and still for a moment, the velocity and acceleration fade out. (vrchat-01 from 0/60/150 s:
+  // out of bounds 87/126/118 -> 65/12/10, jumps > 2 cm 5203/6040/9708 -> 3260/1630/952; with any two
+  // stations lit it cost a headset 22 -> 536 jumps, so one station only. fastmotion*, wandfast-01,
+  // testswing about unchanged; ms4-01 out of bounds 4 -> 1.)
+  int lit = 0;  // stations whose light was used in the last 0.3 s
+  for (double used : slotUsed_) lit += used > 0 && sample.time - used < 0.3;
+  const bool oneBase = lit <= 1;
+  if (swing_ && dt > 0 && oneBase) {
+    const auto& g = sample.gyro;
+    const auto& a = sample.accel;
+    const double turn = std::sqrt(g[0] * g[0] + g[1] * g[1] + g[2] * g[2]);
+    const double accel = std::sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]);
+    if (turn < kStillGyro && std::fabs(accel - 9.80665) < kStillAccel && !sample.saturated) {
+      if (stillSince_ < 0) stillSince_ = sample.time;
+      if (sample.time - stillSince_ >= kStillAfter) {
+        const double k = std::exp(-dt / kStillFade);
+        for (int i = 3; i < 9; ++i) filter_.x[i] *= k;
+      }
+    } else {
+      stillSince_ = -1;
+    }
+  }
   time_ = sample.time;
   return true;
 }
@@ -232,6 +262,16 @@ bool LighthouseDirect::CanSwitchPrimary(uint32_t serial) const {
 }
 
 namespace {
+// Per-base retry gate for the costly bootstrap fallbacks: due when `wait` has passed
+// since `last` (or the clock went back), then doubles `wait` up to `maxWait`.
+bool RetryDue(double time, double& last, double& wait, double maxWait) {
+  if (wait < 0.25) wait = 0.25;
+  if (!(time - last > wait || time < last)) return false;
+  last = time;
+  wait = std::min(maxWait, wait * 2);
+  return true;
+}
+
 // 0x35bf00: a primary bootstrap pose (base frame, the base looks down -z) must be
 // in front of the base (z <= -0.1 m) and within 7 m (squared distance <= 49).
 bool BootstrapPoseInRange(const solver::Pose& pose) {
@@ -245,14 +285,18 @@ bool BootstrapPoseInRange(const solver::Pose& pose) {
 // misses the stock convergence test, retry without each sensor in turn and keep
 // the best result that converges under the unchanged stock threshold. The
 // dropped sensor is removed from `older` too, so the velocity solve matches.
+// One solve per sensor (~33 for a headset), so it is rate-limited per base.
 solver::Result SolveBootstrap(const TrackedObjectModel& model, const BaseConfig& base,
-                              std::vector<OpticalSample>* newer, std::vector<OpticalSample>* older) {
+                              std::vector<OpticalSample>* newer, std::vector<OpticalSample>* older,
+                              double time, double& last, double& wait, size_t* tries) {
   solver::Result full = solver::Solve(model, base, *newer);
   if (full.status != 1 || !std::isfinite(full.cost) || !BootstrapPoseInRange(full.pose)) return full;
   std::vector<int> sensors;
   for (const auto& s : *newer)
     if (std::find(sensors.begin(), sensors.end(), s.sensor) == sensors.end()) sensors.push_back(s.sensor);
   if (sensors.size() < 5) return full;  // too few to leave one out safely
+  if (!RetryDue(time, last, wait, 2.0)) return full;
+  ++*tries;
   solver::Result best;
   int dropped = -1;
   for (int sensor : sensors) {
@@ -265,6 +309,7 @@ solver::Result SolveBootstrap(const TrackedObjectModel& model, const BaseConfig&
     }
   }
   if (dropped < 0) return full;
+  wait = 0.25;
   auto without = [dropped](std::vector<OpticalSample>* v) {
     v->erase(std::remove_if(v->begin(), v->end(), [dropped](const OpticalSample& s) { return s.sensor == dropped; }), v->end());
   };
@@ -285,7 +330,7 @@ bool LighthouseDirect::Bootstrap(const OpticalFrame& frame, const BaseConfig& ba
   const double time = newer.front().time + newer.front().width * 0.5;
   if (slots_[0] && CanSwitchPrimary(base.serial)) {
     if (!PredictTo(time)) return false;
-    const auto solved = SolveBootstrap(model_, base, &newer, &older);
+    const auto solved = SolveBootstrap(model_, base, &newer, &older, time, lastLeaveOneOut_[base.serial], leaveOneOutWait_[base.serial], &fallbackSolves_);
     if (solved.status != 0 || !std::isfinite(solved.cost) ||
         !std::all_of(solved.pose.p.begin(), solved.pose.p.end(), [](double v) { return std::isfinite(v); }) ||
         !std::all_of(solved.pose.q.begin(), solved.pose.q.end(), [](double v) { return std::isfinite(v); })) return false;
@@ -304,16 +349,16 @@ bool LighthouseDirect::Bootstrap(const OpticalFrame& frame, const BaseConfig& ba
     while (!imu_.empty() && imu_.front().time < time) imu_.pop_front();
     return true;
   }
-  auto solved = SolveBootstrap(model_, base, &newer, &older);
-  // The stock start failed: try every start, at most every 0.25 s per base (not stock;
+  auto solved = SolveBootstrap(model_, base, &newer, &older, time, lastLeaveOneOut_[base.serial], leaveOneOutWait_[base.serial], &fallbackSolves_);
+  // The stock start failed: try every start, backing off from 0.25 s per base (not stock;
   // see solver::SolveMultiStart). An ambiguous fit is not taken.
   if (solved.status == 1 && !slots_[0] && multiStart_) {
-    double& last = lastMultiStart_[base.serial];
     double& wait = multiStartWait_[base.serial];
-    if (wait < 0.25) wait = 0.25;
-    if (time - last > wait || time < last) {
-      last = time;
-      wait = std::min(2.0, wait * 2);  // backs off while it keeps failing (each try ~25 ms CPU)
+    // shortcut: each try is 70-140 ms on the USB thread, so a device that never bootstraps
+    // (live: an idle original Vive headset) still stalls every device once per 30 s per
+    // base; move the solve off the session lock if that hitch matters.
+    if (RetryDue(time, lastMultiStart_[base.serial], wait, 30.0)) {
+      ++fallbackSolves_;
       bool ambiguous = false;
       std::vector<int> dropped;
       const auto retry = solver::SolveMultiStart(model_, base, newer, &ambiguous, &dropped);
@@ -714,6 +759,15 @@ LighthouseDirect::Predicted LighthouseDirect::PredictNow() const {
     }
     p += v * dt + 0.5 * a * dt * dt;
     v += a * dt;
+    // Not stock, trackers only: a landing. A stomp hits ~13 g against the accelerometer's 8 g range for ~16 ms,
+    // so the clipped reading takes off only part of the downward speed, and the foot carried on 4-7 cm into the
+    // floor until the light (~65 ms late) pulled it back. A clipped sample pushing up hard (kImpactAccel) while
+    // the foot still moves down ends the downward motion; sideways motion is kept. Controllers are left out:
+    // hands carry on after a clipped flick. A lower threshold catches dance steps and makes them jump.
+    if (impactStops_ && (s.saturated & 0x7)) {
+      const Eigen::Vector3d up = gravity.normalized();
+      if (v.dot(up) < 0 && a.dot(up) > kImpactAccel) v -= v.dot(up) * up;
+    }
     lastA = a;
     const Eigen::Vector3d half = 0.5 * dt * w;
     const double angle = half.norm();
@@ -915,7 +969,10 @@ std::string LighthouseDirect::HealthCheck(double now) const {
   const double* x = filter_.x;
   char text[160];
   std::string reason;
-  if (!imuDisabled_ && (std::fabs(x[16]) > 3.9269908169872414 || std::fabs(x[17]) > 3.9269908169872414)) {
+  if (imuGap_ > 0) {
+    std::snprintf(text, sizeof text, "no IMU data for %dms", int(imuGap_ * 1000));
+    reason = text;
+  } else if (!imuDisabled_ && (std::fabs(x[16]) > 3.9269908169872414 || std::fabs(x[17]) > 3.9269908169872414)) {
     std::snprintf(text, sizeof text, "bad base station orientation ( %.4g, %.4g )", x[16] * 57.29577951308232,
                   x[17] * 57.29577951308232);
     reason = text;

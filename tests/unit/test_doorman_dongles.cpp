@@ -2660,3 +2660,66 @@ TEST_F(Doorman, WandAnalogTriggerFromQFrames) {
   EXPECT_EQ(sink.inputs[2].second.trigger, 0xff);
   EXPECT_EQ(sink.inputs[2].second.buttons & 0x01, 0x01);
 }
+
+// A device that had light on this link and then lost it is covered (#219 holds it up to 300 s), not
+// stuck: no rejoin until that hold is over, then one every 330 s, and the dongle is never restarted.
+TEST_F(Doorman, ADeviceCoveredAfterHavingLightWaitsOutTheHoldAndNeverRestartsTheDongle) {
+  Plug("A", L"TESTA");
+  Step();
+  Connect("A", 0, kA1, 0b11);
+  Connect("A", 1, kA2, 0b11);
+  const auto light = [](int slot) {
+    std::vector<uint8_t> f(9, 0x10);
+    f[0] = 'q';
+    return Stream(slot, f);
+  };
+  const auto imu = [](int slot, uint32_t ticks) {
+    std::vector<uint8_t> f(18, 0);
+    f[0] = 'p';
+    std::memcpy(f.data() + 13, &ticks, 4);
+    return Stream(slot, f);
+  };
+  const double t0 = t;
+  uint32_t ticks = 1;
+  const auto run = [&](double until) {
+    for (; t < until; t += 0.1) {
+      ticks += 4800000;
+      Queue("A0", imu(0, ticks));
+      Queue("A1", imu(1, ticks));
+      Queue("A1", light(1));
+      if (t < t0 + 5) Queue("A0", light(0));   // lit for 5 s, then under the towel
+      Access::Pump(*transport, t);
+    }
+  };
+  run(t0 + 5 + 329);
+  EXPECT_EQ(Sent("A0", 0x33), 0u) << "rejoined a covered device during its hold";
+  run(t0 + 5 + 331);
+  EXPECT_EQ(Sent("A0", 0x33), 1u);
+  EXPECT_EQ(sink.CountContaining("(" + Serial(kA1) + "): no light for 330 s since it had some"), 1u);
+  run(t0 + 5 + 700);
+  EXPECT_EQ(Sent("A0", 0x12), 0u) << "restarted the dongle for a covered device";
+  EXPECT_EQ(Sent("A0", 0x33), 2u) << "one rejoin per 330 s";
+  const auto pairedTo = [&](uint8_t id) {   // the slots reply (0x25) to the last request: slot 0's pair id
+    std::vector<uint8_t> r(63);
+    r[0] = 0x25; r[3] = 1; r[5] = id;
+    for (const auto& w : fake::Open("A0")->written)
+      if (w.size() > 3 && w[1] == 0x25 && w[3] == 0) r[1] = w[2];
+    Queue("A0", r);
+    Step();
+  };
+  pairedTo(1);
+  // Off and on again after its dark rejoin: maybe the same covered device relinking slowly, so it waits.
+  Queue("A0", Live(0b10));
+  Step();
+  Connect("A", 0, kA1, 0b11);
+  run(t + 61);
+  EXPECT_EQ(Sent("A0", 0x33), 2u) << "a slot that dropped out lost its cover";
+  EXPECT_EQ(Sent("A0", 0x12), 0u);
+  // Paired to another device: a new link, dark from its start, is a stuck radio.
+  pairedTo(2);
+  EXPECT_EQ(sink.CountContaining("slot 0: paired to another device"), 1u);
+  Connect("A", 0, kB1, 0b11);
+  run(t + 16);
+  EXPECT_EQ(Sent("A0", 0x33), 3u);
+  EXPECT_EQ(sink.CountContaining("(" + Serial(kB1) + "): IMU but no light for 15 s"), 1u);
+}

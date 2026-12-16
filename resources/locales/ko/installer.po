@@ -79,15 +79,15 @@ msgstr "기기의 펌웨어 검증에 실패했습니다. 현재 무선 펌웨�
 
 #: apps/openhouse-installer/radio.cpp:416
 msgid "it restarted on its old radio: the firmware didn't check out; its current radio firmware stays"
-msgstr ""
+msgstr "이전 라디오로 다시 시작했습니다. 펌웨어 확인에 실패해 현재 라디오 펌웨어가 그대로 유지됩니다"
 
 #: apps/openhouse-installer/radio.cpp:420
 msgid "the answer to the firmware check was lost and it didn't restart; turn it off and on and scan again, its radio version tells whether it took the update"
-msgstr ""
+msgstr "펌웨어 확인 응답이 사라졌고 다시 시작하지도 않았습니다. 기기를 껐다 켠 뒤 다시 검색하세요. 라디오 버전을 보면 업데이트가 적용됐는지 알 수 있습니다"
 
 #: apps/openhouse-installer/radio.cpp:422
 msgid "the answer to the firmware check was lost; if the device no longer connects to this dongle, it runs its original firmware now"
-msgstr ""
+msgstr "펌웨어 확인 응답이 사라졌습니다. 기기가 이 동글에 더 이상 연결되지 않으면 원래 펌웨어로 동작하는 것입니다"
 
 #: apps/openhouse-installer/radio.cpp:442
 msgid "couldn't open the dongle (close SteamVR first)"

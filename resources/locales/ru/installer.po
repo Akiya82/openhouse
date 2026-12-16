@@ -71,15 +71,15 @@ msgstr "устройство не приняло прошивку при про�
 
 #: apps/openhouse-installer/radio.cpp:416
 msgid "it restarted on its old radio: the firmware didn't check out; its current radio firmware stays"
-msgstr ""
+msgstr "устройство перезапустилось на старой прошивке радио: проверка прошивки не прошла; текущая прошивка радио остаётся"
 
 #: apps/openhouse-installer/radio.cpp:420
 msgid "the answer to the firmware check was lost and it didn't restart; turn it off and on and scan again, its radio version tells whether it took the update"
-msgstr ""
+msgstr "ответ на проверку прошивки потерялся, и устройство не перезапустилось; выключите и включите его и выполните поиск снова — по версии радио будет видно, установилось ли обновление"
 
 #: apps/openhouse-installer/radio.cpp:422
 msgid "the answer to the firmware check was lost; if the device no longer connects to this dongle, it runs its original firmware now"
-msgstr ""
+msgstr "ответ на проверку прошивки потерялся; если устройство больше не подключается к этому донглу, на нём теперь исходная прошивка"
 
 #: apps/openhouse-installer/radio.cpp:442
 msgid "couldn't open the dongle (close SteamVR first)"

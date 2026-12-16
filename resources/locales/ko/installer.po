@@ -83,7 +83,7 @@ msgstr "이전 라디오로 다시 시작했습니다. 펌웨어 확인에 실�
 
 #: apps/openhouse-installer/radio.cpp:420
 msgid "the answer to the firmware check was lost and it didn't restart; turn it off and on and scan again, its radio version tells whether it took the update"
-msgstr "펌웨어 확인 응답이 사라졌고 다시 시작하지도 않았습니다. 기기를 껐다 켠 뒤 다시 검색하세요. 라디오 버전을 보면 업데이트가 적용됐는지 알 수 있습니다"
+msgstr "펌웨어 확인 응답이 사라졌고 다시 시작하지도 않았습니다. 기기를 껐다 켠 뒤 다시 검색하세요. 라디오 버전을 보면 업데이트가 적용되었는지 알 수 있습니다"
 
 #: apps/openhouse-installer/radio.cpp:422
 msgid "the answer to the firmware check was lost; if the device no longer connects to this dongle, it runs its original firmware now"

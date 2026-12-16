@@ -223,23 +223,23 @@ msgstr "追踪器估算"
 msgid "Base stations"
 msgstr "基站"
 
-#: apps/openhouse-overlay/ui.cpp:366
-#: apps/openhouse-overlay/ui.cpp:1425
+#: apps/openhouse-overlay/ui.cpp:321
+#: apps/openhouse-overlay/ui.cpp:1371
 msgid "Dongles"
 msgstr "接收器"
 
-#: apps/openhouse-overlay/ui.cpp:367
-#: apps/openhouse-overlay/ui.cpp:1678
+#: apps/openhouse-overlay/ui.cpp:322
+#: apps/openhouse-overlay/ui.cpp:1628
 msgid "Room map"
 msgstr "房间地图"
 
-#: apps/openhouse-overlay/ui.cpp:368
-#: apps/openhouse-overlay/ui.cpp:1751
+#: apps/openhouse-overlay/ui.cpp:322
+#: apps/openhouse-overlay/ui.cpp:1689
 msgid "Settings"
 msgstr "设置"
 
-#: apps/openhouse-overlay/ui.cpp:368
-#: apps/openhouse-overlay/ui.cpp:1803
+#: apps/openhouse-overlay/ui.cpp:323
+#: apps/openhouse-overlay/ui.cpp:1738
 msgid "Debug"
 msgstr "调试"
 
@@ -342,14 +342,13 @@ msgstr "房间：没有基站"
 msgid "Room: %s (%d / %d placed)"
 msgstr "房间：%s（已放置 %d / %d）"
 
-#: apps/openhouse-overlay/ui.cpp:624
-#: apps/openhouse-overlay/ui.cpp:1698
-#: apps/openhouse-overlay/ui.cpp:2094
+#: apps/openhouse-overlay/ui.cpp:578
+#: apps/openhouse-overlay/ui.cpp:1646
 msgid "Ready"
 msgstr "就绪"
 
-#: apps/openhouse-overlay/ui.cpp:624
-#: apps/openhouse-overlay/ui.cpp:1698
+#: apps/openhouse-overlay/ui.cpp:578
+#: apps/openhouse-overlay/ui.cpp:1646
 msgid "Learning"
 msgstr "学习中"
 
@@ -512,8 +511,8 @@ msgstr "关闭 %s？"
 msgid "Power off %s"
 msgstr "关闭 %s"
 
-#: apps/openhouse-overlay/ui.cpp:836
-#: apps/openhouse-overlay/ui.cpp:1784
+#: apps/openhouse-overlay/ui.cpp:790
+#: apps/openhouse-overlay/ui.cpp:1721
 msgid "Enabled"
 msgstr "已启用"
 
@@ -857,391 +856,380 @@ msgstr "Holyiot"
 msgid "PCA10059"
 msgstr "PCA10059"
 
-#: apps/openhouse-overlay/ui.cpp:1307
+#: apps/openhouse-overlay/ui.cpp:1253
 #, c-format
 msgid "Repeater %d"
 msgstr "中继器 %d"
 
-#: apps/openhouse-overlay/ui.cpp:1336
+#: apps/openhouse-overlay/ui.cpp:1282
 #, c-format
 msgid "for %s"
 msgstr "用于 %s"
 
-#: apps/openhouse-overlay/ui.cpp:1340
+#: apps/openhouse-overlay/ui.cpp:1286
 msgid "Looking for a dongle"
 msgstr "正在寻找接收器"
 
-#: apps/openhouse-overlay/ui.cpp:1341
+#: apps/openhouse-overlay/ui.cpp:1287
 msgid "Not answering"
 msgstr "无响应"
 
-#: apps/openhouse-overlay/ui.cpp:1342
+#: apps/openhouse-overlay/ui.cpp:1288
 msgid "Weak signal, move it closer"
 msgstr "信号弱，请靠近一些"
 
-#: apps/openhouse-overlay/ui.cpp:1343
+#: apps/openhouse-overlay/ui.cpp:1289
 msgid "Not helping here"
 msgstr "未起作用"
 
-#: apps/openhouse-overlay/ui.cpp:1348
+#: apps/openhouse-overlay/ui.cpp:1290
+msgid "Relaying"
+msgstr "中继中"
+
+#: apps/openhouse-overlay/ui.cpp:1294
 msgid "Plugged in here"
 msgstr "插在这里"
 
-#: apps/openhouse-overlay/ui.cpp:1349
+#: apps/openhouse-overlay/ui.cpp:1295
 #, c-format
 msgid ", for %s"
 msgstr "，用于 %s"
 
-#: apps/openhouse-overlay/ui.cpp:1350
+#: apps/openhouse-overlay/ui.cpp:1296
 #, c-format
 msgid "Hears the dongle at %d dBm"
 msgstr "能听到接收器，%d dBm"
 
-#: apps/openhouse-overlay/ui.cpp:1351
+#: apps/openhouse-overlay/ui.cpp:1297
 #, c-format
 msgid "Heard by the dongle at %d dBm"
 msgstr "接收器能听到，%d dBm"
 
-#: apps/openhouse-overlay/ui.cpp:1354
+#: apps/openhouse-overlay/ui.cpp:1300
 #, c-format
 msgid "\n%.0f answers/s back"
 msgstr "\n%.0f 次应答/秒"
 
-#: apps/openhouse-overlay/ui.cpp:1356
+#: apps/openhouse-overlay/ui.cpp:1302
 #, c-format
 msgid ", answers %.0f%% of what it's asked"
 msgstr "，应答了 %.0f%% 的请求"
 
-#: apps/openhouse-overlay/ui.cpp:1358
+#: apps/openhouse-overlay/ui.cpp:1304
 msgid "\nStandby: the devices lose nothing, so it isn't needed"
 msgstr "\n待机：设备不会丢失数据，因此不需要中继"
 
-#: apps/openhouse-overlay/ui.cpp:1377
+#: apps/openhouse-overlay/ui.cpp:1323
 #, c-format
 msgid "%s and %s have low signal, bring them closer"
 msgstr "%s 和 %s 信号弱，请将它们靠近"
 
-#: apps/openhouse-overlay/ui.cpp:1392
+#: apps/openhouse-overlay/ui.cpp:1338
 msgid "Base stations waking up..."
 msgstr "正在唤醒基站…"
 
-#: apps/openhouse-overlay/ui.cpp:1417
+#: apps/openhouse-overlay/ui.cpp:1363
 #, c-format
 msgid "Doorman Dongle %s has interference. Move it away from Wi-Fi routers and other wireless devices"
 msgstr "Doorman 接收器 %s 受到干扰。请让它远离 Wi-Fi 路由器和其他无线设备"
 
-#: apps/openhouse-overlay/ui.cpp:1427
+#: apps/openhouse-overlay/ui.cpp:1373
 msgid "No dongles"
 msgstr "没有接收器"
 
-#: apps/openhouse-overlay/ui.cpp:1434
-#: apps/openhouse-overlay/ui.cpp:1658
-#: apps/openhouse-overlay/ui.cpp:1669
+#: apps/openhouse-overlay/ui.cpp:1380
+#: apps/openhouse-overlay/ui.cpp:1608
+#: apps/openhouse-overlay/ui.cpp:1619
 msgid "Pair"
 msgstr "配对"
 
-#: apps/openhouse-overlay/ui.cpp:1434
-#: apps/openhouse-overlay/ui.cpp:1659
+#: apps/openhouse-overlay/ui.cpp:1380
+#: apps/openhouse-overlay/ui.cpp:1609
 #, c-format
 msgid "Pairing on %s"
 msgstr "正在 %s 上配对"
 
-#: apps/openhouse-overlay/ui.cpp:1435
-#: apps/openhouse-overlay/ui.cpp:1671
+#: apps/openhouse-overlay/ui.cpp:1381
+#: apps/openhouse-overlay/ui.cpp:1621
 msgid "Hold the device's power button until it blinks"
 msgstr "按住设备的电源按钮，直到它开始闪烁"
 
-#: apps/openhouse-overlay/ui.cpp:1444
+#: apps/openhouse-overlay/ui.cpp:1390
 msgid "PCA10059 00000000"
 msgstr "PCA10059 00000000"
 
-#: apps/openhouse-overlay/ui.cpp:1445
+#: apps/openhouse-overlay/ui.cpp:1391
 msgid "For"
 msgstr "用于"
 
-#: apps/openhouse-overlay/ui.cpp:1445
+#: apps/openhouse-overlay/ui.cpp:1391
 msgid "for PCA10059 00000000"
 msgstr "用于 PCA10059 00000000"
 
-#: apps/openhouse-overlay/ui.cpp:1497
+#: apps/openhouse-overlay/ui.cpp:1443
 #, c-format
 msgid "%s   repeater###card"
 msgstr "%s   中继器###card"
 
-#: apps/openhouse-overlay/ui.cpp:1498
-#: apps/openhouse-overlay/ui.cpp:1603
+#: apps/openhouse-overlay/ui.cpp:1444
+#: apps/openhouse-overlay/ui.cpp:1553
 #, c-format
 msgid "%s   %d connected, %.1f kB/s###card"
 msgstr "%s   已连接 %d 个，%.1f kB/s###card"
 
-#: apps/openhouse-overlay/ui.cpp:1499
-#: apps/openhouse-overlay/ui.cpp:1604
+#: apps/openhouse-overlay/ui.cpp:1445
+#: apps/openhouse-overlay/ui.cpp:1554
 #, c-format
 msgid "%s   none connected###card"
 msgstr "%s   无连接###card"
 
-#: apps/openhouse-overlay/ui.cpp:1504
+#: apps/openhouse-overlay/ui.cpp:1450
 msgid "Working as a repeater. Turn on a paired device to use it as a dongle"
 msgstr "正在作为中继器工作,开启其已配对设备即可将其用作接收器"
 
-#: apps/openhouse-overlay/ui.cpp:1505
+#: apps/openhouse-overlay/ui.cpp:1451
 msgid "Set up as a repeater."
 msgstr "已设置为中继器"
 
-#: apps/openhouse-overlay/ui.cpp:1524
-#: apps/openhouse-overlay/ui.cpp:1645
+#: apps/openhouse-overlay/ui.cpp:1470
+#: apps/openhouse-overlay/ui.cpp:1595
 msgid "Connecting"
 msgstr "正在连接"
 
-#: apps/openhouse-overlay/ui.cpp:1526
-#: apps/openhouse-overlay/ui.cpp:1647
+#: apps/openhouse-overlay/ui.cpp:1472
+#: apps/openhouse-overlay/ui.cpp:1597
 #, c-format
 msgid "Slot %d\n%d dBm at the dongle, %d at the device\n%.1f kB/s"
 msgstr "插槽 %d\n接收器 %d dBm，设备 %d dBm\n%.1f kB/s"
 
-#: apps/openhouse-overlay/ui.cpp:1528
+#: apps/openhouse-overlay/ui.cpp:1474
 #, c-format
 msgid "\n%.1f drops/s"
 msgstr "\n%.1f 次丢包/秒"
 
-#: apps/openhouse-overlay/ui.cpp:1530
+#: apps/openhouse-overlay/ui.cpp:1476
 #, c-format
 msgid "\n%.0f answers/s from a repeater (%.0f%%)"
 msgstr "\n经中继器应答 %.0f 次/秒（%.0f%%）"
 
-#: apps/openhouse-overlay/ui.cpp:1531
+#: apps/openhouse-overlay/ui.cpp:1477
 #, c-format
 msgid "\nLoss without repeaters %.1f%%"
 msgstr "\n无中继器时丢包 %.1f%%"
 
-#: apps/openhouse-overlay/ui.cpp:1532
+#: apps/openhouse-overlay/ui.cpp:1478
 #, c-format
 msgid "\nRadio %08X%s"
 msgstr "\n射频 %08X%s"
 
-#: apps/openhouse-overlay/ui.cpp:1532
+#: apps/openhouse-overlay/ui.cpp:1478
 msgid ", needs an update"
 msgstr ",需要更新"
 
-#: apps/openhouse-overlay/ui.cpp:1548
-#: apps/openhouse-overlay/ui.cpp:1666
+#: apps/openhouse-overlay/ui.cpp:1494
+#: apps/openhouse-overlay/ui.cpp:1616
 #, c-format
 msgid "%d empty"
 msgstr "%d 个空插槽"
 
-#: apps/openhouse-overlay/ui.cpp:1554
+#: apps/openhouse-overlay/ui.cpp:1500
 #, c-format
 msgid "Firmware %04X, needs an update"
 msgstr "固件 %04X，需要更新"
 
-#: apps/openhouse-overlay/ui.cpp:1560
+#: apps/openhouse-overlay/ui.cpp:1506
 msgid "Valve and HTC dongles"
 msgstr "Valve 和 HTC 接收器"
 
-#: apps/openhouse-overlay/ui.cpp:1625
+#: apps/openhouse-overlay/ui.cpp:1575
 #, c-format
 msgid "%s\n%d of %d devices on\nFirmware %04X"
 msgstr "%s\n%d / %d 个设备开启\n固件 %04X"
 
-#: apps/openhouse-overlay/ui.cpp:1670
-msgid "Pairing on the Multi Receiver"
-msgstr "正在 Multi Receiver 上配对"
+#: apps/openhouse-overlay/ui.cpp:1620
+msgid "Pairing on the Tundra Receiver"
+msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1673
+#: apps/openhouse-overlay/ui.cpp:1620
+msgid "Pairing on the NekoVR Receiver"
+msgstr "正在 NekoVR Receiver 上配对"
+
+#: apps/openhouse-overlay/ui.cpp:1623
 msgid "Firmware needs an update"
 msgstr "固件需要更新"
 
-#: apps/openhouse-overlay/ui.cpp:1697
+#: apps/openhouse-overlay/ui.cpp:1645
 msgid "No base stations seen"
 msgstr "未检测到基站"
 
-#: apps/openhouse-overlay/ui.cpp:1698
+#: apps/openhouse-overlay/ui.cpp:1646
 #, c-format
 msgid "%s: %d / %d base stations placed"
 msgstr "%s：已放置 %d / %d 个基站"
 
-#: apps/openhouse-overlay/ui.cpp:1708
-#: apps/openhouse-overlay/ui.cpp:1709
-msgid "Level the view"
-msgstr "调平房间"
-
-#: apps/openhouse-overlay/ui.cpp:1712
-msgid "Turns SteamVR's room to the level openhouse measures from gravity"
-msgstr "根据 openhouse 的测量结果调平 SteamVR 的房间"
-
-#: apps/openhouse-overlay/ui.cpp:1712
-#: apps/openhouse-overlay/ui.cpp:1724
-msgid "The room isn't ready yet"
-msgstr "房间尚未就绪"
-
-#: apps/openhouse-overlay/ui.cpp:1717
-#: apps/openhouse-overlay/ui.cpp:1719
-#: apps/openhouse-overlay/ui.cpp:1731
-#: apps/openhouse-overlay/ui.cpp:1731
+#: apps/openhouse-overlay/ui.cpp:1655
+#: apps/openhouse-overlay/ui.cpp:1657
+#: apps/openhouse-overlay/ui.cpp:1669
+#: apps/openhouse-overlay/ui.cpp:1669
 msgid "Calibrate floor"
 msgstr "校准地面"
 
-#: apps/openhouse-overlay/ui.cpp:1723
+#: apps/openhouse-overlay/ui.cpp:1661
 msgid "Use SteamVR's Room Setup instead"
 msgstr "改用 SteamVR 的房间设置"
 
-#: apps/openhouse-overlay/ui.cpp:1734
+#: apps/openhouse-overlay/ui.cpp:1662
+msgid "The room isn't ready yet"
+msgstr "房间尚未就绪"
+
+#: apps/openhouse-overlay/ui.cpp:1672
 msgid "Put your controllers on the floor"
 msgstr "将控制器放在地面上"
 
-#: apps/openhouse-overlay/ui.cpp:1768
+#: apps/openhouse-overlay/ui.cpp:1705
 #, c-format
 msgid "%.0f ms"
 msgstr "%.0f ms"
 
-#: apps/openhouse-overlay/ui.cpp:1772
+#: apps/openhouse-overlay/ui.cpp:1709
 msgid "Output"
 msgstr "输出"
 
-#: apps/openhouse-overlay/ui.cpp:1773
+#: apps/openhouse-overlay/ui.cpp:1710
 msgid "Position smoothing"
 msgstr "位置平滑"
 
-#: apps/openhouse-overlay/ui.cpp:1773
-#: apps/openhouse-overlay/ui.cpp:1774
+#: apps/openhouse-overlay/ui.cpp:1710
+#: apps/openhouse-overlay/ui.cpp:1711
 msgid "Higher is steadier, lower reacts faster"
 msgstr "数值越高越稳定，越低反应越快"
 
-#: apps/openhouse-overlay/ui.cpp:1774
+#: apps/openhouse-overlay/ui.cpp:1711
 msgid "Rotation smoothing"
 msgstr "旋转平滑"
 
-#: apps/openhouse-overlay/ui.cpp:1775
+#: apps/openhouse-overlay/ui.cpp:1712
 msgid "Acceleration prediction"
 msgstr "加速度预测"
 
-#: apps/openhouse-overlay/ui.cpp:1775
+#: apps/openhouse-overlay/ui.cpp:1712
 msgid "Less lag on fast moves"
 msgstr "快速移动时更跟手"
 
-#: apps/openhouse-overlay/ui.cpp:1777
+#: apps/openhouse-overlay/ui.cpp:1714
 msgid "Hide lost controllers and trackers"
 msgstr "隐藏丢失追踪的控制器和追踪器"
 
-#: apps/openhouse-overlay/ui.cpp:1777
+#: apps/openhouse-overlay/ui.cpp:1714
 msgid "Off keeps them where they were last seen"
 msgstr "关闭时保持在最后看到的位置"
 
-#: apps/openhouse-overlay/ui.cpp:1779
+#: apps/openhouse-overlay/ui.cpp:1716
 msgid "Hide after"
 msgstr "隐藏延迟"
 
-#: apps/openhouse-overlay/ui.cpp:1779
+#: apps/openhouse-overlay/ui.cpp:1716
 msgid "Short dropouts don't make them blink out"
 msgstr "短暂丢失时不会闪烁消失"
 
-#: apps/openhouse-overlay/ui.cpp:1781
+#: apps/openhouse-overlay/ui.cpp:1718
 msgid "Show repeaters in SteamVR"
 msgstr "在 SteamVR 中显示中继器"
 
-#: apps/openhouse-overlay/ui.cpp:1781
-#: apps/openhouse-overlay/ui.cpp:1796
+#: apps/openhouse-overlay/ui.cpp:1718
+#: apps/openhouse-overlay/ui.cpp:1733
 msgid "Restart SteamVR after changing it"
 msgstr "更改此项需重启 SteamVR"
 
-#: apps/openhouse-overlay/ui.cpp:1783
+#: apps/openhouse-overlay/ui.cpp:1720
 msgid "Mixed basestations (experimental)"
 msgstr "混合基站（实验性）"
 
-#: apps/openhouse-overlay/ui.cpp:1787
+#: apps/openhouse-overlay/ui.cpp:1724
 msgid "Controllers use both kinds"
 msgstr "控制器使用两种基站"
 
-#: apps/openhouse-overlay/ui.cpp:1788
+#: apps/openhouse-overlay/ui.cpp:1725
 msgid "Trackers use both kinds"
 msgstr "追踪器使用两种基站"
 
-#: apps/openhouse-overlay/ui.cpp:1789
+#: apps/openhouse-overlay/ui.cpp:1726
 msgid "Headset times the 2.0 stations"
 msgstr "头显为 2.0 基站授时"
 
-#: apps/openhouse-overlay/ui.cpp:1789
+#: apps/openhouse-overlay/ui.cpp:1726
 msgid "Fewer blips"
 msgstr "减少波动"
 
-#: apps/openhouse-overlay/ui.cpp:1790
+#: apps/openhouse-overlay/ui.cpp:1727
 msgid "Rotor reference"
 msgstr "转子参考值"
 
-#: apps/openhouse-overlay/ui.cpp:1790
+#: apps/openhouse-overlay/ui.cpp:1727
 msgid "The headset measures the 2.0 rotor wobble for the other devices"
 msgstr "头显为其他设备测量 2.0 转子的抖动"
 
-#: apps/openhouse-overlay/ui.cpp:1791
+#: apps/openhouse-overlay/ui.cpp:1728
 msgid "1.0 as fallback only"
 msgstr "仅将 1.0 基站作为备用"
 
-#: apps/openhouse-overlay/ui.cpp:1791
+#: apps/openhouse-overlay/ui.cpp:1728
 msgid "Use 1.0 light only when 2.0 doesn't see a device well"
 msgstr "仅在 2.0 无法良好看到设备时使用 1.0"
 
-#: apps/openhouse-overlay/ui.cpp:1794
+#: apps/openhouse-overlay/ui.cpp:1731
 msgid "Room"
 msgstr "房间"
 
-#: apps/openhouse-overlay/ui.cpp:1796
+#: apps/openhouse-overlay/ui.cpp:1733
 msgid "Use SteamVR's rooms"
 msgstr "使用 SteamVR 的房间"
 
-#: apps/openhouse-overlay/ui.cpp:1798
-#: apps/openhouse-overlay/ui.cpp:1833
-msgid "Updates"
-msgstr "更新"
-
-#: apps/openhouse-overlay/ui.cpp:1799
-msgid "Disable openhouse updates"
-msgstr "禁用 openhouse 更新"
-
-#: apps/openhouse-overlay/ui.cpp:1830
+#: apps/openhouse-overlay/ui.cpp:1765
 #, c-format
 msgid "Version: v%s"
 msgstr "版本：v%s"
 
-#: apps/openhouse-overlay/ui.cpp:1832
+#: apps/openhouse-overlay/ui.cpp:1767
 #, c-format
 msgid "Driver: %s"
 msgstr "驱动：%s"
 
-#: apps/openhouse-overlay/ui.cpp:1834
+#: apps/openhouse-overlay/ui.cpp:1768
+msgid "Updates"
+msgstr "更新"
+
+#: apps/openhouse-overlay/ui.cpp:1769
 msgid "Disabled (OPENHOUSE_NO_UPDATE_CHECK)"
 msgstr "已禁用（OPENHOUSE_NO_UPDATE_CHECK）"
 
-#: apps/openhouse-overlay/ui.cpp:1835
-msgid "Off in Settings"
-msgstr "已在设置中关闭"
-
-#: apps/openhouse-overlay/ui.cpp:1836
+#: apps/openhouse-overlay/ui.cpp:1770
 msgid "Checking..."
 msgstr "正在检查…"
 
-#: apps/openhouse-overlay/ui.cpp:1837
+#: apps/openhouse-overlay/ui.cpp:1771
 msgid "Couldn't check"
 msgstr "无法检查"
 
-#: apps/openhouse-overlay/ui.cpp:1838
+#: apps/openhouse-overlay/ui.cpp:1772
 #, c-format
 msgid "Update available: %s"
 msgstr "有可用更新：%s"
 
-#: apps/openhouse-overlay/ui.cpp:1839
+#: apps/openhouse-overlay/ui.cpp:1773
 #, c-format
 msgid "Can't compare this build with %s"
 msgstr "无法将此版本与 %s 比较"
 
-#: apps/openhouse-overlay/ui.cpp:1843
+#: apps/openhouse-overlay/ui.cpp:1777
 msgid "Check"
 msgstr "检查"
 
-#: apps/openhouse-overlay/ui.cpp:1851
+#: apps/openhouse-overlay/ui.cpp:1785
 msgid "Open GitHub Releases"
 msgstr "打开 GitHub Releases页面"
 
-#: apps/openhouse-overlay/ui.cpp:1854
+#: apps/openhouse-overlay/ui.cpp:1788
 msgid "Quit"
 msgstr "退出"
 

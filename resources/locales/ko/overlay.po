@@ -231,23 +231,23 @@ msgstr "트래커 추정"
 msgid "Base stations"
 msgstr "베이스 스테이션"
 
-#: apps/openhouse-overlay/ui.cpp:366
-#: apps/openhouse-overlay/ui.cpp:1425
+#: apps/openhouse-overlay/ui.cpp:321
+#: apps/openhouse-overlay/ui.cpp:1371
 msgid "Dongles"
 msgstr "동글"
 
-#: apps/openhouse-overlay/ui.cpp:367
-#: apps/openhouse-overlay/ui.cpp:1678
+#: apps/openhouse-overlay/ui.cpp:322
+#: apps/openhouse-overlay/ui.cpp:1628
 msgid "Room map"
 msgstr "방 지도"
 
-#: apps/openhouse-overlay/ui.cpp:368
-#: apps/openhouse-overlay/ui.cpp:1751
+#: apps/openhouse-overlay/ui.cpp:322
+#: apps/openhouse-overlay/ui.cpp:1689
 msgid "Settings"
 msgstr "설정"
 
-#: apps/openhouse-overlay/ui.cpp:368
-#: apps/openhouse-overlay/ui.cpp:1803
+#: apps/openhouse-overlay/ui.cpp:323
+#: apps/openhouse-overlay/ui.cpp:1738
 msgid "Debug"
 msgstr "디버그"
 
@@ -350,14 +350,13 @@ msgstr "방: 베이스 스테이션 없음"
 msgid "Room: %s (%d / %d placed)"
 msgstr "방: %s (%d / %d 배치됨)"
 
-#: apps/openhouse-overlay/ui.cpp:624
-#: apps/openhouse-overlay/ui.cpp:1698
-#: apps/openhouse-overlay/ui.cpp:2094
+#: apps/openhouse-overlay/ui.cpp:578
+#: apps/openhouse-overlay/ui.cpp:1646
 msgid "Ready"
 msgstr "준비됨"
 
-#: apps/openhouse-overlay/ui.cpp:624
-#: apps/openhouse-overlay/ui.cpp:1698
+#: apps/openhouse-overlay/ui.cpp:578
+#: apps/openhouse-overlay/ui.cpp:1646
 msgid "Learning"
 msgstr "학습 중"
 
@@ -520,8 +519,8 @@ msgstr "%s을(를) 끌까요?"
 msgid "Power off %s"
 msgstr "%s 전원 끄기"
 
-#: apps/openhouse-overlay/ui.cpp:836
-#: apps/openhouse-overlay/ui.cpp:1784
+#: apps/openhouse-overlay/ui.cpp:790
+#: apps/openhouse-overlay/ui.cpp:1721
 msgid "Enabled"
 msgstr "활성화됨"
 
@@ -865,391 +864,380 @@ msgstr "Holyiot"
 msgid "PCA10059"
 msgstr "PCA10059"
 
-#: apps/openhouse-overlay/ui.cpp:1307
+#: apps/openhouse-overlay/ui.cpp:1253
 #, c-format
 msgid "Repeater %d"
 msgstr "리피터 %d"
 
-#: apps/openhouse-overlay/ui.cpp:1336
+#: apps/openhouse-overlay/ui.cpp:1282
 #, c-format
 msgid "for %s"
 msgstr "%s용"
 
-#: apps/openhouse-overlay/ui.cpp:1340
+#: apps/openhouse-overlay/ui.cpp:1286
 msgid "Looking for a dongle"
 msgstr "동글을 찾는 중"
 
-#: apps/openhouse-overlay/ui.cpp:1341
+#: apps/openhouse-overlay/ui.cpp:1287
 msgid "Not answering"
 msgstr "응답 없음"
 
-#: apps/openhouse-overlay/ui.cpp:1342
+#: apps/openhouse-overlay/ui.cpp:1288
 msgid "Weak signal, move it closer"
 msgstr "신호가 약합니다. 더 가까이 옮기세요"
 
-#: apps/openhouse-overlay/ui.cpp:1343
+#: apps/openhouse-overlay/ui.cpp:1289
 msgid "Not helping here"
 msgstr "여기서는 도움이 안 됨"
 
-#: apps/openhouse-overlay/ui.cpp:1348
+#: apps/openhouse-overlay/ui.cpp:1290
+msgid "Relaying"
+msgstr "중계 중"
+
+#: apps/openhouse-overlay/ui.cpp:1294
 msgid "Plugged in here"
 msgstr "여기에 연결됨"
 
-#: apps/openhouse-overlay/ui.cpp:1349
+#: apps/openhouse-overlay/ui.cpp:1295
 #, c-format
 msgid ", for %s"
 msgstr ", %s용"
 
-#: apps/openhouse-overlay/ui.cpp:1350
+#: apps/openhouse-overlay/ui.cpp:1296
 #, c-format
 msgid "Hears the dongle at %d dBm"
 msgstr "리시버의 동글 수신 강도 %d dBm"
 
-#: apps/openhouse-overlay/ui.cpp:1351
+#: apps/openhouse-overlay/ui.cpp:1297
 #, c-format
 msgid "Heard by the dongle at %d dBm"
 msgstr "동글의 리시버 수신 강도 %d dBm"
 
-#: apps/openhouse-overlay/ui.cpp:1354
+#: apps/openhouse-overlay/ui.cpp:1300
 #, c-format
 msgid "\n%.0f answers/s back"
 msgstr "\n초당 응답 %.0f회 반환"
 
-#: apps/openhouse-overlay/ui.cpp:1356
+#: apps/openhouse-overlay/ui.cpp:1302
 #, c-format
 msgid ", answers %.0f%% of what it's asked"
 msgstr ", 요청의 %.0f%%에 응답"
 
-#: apps/openhouse-overlay/ui.cpp:1358
+#: apps/openhouse-overlay/ui.cpp:1304
 msgid "\nStandby: the devices lose nothing, so it isn't needed"
 msgstr "\n대기: 기기 손실이 없어 필요하지 않습니다"
 
-#: apps/openhouse-overlay/ui.cpp:1377
+#: apps/openhouse-overlay/ui.cpp:1323
 #, c-format
 msgid "%s and %s have low signal, bring them closer"
 msgstr "%s와(과) %s의 신호가 약합니다. 더 가까이 옮기세요"
 
-#: apps/openhouse-overlay/ui.cpp:1392
+#: apps/openhouse-overlay/ui.cpp:1338
 msgid "Base stations waking up..."
 msgstr "베이스 스테이션 깨우는 중..."
 
-#: apps/openhouse-overlay/ui.cpp:1417
+#: apps/openhouse-overlay/ui.cpp:1363
 #, c-format
 msgid "Doorman Dongle %s has interference. Move it away from Wi-Fi routers and other wireless devices"
 msgstr "Doorman 동글 %s에 간섭이 있습니다. Wi-Fi 공유기 및 다른 무선 기기에서 멀리 옮기세요"
 
-#: apps/openhouse-overlay/ui.cpp:1427
+#: apps/openhouse-overlay/ui.cpp:1373
 msgid "No dongles"
 msgstr "동글 없음"
 
-#: apps/openhouse-overlay/ui.cpp:1434
-#: apps/openhouse-overlay/ui.cpp:1658
-#: apps/openhouse-overlay/ui.cpp:1669
+#: apps/openhouse-overlay/ui.cpp:1380
+#: apps/openhouse-overlay/ui.cpp:1608
+#: apps/openhouse-overlay/ui.cpp:1619
 msgid "Pair"
 msgstr "페어링"
 
-#: apps/openhouse-overlay/ui.cpp:1434
-#: apps/openhouse-overlay/ui.cpp:1659
+#: apps/openhouse-overlay/ui.cpp:1380
+#: apps/openhouse-overlay/ui.cpp:1609
 #, c-format
 msgid "Pairing on %s"
 msgstr "%s에서 페어링 중"
 
-#: apps/openhouse-overlay/ui.cpp:1435
-#: apps/openhouse-overlay/ui.cpp:1671
+#: apps/openhouse-overlay/ui.cpp:1381
+#: apps/openhouse-overlay/ui.cpp:1621
 msgid "Hold the device's power button until it blinks"
 msgstr "기기가 깜박일 때까지 전원 버튼을 누르고 있으세요"
 
-#: apps/openhouse-overlay/ui.cpp:1444
+#: apps/openhouse-overlay/ui.cpp:1390
 msgid "PCA10059 00000000"
 msgstr "PCA10059 00000000"
 
-#: apps/openhouse-overlay/ui.cpp:1445
+#: apps/openhouse-overlay/ui.cpp:1391
 msgid "For"
 msgstr "대상"
 
-#: apps/openhouse-overlay/ui.cpp:1445
+#: apps/openhouse-overlay/ui.cpp:1391
 msgid "for PCA10059 00000000"
 msgstr "PCA10059 00000000용"
 
-#: apps/openhouse-overlay/ui.cpp:1497
+#: apps/openhouse-overlay/ui.cpp:1443
 #, c-format
 msgid "%s   repeater###card"
 msgstr "%s   리피터###card"
 
-#: apps/openhouse-overlay/ui.cpp:1498
-#: apps/openhouse-overlay/ui.cpp:1603
+#: apps/openhouse-overlay/ui.cpp:1444
+#: apps/openhouse-overlay/ui.cpp:1553
 #, c-format
 msgid "%s   %d connected, %.1f kB/s###card"
 msgstr "%s   %d대 연결됨, %.1f kB/s###card"
 
-#: apps/openhouse-overlay/ui.cpp:1499
-#: apps/openhouse-overlay/ui.cpp:1604
+#: apps/openhouse-overlay/ui.cpp:1445
+#: apps/openhouse-overlay/ui.cpp:1554
 #, c-format
 msgid "%s   none connected###card"
 msgstr "%s   연결된 기기 없음###card"
 
-#: apps/openhouse-overlay/ui.cpp:1504
+#: apps/openhouse-overlay/ui.cpp:1450
 msgid "Working as a repeater. Turn on a paired device to use it as a dongle"
 msgstr "리피터로 작동 중입니다. 동글로 사용하려면 페어링된 기기를 켜세요"
 
-#: apps/openhouse-overlay/ui.cpp:1505
+#: apps/openhouse-overlay/ui.cpp:1451
 msgid "Set up as a repeater."
 msgstr "리피터로 설정되었습니다."
 
-#: apps/openhouse-overlay/ui.cpp:1524
-#: apps/openhouse-overlay/ui.cpp:1645
+#: apps/openhouse-overlay/ui.cpp:1470
+#: apps/openhouse-overlay/ui.cpp:1595
 msgid "Connecting"
 msgstr "연결 중"
 
-#: apps/openhouse-overlay/ui.cpp:1526
-#: apps/openhouse-overlay/ui.cpp:1647
+#: apps/openhouse-overlay/ui.cpp:1472
+#: apps/openhouse-overlay/ui.cpp:1597
 #, c-format
 msgid "Slot %d\n%d dBm at the dongle, %d at the device\n%.1f kB/s"
 msgstr "슬롯 %d\n동글에서 %d dBm, 기기에서 %d\n%.1f kB/s"
 
-#: apps/openhouse-overlay/ui.cpp:1528
+#: apps/openhouse-overlay/ui.cpp:1474
 #, c-format
 msgid "\n%.1f drops/s"
 msgstr "\n초당 %.1f회 끊김"
 
-#: apps/openhouse-overlay/ui.cpp:1530
+#: apps/openhouse-overlay/ui.cpp:1476
 #, c-format
 msgid "\n%.0f answers/s from a repeater (%.0f%%)"
 msgstr "\n리피터에서 초당 %.0f회 응답 (%.0f%%)"
 
-#: apps/openhouse-overlay/ui.cpp:1531
+#: apps/openhouse-overlay/ui.cpp:1477
 #, c-format
 msgid "\nLoss without repeaters %.1f%%"
 msgstr "\n리피터 없을 때 손실 %.1f%%"
 
-#: apps/openhouse-overlay/ui.cpp:1532
+#: apps/openhouse-overlay/ui.cpp:1478
 #, c-format
 msgid "\nRadio %08X%s"
 msgstr "\n무선 %08X%s"
 
-#: apps/openhouse-overlay/ui.cpp:1532
+#: apps/openhouse-overlay/ui.cpp:1478
 msgid ", needs an update"
 msgstr ", 업데이트 필요"
 
-#: apps/openhouse-overlay/ui.cpp:1548
-#: apps/openhouse-overlay/ui.cpp:1666
+#: apps/openhouse-overlay/ui.cpp:1494
+#: apps/openhouse-overlay/ui.cpp:1616
 #, c-format
 msgid "%d empty"
 msgstr "%d개 비어 있음"
 
-#: apps/openhouse-overlay/ui.cpp:1554
+#: apps/openhouse-overlay/ui.cpp:1500
 #, c-format
 msgid "Firmware %04X, needs an update"
 msgstr "펌웨어 %04X, 업데이트 필요"
 
-#: apps/openhouse-overlay/ui.cpp:1560
+#: apps/openhouse-overlay/ui.cpp:1506
 msgid "Valve and HTC dongles"
 msgstr "Valve 및 HTC 동글"
 
-#: apps/openhouse-overlay/ui.cpp:1625
+#: apps/openhouse-overlay/ui.cpp:1575
 #, c-format
 msgid "%s\n%d of %d devices on\nFirmware %04X"
 msgstr "%s\n기기 %d / %d 켜짐\n펌웨어 %04X"
 
-#: apps/openhouse-overlay/ui.cpp:1670
-msgid "Pairing on the Multi Receiver"
-msgstr "Multi Receiver에서 페어링 중"
+#: apps/openhouse-overlay/ui.cpp:1620
+msgid "Pairing on the Tundra Receiver"
+msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1673
+#: apps/openhouse-overlay/ui.cpp:1620
+msgid "Pairing on the NekoVR Receiver"
+msgstr "NekoVR Receiver에서 페어링 중"
+
+#: apps/openhouse-overlay/ui.cpp:1623
 msgid "Firmware needs an update"
 msgstr "펌웨어 업데이트 필요"
 
-#: apps/openhouse-overlay/ui.cpp:1697
+#: apps/openhouse-overlay/ui.cpp:1645
 msgid "No base stations seen"
 msgstr "감지된 베이스 스테이션 없음"
 
-#: apps/openhouse-overlay/ui.cpp:1698
+#: apps/openhouse-overlay/ui.cpp:1646
 #, c-format
 msgid "%s: %d / %d base stations placed"
 msgstr "%s: 베이스 스테이션 %d / %d대 배치됨"
 
-#: apps/openhouse-overlay/ui.cpp:1708
-#: apps/openhouse-overlay/ui.cpp:1709
-msgid "Level the view"
-msgstr "시점 수평 맞추기"
-
-#: apps/openhouse-overlay/ui.cpp:1712
-msgid "Turns SteamVR's room to the level openhouse measures from gravity"
-msgstr "SteamVR의 방을 openhouse가 중력으로 측정한 수평으로 보정합니다"
-
-#: apps/openhouse-overlay/ui.cpp:1712
-#: apps/openhouse-overlay/ui.cpp:1724
-msgid "The room isn't ready yet"
-msgstr "방이 아직 준비되지 않았습니다"
-
-#: apps/openhouse-overlay/ui.cpp:1717
-#: apps/openhouse-overlay/ui.cpp:1719
-#: apps/openhouse-overlay/ui.cpp:1731
-#: apps/openhouse-overlay/ui.cpp:1731
+#: apps/openhouse-overlay/ui.cpp:1655
+#: apps/openhouse-overlay/ui.cpp:1657
+#: apps/openhouse-overlay/ui.cpp:1669
+#: apps/openhouse-overlay/ui.cpp:1669
 msgid "Calibrate floor"
 msgstr "바닥 보정"
 
-#: apps/openhouse-overlay/ui.cpp:1723
+#: apps/openhouse-overlay/ui.cpp:1661
 msgid "Use SteamVR's Room Setup instead"
 msgstr "대신 SteamVR의 방 설정을 사용하세요"
 
-#: apps/openhouse-overlay/ui.cpp:1734
+#: apps/openhouse-overlay/ui.cpp:1662
+msgid "The room isn't ready yet"
+msgstr "방이 아직 준비되지 않았습니다"
+
+#: apps/openhouse-overlay/ui.cpp:1672
 msgid "Put your controllers on the floor"
 msgstr "컨트롤러를 바닥에 놓으세요"
 
-#: apps/openhouse-overlay/ui.cpp:1768
+#: apps/openhouse-overlay/ui.cpp:1705
 #, c-format
 msgid "%.0f ms"
 msgstr "%.0f ms"
 
-#: apps/openhouse-overlay/ui.cpp:1772
+#: apps/openhouse-overlay/ui.cpp:1709
 msgid "Output"
 msgstr "출력"
 
-#: apps/openhouse-overlay/ui.cpp:1773
+#: apps/openhouse-overlay/ui.cpp:1710
 msgid "Position smoothing"
 msgstr "위치 스무딩"
 
-#: apps/openhouse-overlay/ui.cpp:1773
-#: apps/openhouse-overlay/ui.cpp:1774
+#: apps/openhouse-overlay/ui.cpp:1710
+#: apps/openhouse-overlay/ui.cpp:1711
 msgid "Higher is steadier, lower reacts faster"
 msgstr "높을수록 안정적이고, 낮을수록 반응이 빠릅니다"
 
-#: apps/openhouse-overlay/ui.cpp:1774
+#: apps/openhouse-overlay/ui.cpp:1711
 msgid "Rotation smoothing"
 msgstr "회전 스무딩"
 
-#: apps/openhouse-overlay/ui.cpp:1775
+#: apps/openhouse-overlay/ui.cpp:1712
 msgid "Acceleration prediction"
 msgstr "가속도 예측"
 
-#: apps/openhouse-overlay/ui.cpp:1775
+#: apps/openhouse-overlay/ui.cpp:1712
 msgid "Less lag on fast moves"
 msgstr "빠른 움직임에서 지연 감소"
 
-#: apps/openhouse-overlay/ui.cpp:1777
+#: apps/openhouse-overlay/ui.cpp:1714
 msgid "Hide lost controllers and trackers"
 msgstr "추적을 잃은 컨트롤러와 트래커 숨기기"
 
-#: apps/openhouse-overlay/ui.cpp:1777
+#: apps/openhouse-overlay/ui.cpp:1714
 msgid "Off keeps them where they were last seen"
 msgstr "끄면 마지막으로 보인 위치에 남습니다"
 
-#: apps/openhouse-overlay/ui.cpp:1779
+#: apps/openhouse-overlay/ui.cpp:1716
 msgid "Hide after"
 msgstr "숨기기까지"
 
-#: apps/openhouse-overlay/ui.cpp:1779
+#: apps/openhouse-overlay/ui.cpp:1716
 msgid "Short dropouts don't make them blink out"
 msgstr "짧은 끊김에는 깜빡이지 않습니다"
 
-#: apps/openhouse-overlay/ui.cpp:1781
+#: apps/openhouse-overlay/ui.cpp:1718
 msgid "Show repeaters in SteamVR"
 msgstr "SteamVR에 리피터 표시"
 
-#: apps/openhouse-overlay/ui.cpp:1781
-#: apps/openhouse-overlay/ui.cpp:1796
+#: apps/openhouse-overlay/ui.cpp:1718
+#: apps/openhouse-overlay/ui.cpp:1733
 msgid "Restart SteamVR after changing it"
 msgstr "변경 후 SteamVR을 다시 시작하세요"
 
-#: apps/openhouse-overlay/ui.cpp:1783
+#: apps/openhouse-overlay/ui.cpp:1720
 msgid "Mixed basestations (experimental)"
 msgstr "베이스 스테이션 혼용 (실험적)"
 
-#: apps/openhouse-overlay/ui.cpp:1787
+#: apps/openhouse-overlay/ui.cpp:1724
 msgid "Controllers use both kinds"
 msgstr "컨트롤러에서 두 종류 모두 사용"
 
-#: apps/openhouse-overlay/ui.cpp:1788
+#: apps/openhouse-overlay/ui.cpp:1725
 msgid "Trackers use both kinds"
 msgstr "트래커에서 두 종류 모두 사용"
 
-#: apps/openhouse-overlay/ui.cpp:1789
+#: apps/openhouse-overlay/ui.cpp:1726
 msgid "Headset times the 2.0 stations"
 msgstr "헤드셋에서 2.0 스테이션의 타이밍 측정"
 
-#: apps/openhouse-overlay/ui.cpp:1789
+#: apps/openhouse-overlay/ui.cpp:1726
 msgid "Fewer blips"
 msgstr "튐 현상이 감소됩니다"
 
-#: apps/openhouse-overlay/ui.cpp:1790
+#: apps/openhouse-overlay/ui.cpp:1727
 msgid "Rotor reference"
 msgstr "로터 기준"
 
-#: apps/openhouse-overlay/ui.cpp:1790
+#: apps/openhouse-overlay/ui.cpp:1727
 msgid "The headset measures the 2.0 rotor wobble for the other devices"
 msgstr "헤드셋이 다른 기기를 위해 2.0 로터의 흔들림을 측정합니다"
 
-#: apps/openhouse-overlay/ui.cpp:1791
+#: apps/openhouse-overlay/ui.cpp:1728
 msgid "1.0 as fallback only"
 msgstr "예비용으로만 1.0 사용"
 
-#: apps/openhouse-overlay/ui.cpp:1791
+#: apps/openhouse-overlay/ui.cpp:1728
 msgid "Use 1.0 light only when 2.0 doesn't see a device well"
 msgstr "2.0이 기기를 잘 보지 못할 때만 1.0 광신호 사용"
 
-#: apps/openhouse-overlay/ui.cpp:1794
+#: apps/openhouse-overlay/ui.cpp:1731
 msgid "Room"
 msgstr "방"
 
-#: apps/openhouse-overlay/ui.cpp:1796
+#: apps/openhouse-overlay/ui.cpp:1733
 msgid "Use SteamVR's rooms"
 msgstr "SteamVR 방 사용"
 
-#: apps/openhouse-overlay/ui.cpp:1798
-#: apps/openhouse-overlay/ui.cpp:1833
-msgid "Updates"
-msgstr "업데이트"
-
-#: apps/openhouse-overlay/ui.cpp:1799
-msgid "Disable openhouse updates"
-msgstr "openhouse 업데이트 끄기"
-
-#: apps/openhouse-overlay/ui.cpp:1830
+#: apps/openhouse-overlay/ui.cpp:1765
 #, c-format
 msgid "Version: v%s"
 msgstr "버전: v%s"
 
-#: apps/openhouse-overlay/ui.cpp:1832
+#: apps/openhouse-overlay/ui.cpp:1767
 #, c-format
 msgid "Driver: %s"
 msgstr "드라이버: %s"
 
-#: apps/openhouse-overlay/ui.cpp:1834
+#: apps/openhouse-overlay/ui.cpp:1768
+msgid "Updates"
+msgstr "업데이트"
+
+#: apps/openhouse-overlay/ui.cpp:1769
 msgid "Disabled (OPENHOUSE_NO_UPDATE_CHECK)"
 msgstr "비활성화됨 (OPENHOUSE_NO_UPDATE_CHECK)"
 
-#: apps/openhouse-overlay/ui.cpp:1835
-msgid "Off in Settings"
-msgstr "설정에서 꺼짐"
-
-#: apps/openhouse-overlay/ui.cpp:1836
+#: apps/openhouse-overlay/ui.cpp:1770
 msgid "Checking..."
 msgstr "확인 중..."
 
-#: apps/openhouse-overlay/ui.cpp:1837
+#: apps/openhouse-overlay/ui.cpp:1771
 msgid "Couldn't check"
 msgstr "확인할 수 없음"
 
-#: apps/openhouse-overlay/ui.cpp:1838
+#: apps/openhouse-overlay/ui.cpp:1772
 #, c-format
 msgid "Update available: %s"
 msgstr "업데이트 있음: %s"
 
-#: apps/openhouse-overlay/ui.cpp:1839
+#: apps/openhouse-overlay/ui.cpp:1773
 #, c-format
 msgid "Can't compare this build with %s"
 msgstr "이 빌드를 %s와(과) 비교할 수 없습니다"
 
-#: apps/openhouse-overlay/ui.cpp:1843
+#: apps/openhouse-overlay/ui.cpp:1777
 msgid "Check"
 msgstr "확인"
 
-#: apps/openhouse-overlay/ui.cpp:1851
+#: apps/openhouse-overlay/ui.cpp:1785
 msgid "Open GitHub Releases"
 msgstr "GitHub 릴리스 열기"
 
-#: apps/openhouse-overlay/ui.cpp:1854
+#: apps/openhouse-overlay/ui.cpp:1788
 msgid "Quit"
 msgstr "종료"
 

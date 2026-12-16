@@ -1258,7 +1258,8 @@ const char* BoardName(int board) {
     case 2: return TR("PCA10059");
     case 3: return TR("Kuroshin");
     case 23:
-    case 24: return TR("Multi Receiver");
+    case 24: return TR("NekoVR Receiver");
+    case 25: return TR("Tundra Receiver");
     default: return TR("Dongle");
   }
 }
@@ -1599,7 +1600,11 @@ void Ui::ReceiverCard(const std::string& hub, const std::vector<std::string>& ra
   }
   ImGui::PushID(hub.c_str());
   char head[256];
-  const std::string name = TR("Multi Receiver");
+  // Named after its radios' board: a Tundra receiver's build says so (stock-firmware radios don't show here).
+  bool tundra = false;
+  for (const auto& dongle : radios)
+    if (const auto it = s.dongles.find(dongle); it != s.dongles.end()) tundra |= it->second.board == 25;
+  const std::string name = tundra ? TR("Tundra Receiver") : TR("NekoVR Receiver");
   if (linked) std::snprintf(head, sizeof head, TR("%s   %d connected, %.1f kB/s###card"), name.c_str(), linked, kbps);
   else std::snprintf(head, sizeof head, TR("%s   none connected###card"), name.c_str());
   if (!ImGui::CollapsingHeader(head, ImGuiTreeNodeFlags_DefaultOpen)) { ImGui::PopID(); return; }
@@ -1667,7 +1672,7 @@ void Ui::ReceiverCard(const std::string& hub, const std::vector<std::string>& ra
   if (pairOn) {
     ImGui::SameLine();
     if (ImGui::SmallButton(TR("Pair")))
-      Send(json{{"cmd", "pair"}, {"receiver", pairOn->serial}, {"seconds", 30}}.dump(), TR("Pairing on the Multi Receiver"));
+      Send(json{{"cmd", "pair"}, {"receiver", pairOn->serial}, {"seconds", 30}}.dump(), tundra ? TR("Pairing on the Tundra Receiver") : TR("Pairing on the NekoVR Receiver"));
     Tip(TR("Hold the device's power button until it blinks"));
   }
   if (old) ImGui::TextColored(kWarn, "%s", TR("Firmware needs an update"));

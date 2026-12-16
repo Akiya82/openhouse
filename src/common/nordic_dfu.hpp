@@ -32,6 +32,8 @@ std::string DoormanUsbLocation(const std::string& serial);
 // The NekoVR receiver hub (WCH 1A86:8091, 4 radios; 1A86:809E or Terminus 1A40:0201, 7) a USB device sits on, by its VID, PID and
 // serial: the hub port (the radio's number), 0 when it isn't behind one. hub: the hub's id, one per receiver.
 int NekoVrHubPort(uint16_t vid, uint16_t pid, const std::string& serial, std::string* hub);
+// The receiver hub is a Tundra Labs SW receiver's (Terminus FE1.1s 1A40:0101). hub: as NekoVrHubPort gives it.
+bool TundraHub(const std::string& hub);
 // The parsing behind it. parent: the parent device's id (Windows: its instance id "USB\VID_1A86&PID_8091\...",
 // Linux: "1a86:8091"). location: the device's location path ("...#USB(2)#USB(3)") or sysfs dir (".../1-2.3").
 inline int ParseNekoVrHubPort(std::string parent, const std::string& location) {

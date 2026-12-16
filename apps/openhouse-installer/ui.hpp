@@ -156,6 +156,9 @@ class Ui {
 
   void Home();
   void InstallPage(bool install);
+  void StartInstall(bool install);   // the install (or uninstall) job
+  void InstallBack(bool install);
+  void GuideContinue();
   void SelfUpdatePage();
   void DongleUpdateOffer();
   void FlashMenu();
@@ -172,6 +175,11 @@ class Ui {
   void DongleUpdatePick();
   void AdvancedPage();
   void SetupGuidePage();
+  void StartGuide();   // the guided setup from its first page (Home's button; first run opens it by itself)
+  // A confirmation tick. In the guided setup it can be ticked only after 5 s on the page, with the seconds left
+  // beside it, so the warning above it gets read.
+  bool Accept(const char* label, bool* value);
+  std::map<std::string, double> acceptShown_;   // label -> when it was first drawn on this page (Go clears it)
   void DongleUpdatePage();
   void StartDongleUpdate(const std::vector<DongleSlot>& slots);
 
@@ -191,10 +199,14 @@ class Ui {
   Job job_, closeJob_;
   MonadoCheck monadoCheck_ = InstalledMonadoCheck();   // Linux: Envision plugin, systemd service or neither
   bool autoInstall_ = false, autoStarted_ = false, autoClosed_ = false;
-  enum class GuideStep { Driver, Goals, Checklist } guideStep_ = GuideStep::Driver;
+  // The guided setup: the welcome, then (after the driver's install page) how openhouse is used: done, Doorman or lhbs.
+  // Every page it opens comes back to that choice.
+  enum class GuideStep { Welcome, Choose } guideStep_ = GuideStep::Welcome;
   bool inSetupGuide_ = false;
-  bool guideDoorman_ = false, guideBase_ = false;
-  bool guideDongleDone_ = false, guideRadiosDone_ = false, guideBaseDone_ = false;
+  bool skipAsked_ = false;          // the "skip the guided setup?" popup is to open
+  bool doormanAccepted_ = false;    // Doorman's notice read, for this visit (Go to a page outside Doorman's clears it)
+  bool deviceTypeAccepted_ = false; // Convert Device Config's warning read, for this visit
+  bool receiverTundra_ = false;     // the receiver page lists Tundra receivers (else NekoVR ones)
   std::atomic<bool> quit_{false};  // set by the update job
   std::string updateTag_;
   bool statusFresh_ = true;

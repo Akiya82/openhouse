@@ -390,6 +390,7 @@ struct TileSpec {
   Tint tint = Tint::None;
   const char* badge = nullptr;   // small tag in the corner, e.g. "Recommended"
   bool disabled = false;
+  bool outlined = false;         // its border in its tint even when not hovered
 };
 
 // One tile at the cursor (w x h). wide: icon on the left, text beside it; else icon on top.
@@ -403,7 +404,8 @@ bool Tile(const TileSpec& t, float w, float h, bool wide) {
   const ImVec4 av = ImGui::ColorConvertU32ToFloat4(accent);
   const float fs = ImGui::GetFontSize(), r = fs * 1.1f;
   dl->AddRectFilled(a, b, disabled ? IM_COL32(22, 24, 30, 200) : held ? IM_COL32(40, 44, 54, 235) : hover ? IM_COL32(44, 50, 64, 235) : IM_COL32(28, 31, 40, 225), r);
-  dl->AddRect(a, b, hover ? accent : disabled ? IM_COL32(44, 47, 56, 255) : IM_COL32(62, 68, 82, 255), r, 0, hover ? 2.f : 1.f);
+  dl->AddRect(a, b, hover || (t.outlined && !disabled) ? accent : disabled ? IM_COL32(44, 47, 56, 255) : IM_COL32(62, 68, 82, 255), r, 0,
+              hover || t.outlined ? 2.f : 1.f);
   if (hover) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
   const ImU32 disc = ImGui::GetColorU32(ImVec4(av.x, av.y, av.z, hover ? 0.22f : 0.13f));
   const ImU32 titleCol = disabled ? IM_COL32(104, 108, 118, 255) : IM_COL32(236, 238, 242, 255);
@@ -547,15 +549,47 @@ void Note(const char* text) {
   ImGui::PopStyleColor();
 }
 
+// A red box: a heading and what to know, the text a size up from the page's.
 void Warning(const char* heading, const char* body) {
   ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.45f, 0.10f, 0.10f, 1));
   ImGui::BeginChild(heading, ImVec2(0, 0), ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding);
   ImGui::PushFont(nullptr, lh::ui::kTitleSize);
   ImGui::TextUnformatted(heading);
   ImGui::PopFont();
+  ImGui::PushFont(nullptr, ImGui::GetFontSize() * 1.25f);
   Wrapped(body);
+  ImGui::PopFont();
   ImGui::EndChild();
   ImGui::PopStyleColor();
+}
+
+// A blue box: lines of a notice, each a size up from the page's; warn: that line in the warning colour.
+struct NoticeLine { const char* text; bool warn = false; bool big = false; };
+void Notice(const char* id, const std::vector<NoticeLine>& lines) {
+  const float avail = ImGui::GetContentRegionAvail().x, w = std::min(avail, ImGui::GetFontSize() * 52);
+  ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (avail - w) / 2);
+  ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.16f, 0.24f, 0.38f, 0.75f));
+  ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, ImGui::GetFontSize() * 0.6f);
+  ImGui::BeginChild(id, ImVec2(w, 0), ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding);
+  ImGui::PushFont(nullptr, ImGui::GetFontSize() * 1.2f);
+  for (size_t i = 0; i < lines.size(); ++i) {
+    if (i) ImGui::Spacing();
+    if (lines[i].warn) ImGui::PushStyleColor(ImGuiCol_Text, kWarn);
+    if (lines[i].big) ImGui::PushFont(nullptr, lh::ui::kTitleSize);
+    Wrapped(lines[i].text);
+    if (lines[i].big) ImGui::PopFont();
+    if (lines[i].warn) ImGui::PopStyleColor();
+  }
+  ImGui::PopFont();
+  ImGui::EndChild();
+  ImGui::PopStyleVar();
+  ImGui::PopStyleColor();
+}
+
+// A big button, centred on the page.
+bool CentredButton(const char* label, float width) {
+  ImGui::SetCursorPosX(ImGui::GetCursorPosX() + std::max(0.f, (ImGui::GetContentRegionAvail().x - width) / 2));
+  return BigButton(label, width);
 }
 
 void JobLog(const Job& job) {
@@ -678,20 +712,21 @@ fs::path IndexImage() {
     if (b.indexRadio) return Extracted(b, "image.bin");
   return {};
 }
-// A NekoVR receiver radio's Doorman image (its own product string, so it reads as NekoVR, not Valve Index): the synced
-// receiver's build or the Index HMD one's.
-fs::path NekoImage(bool sync) {
+// A receiver radio's Doorman image (its own product string, so it reads as its receiver, not Valve Index): a Tundra
+// receiver's build, or a NekoVR one's, synced or Index HMD.
+fs::path NekoImage(bool sync, bool tundra) {
   for (const auto& b : lh::doorman_boards::kBoards)
-    if (b.nekoRadio && b.nekoSync == sync) return Extracted(b, "image.bin");
+    if (b.nekoRadio && b.tundra == tundra && (tundra || b.nekoSync == sync)) return Extracted(b, "image.bin");
   return {};
 }
 // What a synced NekoVR receiver's radios shipped with (Valve VR Radio, sync build): what Restore puts back on them.
 fs::path NekoSyncStockImage() { return FirmwareFolder() / "radio" / "valve-vr-radio-sync.bin"; }
-// The image for a NekoVR radio of a synced receiver or an Index HMD one: restore: its stock firmware ("" SteamVR's
-// Index firmware); else the Doorman build for it.
-std::string NekoImageFor(bool sync, bool restore) {
-  if (restore) return sync ? Utf8(NekoSyncStockImage()) : std::string();
-  return Utf8(NekoImage(sync));
+// The image for a receiver's radio (a synced NekoVR receiver, an Index HMD one or a Tundra one): restore: its stock
+// firmware (Valve VR Radio, which a Tundra receiver's radios run too; "" SteamVR's Index firmware); else the Doorman
+// build for it.
+std::string NekoImageFor(bool sync, bool restore, bool tundra) {
+  if (restore) return sync || tundra ? Utf8(NekoSyncStockImage()) : std::string();
+  return Utf8(NekoImage(sync && !tundra, tundra));
 }
 // A radio on the hub runs the synced receiver's Doorman build, which goes on any radio of a receiver judged synced.
 // A busy one (no board read) says so by its product string.
@@ -794,14 +829,14 @@ uint16_t NekoVersion() {   // both NekoVR builds come from the same firmware: ei
 
 // Where a NekoVR receiver's radios are, from the Index page.
 const char* NekoVrPageHint(bool restoreOnly) {
-  return restoreOnly ? TR("A NekoVR Receiver's radios are on their own page: Advanced > Restore Stock Firmware > NekoVR Receiver")
-                     : TR("A NekoVR Receiver's radios are on their own page: Flash Firmware > Doorman > Other Receivers > NekoVR Receiver");
+  return restoreOnly ? TR("A NekoVR or Tundra Receiver's radios are on their own page: Advanced > Restore Stock Firmware")
+                     : TR("A NekoVR or Tundra Receiver's radios are on their own page: Flash Firmware > Doorman > Other Receivers");
 }
 
 // A NekoVR radio's state, as its row shows it.
 std::string NekoVrState(const NekoVrRadio& r) {
   switch (r.state) {
-    case NekoVrRadio::State::NekoVr: return TR("Original firmware");
+    case NekoVrRadio::State::NekoVr: return r.tundra ? TR("Tundra's firmware") : TR("NekoVR's firmware");
     case NekoVrRadio::State::Valve: return TR("Valve's Index firmware");
     case NekoVrRadio::State::Bootloader: return TR("In its bootloader");
     case NekoVrRadio::State::Doorman: return r.dongle.firmware ? lh::i18n::Fmt(TR("Doorman (firmware %04X)"), r.dongle.firmware) : TR("Doorman");
@@ -924,11 +959,13 @@ bool FlashNekoVrRadios(Job& j, const std::vector<NekoVrRadio>& radios, bool rest
   const std::string package = IndexRadioPackage(steamvr);   // the signed reference; an Index HMD radio's restore image
   const uint16_t version = NekoVersion();
   if (!restore && !version) { j.Fail(TR("couldn't read the firmware version from the selected board package")); return false; }
+  if (radios.empty()) return true;
+  // A Tundra receiver has one build and Valve VR Radio as its stock firmware: nothing to ask.
+  const bool tundra = radios.front().tundra;
   std::error_code ec;
   if (restore && !fs::exists(NekoSyncStockImage(), ec)) { j.Fail(TR("firmware not found in the firmwares folder")); return false; }
-  if (radios.empty()) return true;
-  bool sync = chosen.value_or(false);
-  if (!chosen) {
+  bool sync = chosen.value_or(false) && !tundra;
+  if (!chosen && !tundra) {
     std::string unknown;   // decided on less than the whole receiver: nothing is written (it could still turn out synced)
     sync = NekoVrReceiverSynced(j, radios, package, &unknown);   // the callers pass one receiver's radios
     if (!unknown.empty()) { j.Fail(unknown); return false; }
@@ -960,8 +997,8 @@ bool FlashNekoVrRadios(Job& j, const std::vector<NekoVrRadio>& radios, bool rest
     const auto imageFor = [&](uint32_t& version) {
       const uint32_t held = version;
       version = lh::valve_radio::NekoSignVersion(sync, held);
-      const std::string image = NekoImageFor(sync, restore);
-      j.Log("Radio " + std::to_string(r.port) + ": " + (sync ? "synced" : "Index HMD") + " receiver (held " + std::to_string(held) +
+      const std::string image = NekoImageFor(sync, restore, tundra);
+      j.Log("Radio " + std::to_string(r.port) + ": " + (tundra ? "Tundra" : sync ? "synced" : "Index HMD") + " receiver (held " + std::to_string(held) +
             ", signed at " + std::to_string(version) + "), " + (image.empty() ? "SteamVR's Index firmware" : Utf8(fs::u8path(image).filename())));
       return image;
     };
@@ -984,7 +1021,7 @@ bool FlashNekoVrRadios(Job& j, const std::vector<NekoVrRadio>& radios, bool rest
           // Valve's); Doorman as the build for its receiver.
           if (restore ? now.state == NekoVrRadio::State::NekoVr || now.state == NekoVrRadio::State::Valve
                       : now.state == NekoVrRadio::State::Doorman && now.dongle.firmware == version && now.dongle.NekoRadio() &&
-                            now.dongle.NekoSync() == sync && now.dongle.Banked())
+                            now.dongle.NekoSync() == sync && now.dongle.Tundra() == tundra && now.dongle.Banked())
             ok = true;
         }
       }
@@ -1080,9 +1117,10 @@ Ui::Ui() {
   steamvr_ = FindSteamVR();
   askSteamVR_ = steamvr_.root.empty();
   RefreshStatus();
+  // Opened with no openhouse installed: the guided setup, until it's finished or skipped once.
   if (!status_.openhouse && !Replaced() && !SetupDismissed()) {
     inSetupGuide_ = true;
-    guideStep_ = GuideStep::Driver;
+    guideStep_ = GuideStep::Welcome;
     page_ = Page::SetupGuide;
   }
 }
@@ -1139,7 +1177,11 @@ void Ui::ShowForTest(const std::string& page) {
   else if (page == "promicro") { Go(Page::Dongle); dongleBoard_ = 0; dongleStep_ = DongleStep::Detect; }
   else if (page == "home") Go(Page::Home);
   else if (page == "pick") Go(Page::DongleUpdatePick);
-  else if (page == "setup") { inSetupGuide_ = true; guideStep_ = GuideStep::Driver; Go(Page::SetupGuide); }
+  else if (page == "setup") StartGuide();
+  else if (page == "choose") { StartGuide(); guideStep_ = GuideStep::Choose; }
+  else if (page == "doormanmenu") { inSetupGuide_ = true; guideStep_ = GuideStep::Choose; Go(Page::DoormanMenu); }
+  else if (page == "others2") Go(Page::MultiDongleMenu);
+  else if (page == "devicetype") Go(Page::DeviceType);
   else if (page == "advanced" || page == "tools") Go(Page::Advanced);
   else if (page == "flash") Go(Page::FlashMenu);
   else if (page == "doorman") Go(Page::DoormanMenu);
@@ -1172,7 +1214,11 @@ void Ui::Go(Page page) {
   if (!job_.Running()) job_.Reset();
   page_ = page;
   checked_.clear();
+  acceptShown_.clear();
   if (page == Page::Home || page == Page::Advanced) inSetupGuide_ = false;
+  // Doorman's notice is read again on the way in: from the flash menu, the guided setup or Home.
+  if (page == Page::Home || page == Page::Advanced || page == Page::FlashMenu || page == Page::SetupGuide) doormanAccepted_ = false;
+  if (page == Page::DeviceType) deviceTypeAccepted_ = false;
   if (page == Page::Home) ReleaseDeviceHandles();
   RefreshStatus();
   installAction_ = InstallAction();
@@ -1505,13 +1551,11 @@ void Ui::Home() {
   }
   Prompt(TR("What would you like to do?"));
   const char* driverBadge = (!installed || replaced) ? TR("Required") : nullptr;
-  const TileSpec flashTile{Icon::Chip, TRC("home tile", "Flash Firmware"),
-                           TR("Connect up to 10 devices per dongle (Doorman), or use 3-4 1.0 base stations"),
-                           Tint::None, TR("Optional")};
+  const TileSpec flashTile{Icon::Chip, TRC("home tile", "Flash Firmware"), TR("Doorman and lhbs"), Tint::None, TR("Optional")};
   const TileSpec updateTile{Icon::Update, TR("Update Devices"), dongleSub, outdated ? Tint::Yellow : Tint::None};
   const TileSpec managerTile{Icon::Dongle, TR("Dongle Manager"), TR("Pair trackers and manage dongles running Doorman firmware")};
   const TileSpec advTile{Icon::Settings, TR("Advanced"),
-                         TR("Reinstall or uninstall driver, restore stock firmware, convert device type, and guided setup")};
+                         TR("Reinstall or uninstall the driver, restore stock firmware, convert device configs")};
 
   if (showDriverOnHome) {
     const TileSpec driverTile =
@@ -1555,6 +1599,8 @@ void Ui::Home() {
       default: break;
     }
   }
+  ImGui::Dummy(ImVec2(0, fs * 0.8f));
+  if (CentredButton(TR("Guided Setup"), fs * 14)) StartGuide();
 }
 
 // ---- advanced ----
@@ -1575,20 +1621,12 @@ void Ui::AdvancedPage() {
        replaced ? TR("Cleans up what's left of openhouse") : installed ? TR("Removes openhouse apps, shortcuts, and restores SteamVR's driver") : TR("openhouse isn't installed"),
        Tint::Red, nullptr, !installed && !replaced},
       {Icon::Restore, TR("Restore Stock Firmware"), TR("Replaces openhouse's firmware with Valve's")},
-      {Icon::Tracker, TR("Device Type"), TR("Convert your devices into trackers and vice versa")},
-      {Icon::Wrench, TR("Guided Setup"), TR("Restart the step-by-step first-time setup walkthrough")}};
+      {Icon::Tracker, TR("Convert Device Config"), TR("Turn controllers into trackers and back"), Tint::Yellow}};
   switch (TileGrid(tiles, 2)) {
     case 0: Go(Page::Install); break;
     case 1: Go(Page::Uninstall); break;
     case 2: Go(Page::RestoreMenu); break;
     case 3: Go(Page::DeviceType); break;
-    case 4:
-      inSetupGuide_ = true;
-      guideStep_ = GuideStep::Driver;
-      guideDoorman_ = guideBase_ = false;
-      guideDongleDone_ = guideRadiosDone_ = guideBaseDone_ = false;
-      Go(Page::SetupGuide);
-      break;
     default: break;
   }
   Back(Page::Home);
@@ -1596,256 +1634,141 @@ void Ui::AdvancedPage() {
 
 // ---- guided setup ----
 
-void Ui::SetupGuidePage() {
-  Title(TR("Guided Setup"));
-  const float fs = ImGui::GetFontSize();
-  const float avail = ImGui::GetContentRegionAvail().x;
-  const float cardW = std::min(avail, fs * 52);
-  auto centerX = [&] { ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (avail - cardW) / 2); };
+void Ui::StartGuide() {
+  inSetupGuide_ = true;
+  guideStep_ = GuideStep::Welcome;
+  Go(Page::SetupGuide);
+}
 
-  auto drawInfoBox = [&](const char* id, const char* text) {
-    ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.16f, 0.24f, 0.38f, 0.75f));
-    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, fs * 0.5f);
-    ImGui::BeginChild(id, ImVec2(ImGui::GetContentRegionAvail().x, 0), ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding);
-    const ImVec2 p = ImGui::GetCursorScreenPos();
+bool Ui::Accept(const char* label, bool* value) {
+  const double now = ImGui::GetTime();
+  const double shown = acceptShown_.try_emplace(label, now).first->second;
+  const int left = inSetupGuide_ ? int(std::ceil(5.0 - (now - shown))) : 0;
+  if (left > 0) *value = false;
+  ImGui::PushFont(nullptr, ImGui::GetFontSize() * 1.15f);
+  ImGui::BeginDisabled(left > 0);
+  const bool changed = ImGui::Checkbox(label, value);
+  ImGui::EndDisabled();
+  if (left > 0) {
+    ImGui::SameLine(0, ImGui::GetFontSize());
+    ImGui::TextColored(kWarn, TR("Please read the above first (%d)"), left);
+  }
+  ImGui::PopFont();
+  return changed;
+}
+
+// The guided setup, for someone who downloaded openhouse and opened it without reading anything: what openhouse is,
+// its driver's install page, then how they'd like to use it. Doorman and lhbs open their own pages, with every
+// warning they have, and each comes back here.
+void Ui::SetupGuidePage() {
+  const float fs = ImGui::GetFontSize(), avail = ImGui::GetContentRegionAvail().x;
+  const auto centred = [&](const char* text, ImVec4 col) {
+    ImGui::SetCursorPosX(ImGui::GetCursorPosX() + std::max(0.f, (avail - ImGui::CalcTextSize(text).x) / 2));
+    ImGui::TextColored(col, "%s", text);
+  };
+  const auto wrappedCentred = [&](const char* text, float width) {   // a paragraph, each line centred
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    const ImVec2 c(p.x + fs * 0.65f, p.y + fs * 0.6f);
-    dl->AddCircle(c, fs * 0.58f, kAccent, 24, 1.6f);
-    dl->AddLine(ImVec2(c.x, c.y - fs * 0.05f), ImVec2(c.x, c.y + fs * 0.30f), kAccent, 2);
-    dl->AddCircleFilled(ImVec2(c.x, c.y - fs * 0.28f), 1.4f, kAccent);
-    ImGui::Indent(fs * 1.8f);
-    ImGui::TextWrapped("%s", text);
-    ImGui::Unindent(fs * 1.8f);
-    ImGui::EndChild();
-    ImGui::PopStyleVar();
-    ImGui::PopStyleColor();
+    const ImVec2 at(ImGui::GetCursorScreenPos().x + std::max(0.f, (avail - width) / 2), ImGui::GetCursorScreenPos().y);
+    const int lines = WrapText(dl, at, width, ImGui::GetColorU32(ImGuiCol_Text), text);
+    ImGui::Dummy(ImVec2(avail, ImGui::GetFontSize() * 1.25f * float(lines)));
+  };
+  const auto grey = [] {
+    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.22f, 0.28f, 1));
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.28f, 0.31f, 0.39f, 1));
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.16f, 0.18f, 0.23f, 1));
+  };
+  const auto green = [] {
+    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.22f, 0.50f, 0.28f, 1));
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.27f, 0.60f, 0.34f, 1));
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.19f, 0.43f, 0.24f, 1));
+  };
+  const auto finish = [this] {
+    MarkSetupDone();
+    inSetupGuide_ = false;
+    Go(Page::Home);
   };
 
-  switch (guideStep_) {
-    case GuideStep::Driver: {
-      ImGui::Dummy(ImVec2(0, fs * 0.6f));
-      Prompt(TR("Step 1: Install the SteamVR Tracking Driver"));
-      Note(TR("This replaces SteamVR's built-in tracking software on your PC for better tracking and stability. "
-              "Your existing dongles, trackers, and base stations will continue to work normally."));
-      ImGui::Dummy(ImVec2(0, fs * 0.8f));
-      centerX();
-      ImGui::BeginGroup();
-      if (status_.openhouse && !Replaced()) {
-        ImGui::TextColored(kGood, TR("openhouse driver (v%s) is installed!"), status_.version.empty() ? "?" : status_.version.c_str());
-        ImGui::Spacing();
-        if (BigButton(TR("Next ->"), fs * 12)) guideStep_ = GuideStep::Goals;
-      } else {
-        if (Replaced()) ImGui::TextColored(kWarn, TR("SteamVR replaced the openhouse driver. Repair it to continue."));
-        else ImGui::TextUnformatted(TR("Install the driver first before setting up any optional hardware."));
-        ImGui::Spacing();
-        if (BigButton(Replaced() ? TR("Repair Driver") : TR("Install Driver"), fs * 14)) Go(Page::Install);
-      }
+  if (guideStep_ == GuideStep::Welcome) {
+    ImGui::Dummy(ImVec2(0, fs * 2.5f));
+    if (logo_) {
+      const float side = fs * 7;
+      ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (avail - side) / 2);
+      ImGui::Image(static_cast<ImTextureID>(logo_), ImVec2(side, side));
+      ImGui::Spacing();
+    }
+    ImGui::PushFont(nullptr, lh::ui::kLargeSize * 1.4f);
+    centred(NOTR("openhouse"), ImGui::GetStyleColorVec4(ImGuiCol_Text));
+    ImGui::PopFont();
+    ImGui::Dummy(ImVec2(0, fs * 0.8f));
+    ImGui::PushFont(nullptr, lh::ui::kTitleSize);
+    wrappedCentred(TR("openhouse is a replacement driver for SteamVR Lighthouse Tracking to improve your tracking experience!"),
+                   std::min(avail, fs * 44));
+    ImGui::PopFont();
+    ImGui::Dummy(ImVec2(0, fs * 2.5f));
+    const float bw = fs * 14, gap = fs * 1.5f;
+    ImGui::SetCursorPosX(ImGui::GetCursorPosX() + std::max(0.f, (avail - bw * 2 - gap) / 2));
+    green();
+    if (BigButton(TR("Next"), bw, fs * 3)) Go(Page::Install);
+    ImGui::PopStyleColor(3);
+    ImGui::SameLine(0, gap);
+    grey();
+    if (BigButton(TR("Skip Guided Setup"), bw, fs * 3)) skipAsked_ = true;
+    ImGui::PopStyleColor(3);
+    if (skipAsked_) {
+      ImGui::OpenPopup(TR("Skip the guided setup?"));
+      skipAsked_ = false;
+    }
+    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    if (ImGui::BeginPopupModal(TR("Skip the guided setup?"), nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoTitleBar)) {
+      ImGui::PushTextWrapPos(fs * 30);
+      ImGui::PushFont(nullptr, lh::ui::kTitleSize);
+      ImGui::TextColored(kWarn, "%s", TR("Skip the guided setup?"));
+      ImGui::PopFont();
+      ImGui::Spacing();
+      ImGui::TextUnformatted(TR("If you're new to openhouse, it's recommended to go through the guided setup!"));
+      ImGui::PopTextWrapPos();
+      ImGui::Spacing();
+      if (BigButton(TR("Go through it"), fs * 12)) ImGui::CloseCurrentPopup();
       ImGui::SameLine();
-      ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.22f, 0.28f, 1));
-      ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.28f, 0.31f, 0.39f, 1));
-      ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.16f, 0.18f, 0.23f, 1));
-      if (BigButton(TR("Skip Guided Setup"), fs * 14)) {
-        MarkSetupDone();
-        inSetupGuide_ = false;
-        Go(Page::Home);
-      }
+      grey();
+      if (BigButton(TR("Skip"), fs * 12)) { ImGui::CloseCurrentPopup(); finish(); }
       ImGui::PopStyleColor(3);
-      ImGui::EndGroup();
-      return;
+      ImGui::EndPopup();
     }
-
-    case GuideStep::Goals: {
-      ImGui::Dummy(ImVec2(0, fs * 0.6f));
-      Prompt(TR("What do you want to set up?"));
-      centerX();
-      ImGui::BeginGroup();
-
-      const ImVec4 cardBg(0.11f, 0.13f, 0.18f, 0.92f);
-      const ImVec4 subCol(0.76f, 0.80f, 0.86f, 1.0f);
-      auto goalCard = [&](const char* id, const char* title, const char* desc, const char* info, bool* checked) {
-        ImGui::PushStyleColor(ImGuiCol_ChildBg, cardBg);
-        ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, fs * 0.6f);
-        ImGui::BeginChild(id, ImVec2(cardW, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding);
-        ImGui::PushStyleVar(ImGuiStyleVar_ItemInnerSpacing, ImVec2(fs * 0.9f, ImGui::GetStyle().ItemInnerSpacing.y));
-        ImGui::Checkbox(title, checked);
-        ImGui::PopStyleVar();
-        ImGui::Indent(fs * 2.4f);
-        ImGui::PushStyleColor(ImGuiCol_Text, subCol);
-        ImGui::TextWrapped("%s", desc);
-        ImGui::PopStyleColor();
-        if (info) {
-          ImGui::Spacing();
-          const std::string infoId = std::string(id) + "_info";
-          drawInfoBox(infoId.c_str(), info);
-        }
-        ImGui::Unindent(fs * 2.4f);
-        ImGui::EndChild();
-        ImGui::PopStyleVar();
-        ImGui::PopStyleColor();
-        ImGui::Dummy(ImVec2(0, fs * 0.4f));
-      };
-
-      goalCard("##goal_doorman",
-               TR("Connect up to 10 devices to one dongle (Doorman)"),
-               TR("Flash a compatible dongle (Holyiot, PCA10059, ProMicro, SlimeVR, Index, or NekoVR) plus your trackers/controllers."),
-               TR("Regular HTC Vive tracker dongles cannot be used with Doorman."),
-               &guideDoorman_);
-      goalCard("##goal_base",
-               TR("Use 3 or 4 HTC Vive 1.0 Base Stations (lhbs)"),
-               TR("Flash your flat-front 1.0 base stations to use 3 or 4 at once (instead of 2)."),
-               TR("Only for flat-front 1.0 base stations. Curved-front 2.0 base stations don't need this."),
-               &guideBase_);
-
-      ImGui::Dummy(ImVec2(0, fs * 0.4f));
-
-      if (guideDoorman_ || guideBase_) {
-        if (BigButton(TR("Continue ->"), fs * 14)) guideStep_ = GuideStep::Checklist;
-        ImGui::SameLine();
-      }
-      ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.22f, 0.28f, 1));
-      ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.28f, 0.31f, 0.39f, 1));
-      ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.16f, 0.18f, 0.23f, 1));
-      if (BigButton(TR("Skip Guided Setup"), fs * 14)) {
-        MarkSetupDone();
-        inSetupGuide_ = false;
-        Go(Page::Home);
-      }
-      ImGui::PopStyleColor(3);
-      ImGui::EndGroup();
-      RegisterBack([this] { guideStep_ = GuideStep::Driver; });
-      return;
-    }
-
-    case GuideStep::Checklist: {
-      ImGui::Dummy(ImVec2(0, fs * 0.4f));
-      Prompt(TR("Step 3: Hardware Setup Checklist"));
-      centerX();
-      ImGui::BeginGroup();
-      const ImVec4 cardBg(0.11f, 0.13f, 0.18f, 0.92f);
-      const ImVec4 doneBg(0.10f, 0.16f, 0.13f, 0.92f);
-      const ImVec4 subCol(0.76f, 0.80f, 0.86f, 1.0f);
-      auto drawCheckRight = [&](float cardRight, float y) {
-        ImDrawList* dl = ImGui::GetWindowDrawList();
-        const float r = fs * 0.58f;
-        const ImVec2 c(cardRight - fs * 1.4f, y + fs * 0.55f);
-        dl->AddCircleFilled(c, r, IM_COL32(46, 160, 67, 45), 24);
-        dl->AddCircle(c, r, IM_COL32(72, 204, 102, 255), 24, 1.6f);
-        const ImVec2 pts[3] = {
-            ImVec2(c.x - r * 0.42f, c.y + r * 0.02f),
-            ImVec2(c.x - r * 0.10f, c.y + r * 0.36f),
-            ImVec2(c.x + r * 0.46f, c.y - r * 0.34f),
-        };
-        dl->AddPolyline(pts, 3, IM_COL32(72, 204, 102, 255), 0, 2.2f);
-      };
-      auto headerRow = [&](bool done, const char* title) {
-        const float y = ImGui::GetCursorScreenPos().y;
-        const float right = ImGui::GetWindowPos().x + ImGui::GetWindowWidth();
-        ImGui::TextColored(done ? kGood : kWarn, "%s", done ? TR("[Done]") : TR("[Pending]"));
-        ImGui::SameLine(0, fs * 0.9f);
-        ImGui::TextColored(done ? subCol : ImGui::GetStyleColorVec4(ImGuiCol_Text), "%s", title);
-        if (done) drawCheckRight(right, y);
-      };
-      auto reopenIfClicked = [&](bool* done) {
-        if (*done && ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem)) {
-          ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-          if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) *done = false;
-        }
-      };
-      auto alreadyDoneBtn = [&](bool* done) {
-        ImGui::SameLine();
-        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.18f, 0.20f, 0.26f, 1));
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.25f, 0.28f, 0.36f, 1));
-        ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.14f, 0.16f, 0.21f, 1));
-        if (ImGui::Button(TR("Already done"))) *done = true;
-        ImGui::PopStyleColor(3);
-      };
-
-      if (guideDoorman_) {
-        ImGui::PushStyleColor(ImGuiCol_ChildBg, guideDongleDone_ ? doneBg : cardBg);
-        ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, fs * 0.6f);
-        ImGui::BeginChild("##check_dongle", ImVec2(cardW, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding);
-        headerRow(guideDongleDone_, TR("1. Set up your Dongle or Receiver"));
-        if (!guideDongleDone_) {
-          ImGui::Indent(fs * 1.2f);
-          ImGui::PushStyleColor(ImGuiCol_Text, subCol);
-          ImGui::TextWrapped("%s", TR("Updates a compatible USB dongle, SlimeVR receiver, Valve Index, or NekoVR so up to 10 devices can connect."));
-          ImGui::PopStyleColor();
-          ImGui::Spacing();
-          drawInfoBox("##check_dongle_info", TR("Regular HTC Vive tracker dongles cannot be used with Doorman."));
-          ImGui::Spacing();
-          if (ImGui::Button(TR("Flash Dongle"))) Go(Page::Dongle);
-          ImGui::SameLine();
-          if (ImGui::Button(TR("Other Receivers"))) Go(Page::MultiDongleMenu);
-          alreadyDoneBtn(&guideDongleDone_);
-          ImGui::Unindent(fs * 1.2f);
-        }
-        reopenIfClicked(&guideDongleDone_);
-        ImGui::EndChild();
-        ImGui::PopStyleVar();
-        ImGui::PopStyleColor();
-        ImGui::Dummy(ImVec2(0, fs * 0.4f));
-
-        ImGui::PushStyleColor(ImGuiCol_ChildBg, guideRadiosDone_ ? doneBg : cardBg);
-        ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, fs * 0.6f);
-        ImGui::BeginChild("##check_radios", ImVec2(cardW, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding);
-        headerRow(guideRadiosDone_, TR("2. Update your Trackers & Controllers"));
-        if (!guideRadiosDone_) {
-          ImGui::Indent(fs * 1.2f);
-          ImGui::PushStyleColor(ImGuiCol_Text, kWarn);
-          ImGui::TextWrapped("%s", TR("Required so your trackers & controllers can connect to your updated dongle."));
-          ImGui::PopStyleColor();
-          ImGui::Spacing();
-          if (ImGui::Button(TR("Flash Devices"))) Go(Page::RadioMenu);
-          alreadyDoneBtn(&guideRadiosDone_);
-          ImGui::Unindent(fs * 1.2f);
-        }
-        reopenIfClicked(&guideRadiosDone_);
-        ImGui::EndChild();
-        ImGui::PopStyleVar();
-        ImGui::PopStyleColor();
-        ImGui::Dummy(ImVec2(0, fs * 0.4f));
-      }
-
-      if (guideBase_) {
-        ImGui::PushStyleColor(ImGuiCol_ChildBg, guideBaseDone_ ? doneBg : cardBg);
-        ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, fs * 0.6f);
-        ImGui::BeginChild("##check_base", ImVec2(cardW, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding);
-        headerRow(guideBaseDone_, TR("Update your 1.0 Base Stations"));
-        if (!guideBaseDone_) {
-          ImGui::Indent(fs * 1.2f);
-          ImGui::PushStyleColor(ImGuiCol_Text, subCol);
-          ImGui::TextWrapped("%s", TR("Lets you use 3 or 4 HTC Vive 1.0 base stations at the same time."));
-          ImGui::PopStyleColor();
-          ImGui::Spacing();
-          if (ImGui::Button(TR("Flash Base Stations"))) Go(Page::BaseStation);
-          alreadyDoneBtn(&guideBaseDone_);
-          ImGui::Unindent(fs * 1.2f);
-        }
-        reopenIfClicked(&guideBaseDone_);
-        ImGui::EndChild();
-        ImGui::PopStyleVar();
-        ImGui::PopStyleColor();
-        ImGui::Dummy(ImVec2(0, fs * 0.4f));
-      }
-
-      ImGui::Dummy(ImVec2(0, fs * 0.4f));
-      const bool allDone = (!guideDoorman_ || (guideDongleDone_ && guideRadiosDone_)) && (!guideBase_ || guideBaseDone_);
-      if (allDone) {
-        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.22f, 0.50f, 0.28f, 1));
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.27f, 0.60f, 0.34f, 1));
-        ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.19f, 0.43f, 0.24f, 1));
-      }
-      if (BigButton(allDone ? TR("Finish Setup") : TR("Finish Anyway"), fs * 14)) {
-        MarkSetupDone();
-        inSetupGuide_ = false;
-        Go(Page::Home);
-      }
-      if (allDone) ImGui::PopStyleColor(3);
-      ImGui::EndGroup();
-      RegisterBack([this] { guideStep_ = GuideStep::Goals; });
-      return;
-    }
+    if (status_.openhouse || SetupDismissed()) RegisterBack([this] { Go(Page::Home); }, TR("< Home"));
+    return;
   }
+
+  // GuideStep::Choose: the driver is in; Doorman and lhbs are optional.
+  ImGui::Dummy(ImVec2(0, fs * 0.6f));
+  Prompt(TR("How would you like to use openhouse?"));
+  ImGui::PushFont(nullptr, ImGui::GetFontSize() * 1.15f);
+  wrappedCentred(TR("openhouse is ready to be used! If you don't want to flash Doorman or lhbs, click Complete Install to finish the "
+                    "installer. Otherwise, click Install Doorman or Install lhbs to continue with those steps."),
+                 std::min(avail, fs * 50));
+  ImGui::PopFont();
+  ImGui::Dummy(ImVec2(0, fs * 1.2f));
+  TileSpec done{Icon::Check, TR("Complete Install"), TR("Finish and go to the main menu"), Tint::Green};
+  TileSpec doorman{Icon::Wireless, TR("Install Doorman"),
+                   TR("Doorman is openhouse's wireless protocol which lets you use up to 10 devices with a single dongle! It works "
+                      "with supported dongles and select VR headsets"),
+                   Tint::Yellow, TR("Optional")};
+  TileSpec lhbs{Icon::BaseStation, TR("Install lhbs"),
+                TR("lhbs is openhouse's custom 1.0 base station firmware that lets you use up to 4 1.0 base stations at the same time!"),
+                Tint::None, TR("Optional")};
+  done.outlined = doorman.outlined = lhbs.outlined = true;
+  switch (Tiles({done, doorman, lhbs}, fs * 19)) {
+    case 0: finish(); return;
+    case 1: Go(Page::DoormanMenu); return;
+    case 2: Go(Page::BaseStation); return;
+    default: break;
+  }
+  ImGui::Dummy(ImVec2(0, fs * 1.5f));
+  grey();
+  if (CentredButton(TR("Open openhouse Wiki"), fs * 16))
+    OpenInFileManager(Path("https://github.com/YusufOzmen01/openhouse#readme"));
+  ImGui::PopStyleColor(3);
+  RegisterBack([this] { Go(Page::Install); });
 }
 
 // ---- install / uninstall ----
@@ -1879,21 +1802,15 @@ void Ui::InstallPage(bool install) {
 #else
       if (autoInstall_) ImGui::TextUnformatted(TR("You can start SteamVR or Monado again"));
 #endif
+      if (install && inSetupGuide_) GuideContinue();
       if (install) DongleUpdateOffer();
-      if (install && inSetupGuide_) {
-        ImGui::Spacing();
-        if (BigButton(TR("Continue Setup ->"), ImGui::GetFontSize() * 14)) {
-          guideStep_ = GuideStep::Goals;
-          Go(Page::SetupGuide);
-        }
-      }
     } else {
       ImGui::PushFont(nullptr, lh::ui::kTitleSize);
       ImGui::TextColored(kBad, "%s", install ? kFailed[a] : TR("Uninstall failed"));
       ImGui::PopFont();
       ImGui::TextUnformatted(job_.Error().c_str());
     }
-    Back(install && inSetupGuide_ ? Page::SetupGuide : Page::Home);
+    InstallBack(install);
     return;
   }
   if (job_.Running()) {
@@ -1903,13 +1820,24 @@ void Ui::InstallPage(bool install) {
   if (steamvr_.root.empty()) {
     ImGui::TextColored(kBad, TR("SteamVR not found"));
     if (BigButton(TR("Choose SteamVR folder"))) askSteamVR_ = true;
-    Back(install && inSetupGuide_ ? Page::SetupGuide : Page::Home);
+    InstallBack(install);
     return;
   }
   if (install) {
     if (!PackageHasDriver()) {
       ImGui::TextColored(kBad, TR("Driver not found next to the installer. Extract the whole package first"));
-      Back(inSetupGuide_ ? Page::SetupGuide : Page::Home);
+      InstallBack(install);
+      return;
+    }
+    // The guided setup, with this version already in: on to the next step (or install it again).
+    if (inSetupGuide_ && a == 2) {
+      ImGui::PushFont(nullptr, lh::ui::kTitleSize);
+      ImGui::TextColored(kGood, TR("openhouse v%s is already installed"), status_.version.empty() ? lh::kVersion : status_.version.c_str());
+      ImGui::PopFont();
+      GuideContinue();
+      if (!RuntimesClosed()) { InstallBack(install); return; }
+      if (CentredButton(TR("Reinstall"), ImGui::GetFontSize() * 14)) StartInstall(true);
+      InstallBack(install);
       return;
     }
     const std::string installed = status_.version.empty() ? TR("1.0.3 or older") : "v" + status_.version;
@@ -1935,7 +1863,7 @@ void Ui::InstallPage(bool install) {
     ImGui::TextUnformatted(TR("Removes openhouse apps, shortcuts, and restores SteamVR's driver. Your room and settings are kept"));
   }
   ImGui::Spacing();
-  if (!RuntimesClosed()) { Back(install && inSetupGuide_ ? Page::SetupGuide : Page::Home); return; }
+  if (!RuntimesClosed()) { InstallBack(install); return; }
   if (!install) {
     ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.62f, 0.24f, 0.24f, 1));
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.74f, 0.30f, 0.30f, 1));
@@ -1954,19 +1882,43 @@ void Ui::InstallPage(bool install) {
   if (autoInstall_ && !autoStarted_) start = autoStarted_ = true;
   if (install && a != 0) ImGui::PopStyleColor(3);
   if (!install) ImGui::PopStyleColor(3);
-  if (start) {
-    statusFresh_ = false;
-    const fs::path root = steamvr_.root;
-    InstallOptions options;
-    options.monadoCheck = monadoCheck_;
-    job_.Start([this, root, options, install](Job& j) {
-      auto log = [&j](const std::string& line) { j.Log(line); };
-      if (install) InstallDriver(root, options, log);
-      else UninstallDriver(root, log);
-      return true;
-    }, false);
+  if (start) StartInstall(install);
+  InstallBack(install);
+}
+
+void Ui::StartInstall(bool install) {
+  statusFresh_ = false;
+  const fs::path root = steamvr_.root;
+  InstallOptions options;
+  options.monadoCheck = monadoCheck_;
+  job_.Start([root, options, install](Job& j) {
+    auto log = [&j](const std::string& line) { j.Log(line); };
+    if (install) InstallDriver(root, options, log);
+    else UninstallDriver(root, log);
+    return true;
+  }, false);
+}
+
+// The install page's back: in the guided setup, to its welcome page.
+void Ui::InstallBack(bool install) {
+  if (install && inSetupGuide_) RegisterBack([this] { guideStep_ = GuideStep::Welcome; Go(Page::SetupGuide); });
+  else Back(Page::Home);
+}
+
+// The guided setup's way on from the install page, big and in the middle.
+void Ui::GuideContinue() {
+  const float fs = ImGui::GetFontSize();
+  ImGui::Dummy(ImVec2(0, fs * 1.5f));
+  ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.22f, 0.50f, 0.28f, 1));
+  ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.27f, 0.60f, 0.34f, 1));
+  ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.19f, 0.43f, 0.24f, 1));
+  ImGui::SetCursorPosX(ImGui::GetCursorPosX() + std::max(0.f, (ImGui::GetContentRegionAvail().x - fs * 14) / 2));
+  if (BigButton(TR("Continue"), fs * 14, fs * 3)) {
+    guideStep_ = GuideStep::Choose;
+    Go(Page::SetupGuide);
   }
-  Back(install && inSetupGuide_ ? Page::SetupGuide : Page::Home);
+  ImGui::PopStyleColor(3);
+  ImGui::Dummy(ImVec2(0, fs));
 }
 
 void Ui::StartSelfUpdate() {
@@ -2064,7 +2016,7 @@ void Ui::FlashMenu() {
   Title(TR("Flash Firmware"));
   ImGui::Dummy(ImVec2(0, ImGui::GetFontSize()));
   Prompt(TR("What do you want to set up?"));
-  switch (Tiles({{Icon::BaseStation, TR("1.0 Base Stations"), TR("Use 3 or 4 flat-front 1.0 base stations at once (instead of 2)")},
+  switch (Tiles({{Icon::BaseStation, TR("lhbs (1.0 Base Stations)"), TR("To use more than 2 1.0 base stations at the same time")},
                  {Icon::Wireless, TR("Doorman"), TR("Connect up to 10 trackers & controllers to a single compatible dongle")}})) {
     case 0: Go(Page::BaseStation); break;
     case 1: Go(Page::DoormanMenu); break;
@@ -2075,7 +2027,21 @@ void Ui::FlashMenu() {
 // ---- device type ----
 
 void Ui::DeviceTypePage() {
-  Title(TR("Device Type"));
+  Title(TR("Convert Device Config"));
+  if (!deviceTypeAccepted_) {
+    Warning(TR("Only for advanced users!"),
+            TR("This converts devices that aren't trackers into trackers and back, such as using HTC Vive controllers as "
+               "trackers and later restoring them."));
+    ImGui::Spacing();
+    static bool understood = false;
+    if (!acceptShown_.count(TR("I understand"))) understood = false;
+    Accept(TR("I understand"), &understood);
+    ImGui::BeginDisabled(!understood);
+    if (BigButton(TR("Continue"), ImGui::GetFontSize() * 12)) deviceTypeAccepted_ = true;
+    ImGui::EndDisabled();
+    Back(Page::Advanced);
+    return;
+  }
   Wrapped(TR("Plug the device in with a USB cable."));
   if (steamvr_.root.empty()) {
     ImGui::TextColored(kBad, TR("SteamVR not found"));
@@ -2175,65 +2141,71 @@ void Ui::DeviceTypePage() {
 }
 
 void Ui::DoormanMenu() {
-  Title(TR("Doorman Wireless"));
-  const float fs = ImGui::GetFontSize(), avail = ImGui::GetContentRegionAvail().x;
-  const float maxTileW = fs * 20, tileW = std::min(maxTileW, (avail - fs * 1.5f * 2) / 3);
-  const float totalW = tileW * 3 + fs * 1.5f * 2;
-  const float x0 = ImGui::GetCursorPosX() + std::max(0.f, (avail - totalW) / 2);
-
-  ImGui::SetCursorPosX(x0);
-  ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.45f, 0.11f, 0.11f, 0.90f));
-  ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, fs * 0.6f);
-  ImGui::BeginChild("##doorman_warn", ImVec2(totalW, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding);
-  ImGui::TextUnformatted(TR("Important:"));
-  ImGui::SameLine();
-  ImGui::TextWrapped("%s", TR("You must flash BOTH your dongle and your trackers/controllers - otherwise they will NOT pair."));
-  ImGui::EndChild();
-  ImGui::PopStyleVar();
-  ImGui::PopStyleColor();
-
-  ImGui::Dummy(ImVec2(0, fs * 0.35f));
-  ImGui::SetCursorPosX(x0);
-  ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.16f, 0.24f, 0.38f, 0.75f));
-  ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, fs * 0.6f);
-  ImGui::BeginChild("##doorman_vive_note", ImVec2(totalW, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding);
-  {
-    const ImVec2 p = ImGui::GetCursorScreenPos();
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    const ImVec2 c(p.x + fs * 0.65f, p.y + fs * 0.55f);
-    dl->AddCircle(c, fs * 0.55f, kAccent, 24, 1.6f);
-    dl->AddLine(ImVec2(c.x, c.y - fs * 0.05f), ImVec2(c.x, c.y + fs * 0.28f), kAccent, 2);
-    dl->AddCircleFilled(ImVec2(c.x, c.y - fs * 0.26f), 1.4f, kAccent);
-    ImGui::Indent(fs * 1.8f);
-    ImGui::TextWrapped("%s", TR("Regular HTC Vive tracker dongles cannot be used with Doorman."));
-    ImGui::Unindent(fs * 1.8f);
+  const float fs = ImGui::GetFontSize();
+  const Page out = inSetupGuide_ ? Page::SetupGuide : Page::FlashMenu;
+  // First, what Doorman is and isn't: most people don't need it, and HTC's dongles can't run it.
+  if (!doormanAccepted_) {
+    Title(TR("Doorman"));
+    Notice("##doorman_notice", {{TR("DOORMAN IS NOT REQUIRED TO BE USED! YOUR EXISTING DONGLES WILL CONTINUE TO WORK!"), true, true},
+                                {TR("Doorman is only for you if you have a compatible dongle or a device to flash it to.")},
+                                {TR("HTC dongles are NOT compatible!"), true}});
+    ImGui::Dummy(ImVec2(0, fs * 0.6f));
+    Notice("##doorman_about", {{TR("Doorman is openhouse's own wireless protocol, which lets a single dongle serve up to 10 devices! You can "
+                                   "flash it to supported dongles or select VR headsets. To learn more about Doorman, check out "
+                                   "openhouse's documentation.")}});
+    ImGui::Spacing();
+    if (CentredButton(TR("Open the Doorman documentation"), fs * 18))
+      OpenInFileManager(Path("https://github.com/YusufOzmen01/openhouse/blob/master/docs/doorman.md"));
+    ImGui::Dummy(ImVec2(0, fs * 0.6f));
+    // Under the notices, at their left edge.
+    const float x0 = ImGui::GetCursorPosX() + std::max(0.f, (ImGui::GetContentRegionAvail().x - std::min(ImGui::GetContentRegionAvail().x, fs * 52)) / 2);
+    static bool understood = false;
+    if (!acceptShown_.count(TR("I understand, I have a compatible dongle or device"))) understood = false;
+    ImGui::SetCursorPosX(x0);
+    Accept(TR("I understand, I have a compatible dongle or device"), &understood);
+    ImGui::SetCursorPosX(x0);
+    ImGui::BeginDisabled(!understood);
+    if (BigButton(TR("Continue"), fs * 12)) {
+      doormanAccepted_ = true;
+      acceptShown_.clear();
+    }
+    ImGui::EndDisabled();
+    Back(out);
+    return;
   }
-  ImGui::EndChild();
-  ImGui::PopStyleVar();
-  ImGui::PopStyleColor();
-
+  Title(TR("Doorman"));
+  Warning(TR("Make sure to flash your trackers and controllers after flashing Doorman!"),
+          TR("IF YOU DO NOT FLASH YOUR TRACKERS AND CONTROLLERS, THEY. WILL. NOT. PAIR."));
   ImGui::Dummy(ImVec2(0, fs * 0.5f));
   Prompt(TR("What do you want to set up?"));
-  switch (Tiles({{Icon::Dongle, TR("Dongle"), TR("Update a compatible dongle for up to 10 devices"), Tint::None, TR("Step 1")},
-                 {Icon::Tracker, TR("Trackers & Controllers"), TR("Update your trackers & controllers to pair with your dongle"), Tint::None, TR("Step 2")},
-                 {Icon::Headset, TR("Other Receivers"), TR("Use a Valve Index or NekoVR Receiver as your dongle"), Tint::Yellow}})) {
+  switch (Tiles({{Icon::Dongle, TR("Dongle"), TR("Flash a compatible dongle for up to 10 devices"), Tint::None, TR("Step 1")},
+                 {Icon::Tracker, TR("Trackers & Controllers"), TR("Flash your trackers & controllers to pair with your dongle"), Tint::None, TR("Step 2")},
+                 {Icon::Headset, TR("Other Receivers"), TR("Use a Valve Index, NekoVR or Tundra Receiver as your dongle"), Tint::Yellow}})) {
     case 0: Go(Page::Dongle); break;
     case 1: Go(Page::RadioMenu); break;
     case 2: Go(Page::MultiDongleMenu); break;
   }
-  Back(inSetupGuide_ ? Page::SetupGuide : Page::FlashMenu);
+  ImGui::Dummy(ImVec2(0, fs * 0.6f));
+  ImGui::PushFont(nullptr, fs * 1.1f);
+  const char* htc = TR("HTC dongles can't run Doorman.");
+  ImGui::SetCursorPosX(ImGui::GetCursorPosX() + std::max(0.f, (ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(htc).x) / 2));
+  ImGui::TextColored(kMuted, "%s", htc);
+  ImGui::PopFont();
+  Back(out);
 }
 
 void Ui::MultiDongleMenu() {
-  Title(TR("Multi-Dongle & Receivers"));
+  Title(TR("Other Receivers"));
   ImGui::Dummy(ImVec2(0, ImGui::GetFontSize()));
   Prompt(TR("Which receiver do you have?"));
   switch (Tiles({{Icon::Headset, TR("Valve Index"), TR("Use Valve Index as a Doorman Dongle"), Tint::Yellow},
-                 {Icon::Dongle, TR("NekoVR Receiver"), TR("Use NekoVR Receiver as a Doorman Dongle"), Tint::Yellow}})) {
+                 {Icon::Dongle, TR("NekoVR Receiver"), TR("Use NekoVR Receiver as a Doorman Dongle"), Tint::Yellow},
+                 {Icon::Dongle, TR("Tundra Receiver"), TR("Use a Tundra Labs SW receiver as a Doorman Dongle"), Tint::Yellow}})) {
     case 0: Go(Page::Dongle); confirmedIndex_ = false; indexRestoreOnly_ = false; dongleStep_ = DongleStep::IndexWarning; break;
-    case 1: Go(Page::Dongle); indexRestoreOnly_ = false; WatchNekoVr(); break;
+    case 1: Go(Page::Dongle); indexRestoreOnly_ = false; receiverTundra_ = false; WatchNekoVr(); break;
+    case 2: Go(Page::Dongle); indexRestoreOnly_ = false; receiverTundra_ = true; WatchNekoVr(); break;
   }
-  Back(inSetupGuide_ ? Page::SetupGuide : Page::DoormanMenu);
+  Back(Page::DoormanMenu);
 }
 
 void Ui::RadioMenu() {
@@ -2245,7 +2217,7 @@ void Ui::RadioMenu() {
     case 0: Go(Page::RadioWired); break;
     case 1: Go(Page::RadioWireless); break;
   }
-  Back(inSetupGuide_ ? Page::SetupGuide : Page::DoormanMenu);
+  Back(Page::DoormanMenu);
 }
 
 void Ui::RestoreRadioMenu() {
@@ -2267,11 +2239,13 @@ void Ui::RestoreMenu() {
   switch (Tiles({{Icon::BaseStation, TR("1.0 Base Stations"), TR("Puts Valve's base station firmware back")},
                  {Icon::Tracker, TR("Trackers & Controllers"), TR("Puts the original radio firmware back")},
                  {Icon::Headset, TR("Valve Index"), TR("Puts SteamVR's radio firmware back")},
-                 {Icon::Dongle, TR("Multi Receiver"), TR("Puts its original radio firmware back")}})) {
+                 {Icon::Dongle, TR("NekoVR Receiver"), TR("Puts its original radio firmware back")},
+                 {Icon::Dongle, TR("Tundra Receiver"), TR("Puts its original radio firmware back")}})) {
     case 0: Go(Page::RestoreBase); break;
     case 1: Go(Page::RestoreRadioMenu); break;
     case 2: Go(Page::Dongle); WatchDongles(4); indexRestoreOnly_ = true; break;
-    case 3: Go(Page::Dongle); indexRestoreOnly_ = true; WatchNekoVr(); break;
+    case 3: Go(Page::Dongle); indexRestoreOnly_ = true; receiverTundra_ = false; WatchNekoVr(); break;
+    case 4: Go(Page::Dongle); indexRestoreOnly_ = true; receiverTundra_ = true; WatchNekoVr(); break;
   }
   Back(Page::Advanced);
 }
@@ -2290,6 +2264,12 @@ void Ui::BaseStationPage(bool restore) {
       Warning(TR("ONLY for Lighthouse 1.0 base stations!"),
               TR("This firmware is only for 1.0 base stations (the ones that came with the original HTC Vive).\n"
               "It WILL BRICK 2.0 base stations!"));
+      if (!restore) {
+        ImGui::Spacing();
+        Warning(TR("Only needed for more than 2 base stations!"),
+                TR("lhbs is only needed to use more than 2 1.0 base stations at the same time. With 1 or 2 base stations, "
+                   "openhouse works without it: don't flash it."));
+      }
       ImGui::Spacing();
       if (restore && (steamvr_.root.empty() || StockBaseStationImage(steamvr_.root).empty())) {
         ImGui::TextColored(kBad, steamvr_.root.empty() ? TR("SteamVR not found") : TR("SteamVR's base station firmware not found"));
@@ -2301,7 +2281,7 @@ void Ui::BaseStationPage(bool restore) {
         Back(back);
         return;
       }
-      ImGui::Checkbox(TR("This is a Lighthouse 1.0 base station"), &confirmed10_);
+      Accept(TR("This is a Lighthouse 1.0 base station"), &confirmed10_);
       ImGui::BeginDisabled(!confirmed10_);
       if (BigButton(TR("Continue"), ImGui::GetFontSize() * 12)) {
         const fs::path image = restore ? StockBaseStationImage(steamvr_.root) : OurBaseStationImage();
@@ -2407,7 +2387,6 @@ void Ui::BaseStationPage(bool restore) {
       JobLog(job_);
       ImGui::Spacing();
       if (job_.Ok()) {
-        if (!restore && inSetupGuide_) guideBaseDone_ = true;
         ImGui::PushFont(nullptr, lh::ui::kTitleSize);
         ImGui::TextColored(kGood, alreadyInstalled_ ? TR("This firmware is already installed") : restore ? TR("Stock firmware has been restored") : TR("lhbs has been installed"));
         ImGui::PopFont();
@@ -2455,7 +2434,7 @@ void Ui::WatchDongles(int board) {
     const bool indexPage = b && b->indexRadio;
     for (const auto& d : dongles)
       if (d.board == board && !neko.count(d.serial) && (indexPage || (d.product != "Doorman Valve Index Radio" && d.product != "Doorman NekoVR Radio" &&
-                                                                         d.product != "Doorman NekoVR Sync Radio"))) s.dongles.push_back(d);
+                                                                         d.product != "Doorman NekoVR Sync Radio" && d.product != "Doorman Tundra Radio"))) s.dongles.push_back(d);
     // receivers still on SlimeVR's firmware, for a board that has a SlimeVR build
     for (const auto& e : lh::doorman_boards::kBoards)
       if (e.id == board && e.slimevrBoard && e.slimevrBoard[0]) { s.slimeReceivers = lh::dfu::FindSlimeVrReceivers(); break; }
@@ -2661,7 +2640,7 @@ void Ui::DonglePage() {
       if (tile == 4) dongleStep_ = DongleStep::SlimeVr;
       else if (tile == 5) dongleStep_ = DongleStep::Other;
       else if (tile >= 0) watch(kBoards[tile]);
-      Back(inSetupGuide_ ? Page::SetupGuide : Page::DoormanMenu);
+      Back(Page::DoormanMenu);
       return;
     }
     case DongleStep::Other:
@@ -2743,7 +2722,7 @@ void Ui::DonglePage() {
               TR("It can brick any headset other than the Valve Index.\n"
               "Do not use it if you are not certain you want to flash your Index, or if you use a wired headset other than the Index!"));
       ImGui::Spacing();
-      ImGui::Checkbox(TR("I understand, this is a Valve Index"), &confirmedIndex_);
+      Accept(TR("I understand, this is a Valve Index"), &confirmedIndex_);
       ImGui::BeginDisabled(!confirmedIndex_);
       if (BigButton(TR("Continue"), ImGui::GetFontSize() * 12)) WatchDongles(4);
       ImGui::EndDisabled();
@@ -3050,7 +3029,9 @@ void Ui::DonglePage() {
         back();
         return;
       }
-      const std::vector<NekoVrRadio> radios = dongleSeen_.Value().neko;   // all of the receiver's radios, sorted by hub, then hub port
+      // The receivers of the kind picked (NekoVR or Tundra), all of their radios, sorted by hub, then hub port.
+      std::vector<NekoVrRadio> radios = dongleSeen_.Value().neko;
+      std::erase_if(radios, [this](const NekoVrRadio& r) { return r.tundra != receiverTundra_; });
       if (radios.empty()) ImGui::TextColored(kMuted, "%s", TR("Waiting for the receiver..."));
       const uint16_t version = nekoVersion_;
       // What Flash skips: a radio already on this Doorman (and everything when the package's version can't be read).
@@ -3061,7 +3042,7 @@ void Ui::DonglePage() {
         using S = NekoVrRadio::State;
         return restore ? r.state == S::Doorman || r.state == S::Bootloader
                        : version && r.state != S::Busy && !(r.state == S::Doorman && r.dongle.firmware == version && r.dongle.NekoRadio() && r.dongle.Banked() &&
-                                                            r.dongle.NekoSync() == HubRunsSyncBuild(radios, r.hub));
+                                                            r.dongle.Tundra() == r.tundra && r.dongle.NekoSync() == HubRunsSyncBuild(radios, r.hub));
       };
       if (!version && !indexRestoreOnly_) ImGui::TextColored(kBad, "%s", TR("couldn't read the firmware version from the selected board package"));
       bool openPopup = false;
@@ -3086,7 +3067,9 @@ void Ui::DonglePage() {
         while (end < radios.size() && radios[end].hub == radios[i].hub) ++end;
         const std::vector<NekoVrRadio> board(radios.begin() + long(i), radios.begin() + long(end));
         ImGui::PushID(radios[i].hub.c_str());
-        ImGui::SeparatorText(lh::i18n::Fmt(TRN("Multi Receiver, %d radio", "Multi Receiver, %d radios", int(board.size())), int(board.size())).c_str());
+        ImGui::SeparatorText(lh::i18n::Fmt(receiverTundra_ ? TRN("Tundra Receiver, %d radio", "Tundra Receiver, %d radios", int(board.size()))
+                                                           : TRN("NekoVR Receiver, %d radio", "NekoVR Receiver, %d radios", int(board.size())),
+                                           int(board.size())).c_str());
         // Busy radios count toward the receiver but get no row: the "all" buttons wait for every radio to answer.
         const int busy = int(std::count_if(board.begin(), board.end(), [](const NekoVrRadio& r) { return r.state == NekoVrRadio::State::Busy; }));
         if (busy)
@@ -3132,9 +3115,10 @@ void Ui::DonglePage() {
         i = end;
       }
       ImGui::EndChild();
-      if (openPopup) ImGui::OpenPopup(TR("Flash the Multi Receiver?"));
+      const char* popup = receiverTundra_ ? TR("Flash the Tundra Receiver?") : TR("Flash the NekoVR Receiver?");
+      if (openPopup) ImGui::OpenPopup(popup);
       ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-      if (ImGui::BeginPopupModal(TR("Flash the Multi Receiver?"), nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoTitleBar)) {
+      if (ImGui::BeginPopupModal(popup, nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoTitleBar)) {
         ImGui::PushTextWrapPos(fs * 30);
         ImGui::TextUnformatted(lh::i18n::Fmt(indexRestore_ ? TRN("Its original firmware goes back on %d radio, one at a time.",
                                                                  "Their original firmware goes back on %d radios, one at a time.", nekoCount_)
@@ -3174,7 +3158,6 @@ void Ui::DonglePage() {
       if (job_.Running()) { ProgressBar(job_); return; }
       ImGui::Spacing();
       if (job_.Ok()) {
-        if (!indexRestore_ && inSetupGuide_) guideDongleDone_ = true;
         ImGui::PushFont(nullptr, lh::ui::kTitleSize);
         ImGui::TextColored(kGood, TR("Flashed"));
         ImGui::PopFont();
@@ -3202,8 +3185,10 @@ void Ui::DonglePage() {
         if (neko) WatchNekoVr();
       }
       ImGui::SameLine();
-      if (inSetupGuide_ && !indexRestore_) {
-        if (ImGui::Button(TR("< Back to Setup"))) Go(Page::SetupGuide);
+      if (!indexRestore_) {   // Doorman on the dongle: its devices are next
+        if (job_.Ok() && BigButton(TR("Next: Flash Trackers & Controllers"), ImGui::GetFontSize() * 20)) Go(Page::RadioMenu);
+        ImGui::SameLine();
+        if (ImGui::Button(TR("< Back to Doorman"))) Go(Page::DoormanMenu);
       } else {
         if (ImGui::Button(TR("< Home"))) Go(Page::Home);
       }
@@ -3233,7 +3218,6 @@ void Ui::RadioWiredPage(bool restore) {
     }
     ImGui::Spacing();
     if (job_.Ok()) {
-      if (!restore && inSetupGuide_) guideRadiosDone_ = true;
       ImGui::PushFont(nullptr, lh::ui::kTitleSize);
       ImGui::TextColored(kGood, TR("Flashed"));
       ImGui::PopFont();
@@ -3244,8 +3228,8 @@ void Ui::RadioWiredPage(bool restore) {
     ImGui::Spacing();
     if (BigButton(TR("Flash Again"), ImGui::GetFontSize() * 12)) Go(restore ? Page::RestoreRadio : Page::RadioWired);
     ImGui::SameLine();
-    if (inSetupGuide_ && !restore) {
-      if (ImGui::Button(TR("< Back to Setup"))) Go(Page::SetupGuide);
+    if (!restore) {
+      if (ImGui::Button(TR("< Back to Doorman"))) Go(Page::DoormanMenu);
     } else {
       if (ImGui::Button(TR("< Home"))) Go(Page::Home);
     }
@@ -3345,7 +3329,6 @@ void Ui::RadioWirelessPage(bool restore) {
     }
     ImGui::Spacing();
     if (job_.Ok()) {
-      if (!restore && inSetupGuide_) guideRadiosDone_ = true;
       ImGui::PushFont(nullptr, lh::ui::kTitleSize);
       ImGui::TextColored(kGood, TR("Flashed"));
       ImGui::PopFont();
@@ -3356,8 +3339,8 @@ void Ui::RadioWirelessPage(bool restore) {
     ImGui::Spacing();
     if (BigButton(TR("Flash Again"), ImGui::GetFontSize() * 12)) Go(restore ? Page::RestoreRadioWireless : Page::RadioWireless);
     ImGui::SameLine();
-    if (inSetupGuide_ && !restore) {
-      if (ImGui::Button(TR("< Back to Setup"))) Go(Page::SetupGuide);
+    if (!restore) {
+      if (ImGui::Button(TR("< Back to Doorman"))) Go(Page::DoormanMenu);
     } else {
       if (ImGui::Button(TR("< Home"))) Go(Page::Home);
     }
@@ -3548,12 +3531,13 @@ void Ui::StartDongleUpdate(const std::vector<DongleSlot>& slots) {
       // A receiver's radio gets the build for its receiver: synced if it holds kNekoSyncVersion or a radio on its hub runs
       // the synced build (one still on the Index build moves over).
       const fs::path image = IndexImage();
+      const bool tundra = dongle.Tundra() || (neko && it->tundra);
       const bool hubSync = neko && HubRunsSyncBuild(nekoRadios, it->hub);
       const lh::valve_radio::ImageFor imageFor =
-          dongle.NekoRadio() || neko ? lh::valve_radio::ImageFor([hubSync](uint32_t& version) {
-                                         const bool sync = hubSync || version == lh::valve_radio::kNekoSyncVersion;
+          dongle.NekoRadio() || neko ? lh::valve_radio::ImageFor([hubSync, tundra](uint32_t& version) {
+                                         const bool sync = !tundra && (hubSync || version == lh::valve_radio::kNekoSyncVersion);
                                          version = lh::valve_radio::NekoSignVersion(sync, version);
-                                         return NekoImageFor(sync, false);
+                                         return NekoImageFor(sync, false, tundra);
                                        })
                                      : lh::valve_radio::ImageFor();
       const auto enter = [&](std::string& serial, std::string* why) {
@@ -3570,7 +3554,8 @@ void Ui::StartDongleUpdate(const std::vector<DongleSlot>& slots) {
         error = TR("it didn't come back with the new firmware");
       }
       j.Log("Radio: " + error);
-      set(-1, 3, neko ? TR("Failed. Unplug the receiver, plug it back in and try again from Flash Firmware > Doorman > Other Receivers > NekoVR Receiver")
+      set(-1, 3, neko ? (tundra ? TR("Failed. Unplug the receiver, plug it back in and try again from Flash Firmware > Doorman > Other Receivers > Tundra Receiver")
+                                : TR("Failed. Unplug the receiver, plug it back in and try again from Flash Firmware > Doorman > Other Receivers > NekoVR Receiver"))
                       : TR("Failed. Unplug the radio (or power cycle the headset), plug it back in and try again from Flash Firmware > Doorman > Other Receivers > Valve Index"));
       j.Fail(TR("the radio wasn't updated"));
       return false;

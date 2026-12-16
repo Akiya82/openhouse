@@ -939,9 +939,14 @@ static uint8_t max_resp = DML_MAXLEN;
    nRF51 radios were never measured. */
 static uint16_t rx_wake_us = 400;   /* air 'W' [4]: x10 us */
 #define RX_WAKE_US rx_wake_us
-/* Off until air 'W' turns them on: with several dongles in step on xpc (2026-12-13) 0x6A000039's sleep lost
-   30-55 % of the answers and devices kept dropping, from the stale wake time fixed in handle_poll(). */
+/* On from 0x6A00003C: 0x6A000039's sleep lost 30-55 % of the answers with several dongles in step (the stale
+   wake time fixed in handle_poll()); 0x6A00003B ran 2 h with four in step and ten radios, no drops. The nRF51
+   build was never measured asleep: off there until air 'W' turns it on. */
+#ifdef NRF51
 static uint8_t rx_sleep, cpu_sleep;
+#else
+static uint8_t rx_sleep = 1, cpu_sleep = 3;
+#endif
 static int8_t tx_dbm = 4;
 #ifndef DML_MULTI
 static uint32_t rx_wake_at, rx_sleeps, rx_sleep_us;

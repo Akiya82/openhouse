@@ -147,7 +147,9 @@ controller rebooted.
   The Tracker 1.0 (nRF51) build doesn't sleep yet: not measured.
 * Transmit power +4 -> -8 dBm saved ~2 mA for twice the loss: kept at +4.
 * Air `W` switches all of it live (RAM only): `F0 'W' [tx dBm, 0x7F keeps][rx sleep 0/1][lead /10 us][cpu sleep 0-3]`.
-* Off by default from 0x6A00003A (0x6A00003B: the same, with the CPU sleep fixes; a new number so radios on an earlier
+* On by default from 0x6A00003C (rx sleep 1, cpu sleep 3; nRF51 build off): 0x6A00003B ran 2 h 21 m with four dongles
+  in step and ten radios, no drops (loss 6.1 % median vs 4.6 % sleep-off on another day, mostly one Wi-Fi channel).
+  It was off by default in 0x6A00003A/3B (0x6A00003B: the CPU sleep fixes; a new number so radios on an earlier
   0x6A00003A build are offered it). On 0x6A000039, with four dongles in step (their cycle changing every few seconds),
   devices lost 30-55 % of their answers and kept dropping: a cycle that got shorter had its first poll come while the
   receiver slept, and the wake time was only ever learned from two polls in a row, so every other poll was missed for

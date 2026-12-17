@@ -1,5 +1,7 @@
 """Covered-hold stats (#219) from a SteamVR vrserver.txt or an lhtool session replay's output:
-python3 -I tools/hold_stats.py <vrserver.txt or lhtool output>"""
+python3 -I tools/hold_stats.py <vrserver.txt or lhtool output>
+
+The "flew off: <reason>" lines count filter resets; the kind column (covered, flew off) counts holds."""
 import re
 import statistics
 import sys
@@ -11,7 +13,7 @@ ROLE = re.compile(DEV + r"body role (\w+(?: \w+)?)")
 # moving-with is logged just before its hold's "holding the pose" line; a hold's end clears it
 MOVING = re.compile(DEV + r"covered: moving with")
 END = re.compile(
-    DEV + r"covered: hold ended \((?P<why>[^,)]+)(?:, correction (?P<cm>[\d.]+) cm"
+    DEV + r"(?P<kind>covered|flew off): hold ended \((?P<why>[^,)]+)(?:, correction (?P<cm>[\d.]+) cm"
     r"(?: \((?P<up>-?[\d.]+) cm up\))? (?P<deg>[\d.]+) deg(?:, plain hold (?P<plain>[\d.]+) cm)?)?\)"
     r" after (?P<s>[\d.]+) s.*?bias moved (?P<bias>[\d.]+) deg/s, rested (?P<rested>[\d.]+) s")
 FLEW = {"out of bounds": "position out of bounds", "none fits the pose": "none fits the pose",
@@ -24,8 +26,11 @@ for sample in ("Wed Dec 09 2026 13:29:48.955 [Info] - lighthouse: [INFO] LHR-6C1
     m = END.search(sample)
     assert m and (m[1], m["why"], m["cm"], m["up"], m["deg"], m["plain"], m["s"], m["rested"]) == \
         ("LHR-6C134203", "light back", "12.3", "-4.1", "2.1", "9.8", "9.2", "0.5"), (sample, m and m.groupdict())
+m = END.search('{"event":"LHR-1: flew off: hold ended (light back, correction 3.1 cm 4.2 deg) after 0.3 s, turned 40.0 deg, '
+               'bias moved 0.00 deg/s, rested 0.0 s (restarts","t":3}')
+assert m and (m["kind"], m["why"], m["cm"], m["deg"], m["s"]) == ("flew off", "light back", "3.1", "4.2", "0.3"), m
 m = END.search("[INFO] LHR-1: covered: hold ended (IMU gap) after 3.0 s, turned 1.0 deg, bias moved 0.00 deg/s, rested 0.0 s (restarts")
-assert m and (m["why"], m["cm"]) == ("IMU gap", None), m
+assert m and (m["kind"], m["why"], m["cm"]) == ("covered", "IMU gap", None), m
 assert ROLE.search('{"event":"LHR-1: body role left foot (--role)","level":"info"}').groups() == ("LHR-1", "left foot")
 assert ROLE.search("[INFO] LHR-1: body role waist (SteamVR)").groups() == ("LHR-1", "waist")
 assert MOVING.search('{"event":"LHR-1: covered: moving with the leg around LHR-2","t":3}')[1] == "LHR-1"
@@ -48,8 +53,8 @@ def main(path):
                 moved.add(r[1])
             elif r := END.search(line):
                 counts["holds"] += 1
-                counts["ended: " + r["why"]] += 1
-                key = (roles.get(r[1], "no role"), "moved" if r[1] in moved else "plain", length(float(r["s"])))
+                counts["ended: " + r["kind"] + ", " + r["why"]] += 1
+                key = (r["kind"], roles.get(r[1], "no role"), "moved" if r[1] in moved else "plain", length(float(r["s"])))
                 groups[key].append(r)
                 moved.discard(r[1])
             elif re.search(r"Doorman Dongle \S+ closed", line):
@@ -63,7 +68,7 @@ def main(path):
         d = 2 if field == "bias" else 1
         return f"{statistics.median(v):.{d}f} / {max(v):.{d}f}" if v else "-"
 
-    cols = ["role", "moved", "length", "n", "light back", "corr cm", "deg", "plain cm", "up cm", "rested s", "bias deg/s"]
+    cols = ["kind", "role", "moved", "length", "n", "light back", "corr cm", "deg", "plain cm", "up cm", "rested s", "bias deg/s"]
     print("| " + " | ".join(cols) + " |\n|" + "---|" * len(cols))
     for key in sorted(groups):
         rows = groups[key]

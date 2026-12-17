@@ -176,6 +176,7 @@ struct DeviceTrackerTestAccess {
   static direct::DirectFilter& Filter(DeviceTracker& d) { return d.filter_->FilterForTest(); }
   static bool HasCarry(const DeviceTracker& d) { return d.carry_.has_value(); }
   static const std::optional<direct::DirectFilter>& Calm(const DeviceTracker& d) { return d.calm_; }
+  static void SetRefusedLit(DeviceTracker& d, int n) { d.refusedLit_ = n; }
   static void SetHeldPose(DeviceTracker& d, const Eigen::Isometry3d& pose) { d.heldPose_ = pose; }
   static bool HasHeldPose(const DeviceTracker& d) { return d.heldPose_.has_value(); }
   static void UpdateOutput(DeviceTracker& d) { d.UpdateOutput(); }
@@ -940,7 +941,7 @@ TEST(DeviceRecovery, OcclusionCoastsForTheStockTimeoutAndKeepsCalibration) {
   EXPECT_TRUE(epoch);
 }
 
-// A tracker under a blanket (#219): with holdCoveredTrackers, the 2 s no-light reset keeps its output
+// A tracker under a blanket (#219): with holdCoveredTrackers, the 2 s no-light reset or a refused-light reset keeps its output
 // valid, held in place and turned by its gyro with the carried calibration, until the cap, an IMU gap,
 // a clipped gyro sample or the IMU turned off; light coming back glides from the held pose.
 TEST(DeviceRecovery, CoveredTrackerHoldsOnItsGyro) {
@@ -1012,6 +1013,23 @@ TEST(DeviceRecovery, CoveredTrackerHoldsOnItsGyro) {
     A::Check(*t, 10.7);
     EXPECT_EQ(A::Calm(*t)->updateCount, 301u);
   }
+  {  // flew off: light refused for 0.5 s resets the filter, and the hold keeps the shown pose
+    auto t = lit(true);
+    A::UpdateOutput(*t);
+    ASSERT_TRUE(t->Output().valid);
+    const Eigen::Isometry3d shown = t->Output().worldFromImu;
+    A::SetRefusedLit(*t, 8);
+    A::Check(*t, 10.6);
+    A::UpdateOutput(*t);
+    EXPECT_FALSE(A::Core(*t).Bootstrapped());
+    ASSERT_TRUE(t->CoveredHold().has_value());
+    EXPECT_TRUE(logged(*t, "flew off: holding the pose on the gyro"));
+    EXPECT_TRUE(t->Output().valid);
+    EXPECT_LT((t->Output().worldFromImu.translation() - shown.translation()).norm(), 1e-9);
+    EXPECT_LT(angle(t->Output().worldFromImu, shown.rotation()), 1e-9);
+    t->SetHoldDark(false, 10);
+    EXPECT_TRUE(logged(*t, "flew off: hold ended (turned off)"));
+  }
   {  // the whole turn shows; valid, coasting, in place, deviceTime advancing; ends at the 10 s cap
     auto t = covered(true, true);
     ASSERT_TRUE(t->CoveredHold().has_value());
@@ -1035,7 +1053,7 @@ TEST(DeviceRecovery, CoveredTrackerHoldsOnItsGyro) {
     EXPECT_FALSE(t->CoveredHold().has_value());
     EXPECT_FALSE(t->Output().valid);
     EXPECT_EQ(t->Output().holdLeft, 0);
-    EXPECT_TRUE(logged(*t, "hold ended (time limit)"));
+    EXPECT_TRUE(logged(*t, "covered: hold ended (time limit)"));
   }
   {  // a 0.2 s IMU gap is turned across
     auto t = covered(true, true);

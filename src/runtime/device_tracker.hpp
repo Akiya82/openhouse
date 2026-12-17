@@ -71,7 +71,7 @@ class DeviceTracker {
     allowHold_ = on;
     if (!on) heldPose_.reset();
   }
-  // Whether a covered device (the filter reset after 2 s without light) keeps a valid output, held in
+  // Whether a covered device (the filter reset after 2 s without light, or on refused light) keeps a valid output, held in
   // place and turned by the gyro with the carried calibration, for up to maxSeconds (opt-in, trackers).
   // With slide, moved by the accelerometer just after a long rest (HoldDarkStep; slideCoveredDevices).
   void SetHoldDark(bool on, double maxSeconds, bool slide = false) {
@@ -162,6 +162,7 @@ class DeviceTracker {
   void DropForeignSweeps(OpticalFrame* frame);
   double Now() const;
   void Log(std::string text) { logs_.push_back(id_ + ": " + text); }
+  void StartHoldDark(const char* kind);
   void EndHoldDark(const std::string& why);
   void HoldDarkStep(const ImuSample& sample, double dt, const Eigen::Vector3d& gyro);
   void EndSlide(double now, bool rest);
@@ -301,6 +302,7 @@ class DeviceTracker {
   bool holdDark_ = false;     // SetHoldDark
   double holdDarkFor_ = 10;   // s
   std::optional<Eigen::Isometry3d> darkPose_;  // the covered device's held pose (SetHoldDark)
+  const char* darkKind_ = "covered";          // StartHoldDark's kind, for the log
   Eigen::Isometry3d darkStart_ = Eigen::Isometry3d::Identity();  // the pose when the hold began
   double darkSince_ = 0, darkTurn_ = 0, darkRested_ = 0;  // Now() at its start, turn (rad), time at rest (s)
   Eigen::Vector3d darkBias0_ = Eigen::Vector3d::Zero(), darkBias_ = Eigen::Vector3d::Zero();  // carried gyro bias, and as learnt at rest

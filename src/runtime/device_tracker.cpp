@@ -155,9 +155,9 @@ void DeviceTracker::EndHoldDark(const std::string& why) {
   if (!darkPose_) return;
   char text[320];
   // The restarts tell which check kept it from rest; the noise (per axis), the accelerometer's filter setting.
-  std::snprintf(text, sizeof text, "covered: hold ended (%s) after %.1f s, turned %.1f deg, bias moved %.2f deg/s, rested %.1f s "
+  std::snprintf(text, sizeof text, "%s: hold ended (%s) after %.1f s, turned %.1f deg, bias moved %.2f deg/s, rested %.1f s "
                 "(restarts: gyro %d, accel %d, saturated %d, turning %d; accel noise %.1f mg)",
-                why.c_str(), Now() - darkSince_, darkTurn_ * 57.29577951308232, (darkBias_ - darkBias0_).norm() * 57.29577951308232,
+                darkKind_, why.c_str(), Now() - darkSince_, darkTurn_ * 57.29577951308232, (darkBias_ - darkBias0_).norm() * 57.29577951308232,
                 darkRested_, darkRestarts_[0], darkRestarts_[1], darkRestarts_[2], darkRestarts_[3],
                 darkSamples_ ? std::sqrt(darkAccelSq_ / (3.0 * darkSamples_)) / 9.80665 * 1000 : 0.0);
   Log(text);
@@ -165,6 +165,29 @@ void DeviceTracker::EndHoldDark(const std::string& why) {
   // Rest found while holding mustn't pin the held pose once light is back.
   still_ = false;
   quietSince_.reset();
+}
+
+// Holds the output (SetHoldDark) as the filter resets: covered (2 s without light) or flew off (light refused).
+// shortcut: a fly-off hold is a covered hold (moved, labelled and capped like one); give it its own kind if live logs show long fly-off holds.
+void DeviceTracker::StartHoldDark(const char* kind) {
+  if (!holdDark_ || darkPose_ || imuDisabled_ || !output_.valid || !carry_) return;
+  darkPose_ = darkStart_ = output_.worldFromImu;
+  darkSince_ = Now();
+  darkTurn_ = darkRested_ = darkAccelSq_ = 0;
+  darkOffset_.setZero();
+  darkOffsetAt_ = Now();
+  restFrom_.reset();
+  slideFrom_.reset();
+  restLength_ = 0;
+  darkSamples_ = 0;
+  std::fill(std::begin(darkRestarts_), std::end(darkRestarts_), 0);
+  darkBias0_ = darkBias_ = Eigen::Vector3d(carry_->x[19], carry_->x[20], carry_->x[21]);
+  darkRate_.reset();
+  char text[192];
+  std::snprintf(text, sizeof text, "%s: holding the pose on the gyro for up to %.0f s (gyro bias %.5f %.5f %.5f rad/s)", kind,
+                holdDarkFor_, carry_->x[19], carry_->x[20], carry_->x[21]);
+  Log(text);
+  darkKind_ = kind;
 }
 
 void DeviceTracker::ResetFilter() {
@@ -1039,6 +1062,7 @@ void DeviceTracker::CheckHealth() {
   if (refusedLit_ >= 8 && Now() - filter_->LastOpticalTime() > kRefusedLightReset) {
     Log("light keeps arriving but none fits the pose: reacquiring");
     if (calm_) carry_ = calm_;
+    StartHoldDark("flew off");
     ResetFilter();
     return;
   }
@@ -1103,24 +1127,7 @@ void DeviceTracker::CheckHealth() {
       }
     }
   }
-  if (holdDark_ && !darkPose_ && !imuDisabled_ && output_.valid && carry_ && reason.find("no optical samples") != std::string::npos) {
-    darkPose_ = darkStart_ = output_.worldFromImu;
-    darkSince_ = Now();
-    darkTurn_ = darkRested_ = darkAccelSq_ = 0;
-    darkOffset_.setZero();
-    darkOffsetAt_ = Now();
-    restFrom_.reset();
-    slideFrom_.reset();
-    restLength_ = 0;
-    darkSamples_ = 0;
-    std::fill(std::begin(darkRestarts_), std::end(darkRestarts_), 0);
-    darkBias0_ = darkBias_ = Eigen::Vector3d(carry_->x[19], carry_->x[20], carry_->x[21]);
-    darkRate_.reset();
-    char text[192];
-    std::snprintf(text, sizeof text, "covered: holding the pose on the gyro for up to %.0f s (gyro bias %.5f %.5f %.5f rad/s)",
-                  holdDarkFor_, carry_->x[19], carry_->x[20], carry_->x[21]);
-    Log(text);
-  }
+  if (reason.find("no optical samples") != std::string::npos) StartHoldDark("covered");
   ResetFilter();
 }
 

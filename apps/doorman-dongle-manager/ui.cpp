@@ -638,7 +638,7 @@ void Ui::Sidebar(float height) {
       continue;   // the rest is each radio's own (picked above)
     if ((item.page == Page::Timing || item.page == Page::Repeater) && !extras && page_ != item.page) continue;
     if (item.page == Page::Paired && !(cur && s.pairList) && page_ != item.page) continue;   // firmware 0x003B+
-    if (item.page == Page::Testing && !(cur && s.haveTesting) && page_ != item.page) continue;   // firmware 0x0052+
+    if (item.page == Page::Testing && !(cur && s.haveDcdc) && page_ != item.page) continue;   // firmware 0x0058+
     if (lh::ui::NavItem(item.label, item.icon, page_ == item.page, rowHeight)) page_ = item.page;
     if (item.page == Page::Repeater && repeaterDot.w > 0) {
       const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
@@ -2805,95 +2805,64 @@ void Ui::StartReturn(const std::string& serial) {
 // ---- the page ----
 
 constexpr uint8_t kTstDcdc = 0x10;    // DML_TST_DCDC
-constexpr uint8_t kTstRadio = 0x17;   // DML_TST_RADIO: the switches radios take (each says which, fw 0x0058+)
 
-// Testing (fw 0x0052+): switches that each turn off one recent protocol change, until the dongle restarts,
-// with each device's loss beside them so the effect shows as it happens.
+// Testing: the radios' DC/DC converter (fw 0x0058+), off again when the dongle restarts, with each device's loss
+// beside it so a problem shows as it happens.
 void Ui::Testing(const DongleState& d) {
   Title(TR("Testing"), Icon::Wrench);
   DongleStrip(d);
-  if (!d.haveTesting) { ImGui::TextDisabled(TR("Needs a dongle firmware update")); return; }
-  {
-    ImGui::TextDisabled(TR("Recent changes, off by default. Off again when the dongle restarts."));
-    struct Switch { uint8_t bit; const char* label; };
-    const Switch switches[] = {
-        {0x02, TR("Long preamble")},
-        {0x04, TR("Answer top-up")},
-        {0x08, TR("Earlier channel drop (4 %)")},
-    };
-    for (const auto& sw : switches) {
-      bool on = (d.testFlags & sw.bit) != 0;
-      if (ImGui::Checkbox(sw.label, &on))
-        if (const auto dongle = Current()) {
-          const uint8_t flags = uint8_t(on ? d.testFlags | sw.bit : d.testFlags & ~sw.bit);
-          dongle->SetTestFlags(flags, [this](bool ok, const std::string& msg) { Post(ok ? msg : lh::i18n::Fmt(TR("Failed: %s"), msg.c_str()), ok); });
-        }
+  if (!d.haveDcdc) { ImGui::TextDisabled(TR("Needs a dongle firmware update")); return; }
+  bool on = (d.testFlags & kTstDcdc) != 0;
+  if (ImGui::Checkbox(TR("Enable experimental power saving"), &on))
+    if (const auto dongle = Current()) {
+      const uint8_t flags = uint8_t(on ? d.testFlags | kTstDcdc : d.testFlags & ~kTstDcdc);
+      dongle->SetTestFlags(flags, [this](bool ok, const std::string& msg) { Post(ok ? msg : lh::i18n::Fmt(TR("Failed: %s"), msg.c_str()), ok); });
     }
-    // Experimental (fw 0x0058+): the radio chip's DC/DC converter instead of its LDO, on the radios that take it.
-    if (d.haveDcdc) {
-      ImGui::Spacing();
-      bool on = (d.testFlags & kTstDcdc) != 0;
-      if (ImGui::Checkbox(TR("Enable experimental power saving"), &on))
-        if (const auto dongle = Current()) {
-          const uint8_t flags = uint8_t(on ? d.testFlags | kTstDcdc : d.testFlags & ~kTstDcdc);
-          dongle->SetTestFlags(flags, [this](bool ok, const std::string& msg) { Post(ok ? msg : lh::i18n::Fmt(TR("Failed: %s"), msg.c_str()), ok); });
-        }
-      ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.12f, 0.18f, 0.28f, 1));
-      ImGui::BeginChild("dcdc-info", ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY,
-                        ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
-      Dot(kInfo, 5);
-      ImGui::TextColored(kInfo, "%s", TR("Experimental"));
-      ImGui::PushTextWrapPos(0);
-      ImGui::TextUnformatted(TR("Index controllers and VIVE Tracker 3.0s run their radio on a more efficient power converter. "
-                                "In battery tests they lasted about 3 to 4 % longer."));
-      ImGui::TextUnformatted(TR("The stock firmware never uses this converter, so the long-term effects are not known yet."));
-      ImGui::TextColored(kWarn, "%s", TR("If a device stops responding, turn this off, then turn the device off and on again."));
-      ImGui::TextDisabled("%s", TR("Off again when the dongle restarts."));
-      ImGui::PopTextWrapPos();
-      ImGui::EndChild();
-      ImGui::PopStyleColor();
+  ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.12f, 0.18f, 0.28f, 1));
+  ImGui::BeginChild("dcdc-info", ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY,
+                    ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+  Dot(kInfo, 5);
+  ImGui::TextColored(kInfo, "%s", TR("Experimental"));
+  ImGui::PushTextWrapPos(0);
+  ImGui::TextUnformatted(TR("Index controllers and VIVE Tracker 3.0s run their radio on a more efficient power converter. "
+                            "In battery tests they lasted about 3 to 4 % longer."));
+  ImGui::TextUnformatted(TR("The stock firmware never uses this converter, so the long-term effects are not known yet."));
+  ImGui::TextColored(kWarn, "%s", TR("If a device stops responding, turn this off, then turn the device off and on again."));
+  ImGui::TextDisabled("%s", TR("Off again when the dongle restarts."));
+  ImGui::PopTextWrapPos();
+  ImGui::EndChild();
+  ImGui::PopStyleColor();
+  double loss = 0;
+  int n = 0;
+  for (int k = 0; k < d.slotCount && k < kSlots; ++k)
+    if (d.slots[k].active && d.slots[k].lossPercent >= 0) { loss += d.slots[k].lossPercent; ++n; }
+  if (n) ImGui::TextColored(LossColor(loss / n), TR("Average loss: %.1f %%"), loss / n);
+  else ImGui::TextDisabled(TR("No devices connected"));
+  if (n && ImGui::BeginTable("testing", 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_SizingStretchProp)) {
+    ImGui::TableSetupColumn(TR("Device"));
+    ImGui::TableSetupColumn(TR("Loss"), ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 5);
+    ImGui::TableSetupColumn(TR("Converter"), ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 8);
+    ImGui::TableHeadersRow();
+    for (int k = 0; k < d.slotCount && k < kSlots; ++k) {
+      const auto& s = d.slots[k];
+      if (!s.active) continue;
+      ImGui::TableNextRow();
+      ImGui::TableNextColumn();
+      ImGui::TextUnformatted(DeviceLabel(s).c_str());
+      ImGui::TableNextColumn();
+      if (s.lossPercent >= 0) ImGui::TextColored(LossColor(s.lossPercent), "%.1f %%", s.lossPercent); else ImGui::TextDisabled("-");
+      ImGui::TableNextColumn();
+      const uint8_t got = d.testRadio[k];
+      bool want = on;                                       // with this slot's own converter setting (0x4C)
+      if (d.testDcdc[k] == 1) want = false;
+      else if (d.testDcdc[k] == 2) want = true;
+      if (got == 0xFF || d.testMask[k] == 0xFF) ImGui::TextColored(kWarn, TR("Needs update"));
+      else if (!(d.testMask[k] & kTstDcdc)) ImGui::TextDisabled(TR("Not available"));
+      else if (bool(got & kTstDcdc) != want) ImGui::TextDisabled(TR("Applying"));
+      else if (want) ImGui::TextColored(kAccent, TR("Power saving"));
+      else ImGui::TextDisabled(TR("Standard"));
     }
-    double loss = 0;
-    int n = 0;
-    for (int k = 0; k < d.slotCount && k < kSlots; ++k)
-      if (d.slots[k].active && d.slots[k].lossPercent >= 0) { loss += d.slots[k].lossPercent; ++n; }
-    if (n) ImGui::TextColored(LossColor(loss / n), TR("Average loss: %.1f %%"), loss / n);
-    else ImGui::TextDisabled(TR("No devices connected"));
-    if (n && ImGui::BeginTable("testing", d.haveDcdc ? 4 : 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_SizingStretchProp)) {
-      ImGui::TableSetupColumn(TR("Device"));
-      ImGui::TableSetupColumn(TR("Loss"), ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 5);
-      ImGui::TableSetupColumn(TR("Radio"), ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 8);
-      if (d.haveDcdc) ImGui::TableSetupColumn(TR("Converter"), ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 8);
-      ImGui::TableHeadersRow();
-      for (int k = 0; k < d.slotCount && k < kSlots; ++k) {
-        const auto& s = d.slots[k];
-        if (!s.active) continue;
-        ImGui::TableNextRow();
-        ImGui::TableNextColumn();
-        ImGui::TextUnformatted(DeviceLabel(s).c_str());
-        ImGui::TableNextColumn();
-        if (s.lossPercent >= 0) ImGui::TextColored(LossColor(s.lossPercent), "%.1f %%", s.lossPercent); else ImGui::TextDisabled("-");
-        ImGui::TableNextColumn();
-        const uint8_t got = d.testRadio[k];
-        // what this radio should run: the switches it takes (older dongles: the first three for all)
-        const uint8_t takes = !d.haveDcdc ? 0x07 : d.testMask[k] == 0xFF ? kTstRadio : d.testMask[k];
-        uint8_t flags = d.testFlags;                          // with this slot's own converter setting (0x4C)
-        if (d.testDcdc[k] == 1) flags &= uint8_t(~kTstDcdc);
-        else if (d.testDcdc[k] == 2) flags |= kTstDcdc;
-        const uint8_t want = flags & takes;
-        if (got == 0xFF) ImGui::TextColored(kWarn, TR("Needs update"));
-        else if (got == want) ImGui::TextColored(kGood, TR("Applied"));
-        else ImGui::TextDisabled(TR("Applying"));
-        if (d.haveDcdc) {
-          ImGui::TableNextColumn();
-          if (got == 0xFF || d.testMask[k] == 0xFF) ImGui::TextDisabled("-");
-          else if (!(d.testMask[k] & kTstDcdc)) ImGui::TextDisabled(TR("Not available"));
-          else if (got & kTstDcdc) ImGui::TextColored(kAccent, TR("Power saving"));
-          else ImGui::TextDisabled(TR("Standard"));
-        }
-      }
-      ImGui::EndTable();
-    }
+    ImGui::EndTable();
   }
 }
 

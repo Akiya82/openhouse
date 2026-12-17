@@ -18,6 +18,7 @@
 #include <set>
 
 #include "common/nordic_dfu.hpp"
+#include "common/standing_height.hpp"
 #include "common/tracker_names.hpp"
 #include "common/ui_fonts.hpp"
 #include "common/ui_scale.hpp"
@@ -180,6 +181,27 @@ json Settings(const State& s) {
   json j = json::parse(s.settingsJson, nullptr, false);
   return j.is_object() ? j : json::object();
 }
+
+// The headset's eye height above SteamVR's Room Setup floor and its up axis's vertical component, when a covered body
+// uses a height, the room is trusted (200-202 aren't) and the headset is worn (a proximity sensor, or recent motion);
+// else {0, 0}.
+std::pair<double, double> WornHeadset(const json& st) {
+  auto* sys = vr::VRSystem();
+  auto* ch = vr::VRChaperone();
+  if (!sys || !ch || !(st.value("moveCoveredBody", false) || st.value("moveCoveredArms", false)) || !st.contains("bodyHeightMeasuredCm"))
+    return {0, 0};
+  const auto c = ch->GetCalibrationState();
+  if (c >= vr::ChaperoneCalibrationState_Error && c < vr::ChaperoneCalibrationState_Error_PlayAreaInvalid) return {0, 0};
+  const auto lvl = sys->GetTrackedDeviceActivityLevel(vr::k_unTrackedDeviceIndex_Hmd);
+  if (lvl != vr::k_EDeviceActivityLevel_UserInteraction &&
+      (lvl != vr::k_EDeviceActivityLevel_UserInteraction_Timeout ||
+       sys->GetBoolTrackedDeviceProperty(vr::k_unTrackedDeviceIndex_Hmd, vr::Prop_ContainsProximitySensor_Bool)))
+    return {0, 0};
+  vr::TrackedDevicePose_t pose{};
+  sys->GetDeviceToAbsoluteTrackingPose(vr::TrackingUniverseStanding, 0, &pose, 1);
+  if (!pose.bPoseIsValid || pose.eTrackingResult != vr::TrackingResult_Running_OK) return {0, 0};
+  return {pose.mDeviceToAbsoluteTracking.m[1][3], pose.mDeviceToAbsoluteTracking.m[1][1]};
+}
 }  // namespace
 
 Ui::Ui(int port) : client_(port) {
@@ -255,6 +277,22 @@ void Ui::Poll(double now) {
     if (it != pending_.end()) pending_.erase(it);
     if (r.ok) Toast(what);
     else Toast(r.error.empty() ? lh::i18n::Fmt(TR("%s failed"), what.c_str()) : lh::i18n::Fmt(TR("%s failed: %s"), what.c_str(), r.error.c_str()), true);
+  }
+  if (inVR_) {
+    // The covered body's height, measured standing: the worn headset's eye height, upright and still. The driver
+    // publishes bodyHeightMeasuredCm, so an older one (which would refuse it) is never sent it.
+    // shortcut: raise-only, so a high reading (tiptoe, a step, kneeling on a bed, a raised playspace offset) stays
+    // until the slider fixes it; require two matching stands if users report it.
+    static lh::StandingHeight standing;
+    const json st = Settings(client_.Current());
+    const auto [eye, up] = WornHeadset(st);
+    if (const double e = standing.Add(now, eye, up); e > 0) {
+      const double cm = e / 0.936 * 100;  // the usual eye height to stature ratio
+      if (cm >= 145 && cm <= 220 && cm >= st.value("bodyHeightMeasuredCm", 0.0) + 2) {
+        Send(json{{"cmd", "set"}, {"key", "bodyHeightMeasuredCm"}, {"value", std::lround(cm)}}.dump(), TR("Your height"));
+        standing.Add(now, 0, 0);  // the next needs another 2 s still, by when the driver has republished it
+      }
+    }
   }
 }
 
@@ -1704,11 +1742,11 @@ void Ui::SettingsPage() {
     if (help) Tip(help);
   };
   auto slider = [&](const char* key, const char* label, const char* help, float min = 0, float max = 150,
-                    const char* format = nullptr, float fallback = 60) {
+                    const char* format = nullptr, float fallback = 60, float step = 5) {
     static std::map<std::string, float> editing;
     float v = editing.count(key) ? editing[key] : st.value(key, fallback);
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 20);
-    if (ImGui::SliderFloat(label, &v, min, max, format ? format : TR("%.0f ms"))) editing[key] = std::round(v / 5) * 5;
+    if (ImGui::SliderFloat(label, &v, min, max, format ? format : TR("%.0f ms"))) editing[key] = std::round(v / step) * step;
     Tip(help);
     if (ImGui::IsItemDeactivatedAfterEdit()) { set(key, editing[key], label); editing.erase(key); }
   };
@@ -1730,6 +1768,11 @@ void Ui::SettingsPage() {
   toggle("moveCoveredArms", TR("Move covered arms"),
          TR("A covered elbow, wrist or controller swings around the joint above it. Needs a lighthouse headset, or an "
             "elbow tracker for the hand"));
+  ImGui::EndDisabled();
+  ImGui::BeginDisabled(!st.value("moveCoveredBody", false) && !st.value("moveCoveredArms", false));
+  slider("bodyHeightCm", TR("Your height"),
+         TR("Sizes a covered body's shoulders and arms. Measured when you stand up straight in VR, or taken from Standable"),
+         120, 220, TR("%.0f cm"), 175, 1);
   ImGui::EndDisabled();
   ImGui::BeginDisabled(!steamvr);  // only SteamVR hides a lost device
   toggle("hideLostDevices", TR("Hide lost controllers and trackers"), TR("Off keeps them where they were last seen"));

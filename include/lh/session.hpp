@@ -333,8 +333,8 @@ class Session {
   // that loses all light keeps a valid pose, held in place and turned by its gyro, for up to that long, and is
   // reported as tracking (Running_OK) while it coasts and holds, since VRChat freezes a tracker reported out
   // of range. Off, 10 s by default.
-  // With body, a covered chest, waist, knee or foot tracker (SetBodyRoles) also swings around the joint above it;
-  // with arms, a covered elbow tracker, hand tracker or controller does.
+  // With body, a covered chest, waist, knee or foot tracker (SetBodyRoles) also swings around the joint above it (the
+  // chest around the neck); with arms, a covered elbow tracker, hand tracker or controller does, sized by SetBodyHeight.
   // One device left out of SetHoldCovered (lost when covered); saved in settings.json (holdCoveredExcept).
   virtual void SetDeviceHoldCovered(const std::string& serial, bool hold) { (void)serial, (void)hold; }
   virtual void SetHoldCovered(bool trackers, bool controllers, double seconds, bool body, bool arms) {
@@ -343,6 +343,9 @@ class Session {
   // Serial -> body role (SteamVR's tracker roles, or Standable's), for SetHoldCovered's body and arms. A controller
   // with none set is its left or right hand.
   virtual void SetBodyRoles(const std::map<std::string, BodyRole>& roles) { (void)roles; }
+  // The body height (the overlay's slider, Standable's or measured standing), which scales the neck, shoulder and
+  // forearm lengths; <= 0 = 1.75 m.
+  virtual void SetBodyHeight(double metres) { (void)metres; }
   // Applied at once: devices that stop reading both kinds of base station go back to the
   // usual choice of light mode, and those that start go to LH2 mode to time the 2.0 stations.
   virtual void SetMixedLight(const MixedLightOptions& options) = 0;

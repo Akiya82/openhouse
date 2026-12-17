@@ -26,11 +26,20 @@ inline Eigen::Vector3d CarriedPoint(const Eigen::Vector3d& c0, const Eigen::Isom
   return rigid ? Eigen::Vector3d(refNow * (ref0.inverse() * c0)) : Eigen::Vector3d(c0 + (refNow.translation() - ref0.translation()));
 }
 
-// A shoulder, 17.5 cm to the side of the neck base and 8 cm down. down and forward need not be unit or
-// perpendicular (a chest tracker's mounting normal isn't); forward x down points left.
-inline Eigen::Vector3d ShoulderPoint(const Eigen::Vector3d& neckBase, const Eigen::Vector3d& down, const Eigen::Vector3d& forward, bool left) {
-  const Eigen::Vector3d d = down.normalized();
-  return neckBase + (left ? 0.175 : -0.175) * forward.cross(d).normalized() + 0.08 * d;
+// A shoulder's offset from the neck base at 1.75 m tall: to the side, down, and forward (along down x left).
+struct ShoulderSize {
+  double side, down, forward;
+};
+// Under a head (no chest tracker in use): an adult guess. Under a chest tracker: fitted from one user's recording
+// (#219 phase 7), behind the neck base along the neck-to-chest line, which leans forward.
+inline constexpr ShoulderSize kHeadShoulder{0.175, 0.08, 0}, kChestShoulder{0.1575, 0.1455, -0.075};
+
+// A shoulder, `size` from the neck base, times scale (the body height over 1.75 m). down and forward need not be unit
+// or perpendicular (a chest tracker's mounting normal isn't); forward x down points left.
+inline Eigen::Vector3d ShoulderPoint(const Eigen::Vector3d& neckBase, const Eigen::Vector3d& down, const Eigen::Vector3d& forward, bool left,
+                                     double scale = 1, const ShoulderSize& size = kHeadShoulder) {
+  const Eigen::Vector3d d = down.normalized(), l = forward.cross(d).normalized();
+  return neckBase + scale * ((left ? size.side : -size.side) * l + size.down * d + size.forward * d.cross(l));
 }
 
 // A covered foot under its knee tracker (phase 4): at its covered height y0 and its distance L from the knee, in
@@ -121,6 +130,14 @@ inline std::map<std::string, BodyRole> StandableRoles(const std::string& text) {
     if (it != kRoles.end()) roles[serial] = it->second;
   }
   return roles;
+}
+
+// Standable's <install>/saves/settings.json "User Height" (cm), in metres; 0 when missing or implausible.
+inline double StandableHeight(const std::string& settingsJson) {
+  const auto j = nlohmann::json::parse(settingsJson, nullptr, false);
+  if (!j.is_object() || !j.contains("User Height") || !j["User Height"].is_number()) return 0;
+  const double cm = j["User Height"].get<double>();
+  return cm >= 120 && cm <= 220 ? cm / 100 : 0;
 }
 
 }  // namespace lh::runtime

@@ -187,6 +187,7 @@ int Usage() {
           "  lhtool session IN.lhraw|live [--seconds N] [--rate HZ] [--room ROOM.json] [--realtime] [--disable SERIAL]... [--settings SETTINGS.json] [--steam-db DB.json|-] [--preinit DIR|-]\n"
           "      [--from S] [--to S] [--only SERIAL]... [--trace OUT.jsonl] [--smoothing S] [--no-acceleration] [--mixed-light]\n"
           "      [--mixed-no-rotor-reference] [--mixed-switch S]... [--hide-light SERIAL:FROM:TO]... [--role SERIAL=TrackerRole_X]...\n"
+          "      [--body-height M]\n"
           "      replay window (capture seconds), devices, and every pose at 100 Hz of capture time;\n"
           "      --mixed-light: 1.0 and 2.0 base stations together, as the SteamVR settings switch\n"
           "      --mixed-no-rotor-reference: with it, don't take each 2.0 rotor's wobble, as devices in LH2 mode\n"
@@ -194,7 +195,8 @@ int Usage() {
           "      --mixed-switch: flip that switch at S capture seconds, as it was live\n"
           "      --hide-light: drop that device's light from FROM to TO capture seconds, as if covered; the hold keys\n"
           "        (holdCoveredTrackers/Controllers/Seconds, moveCoveredBody/Arms) come from --settings, roles from --role\n"
-          "        (Waist, Chest, Left/RightKnee, Foot, Ankle, Elbow, Wrist)\n"
+          "        (Waist, Chest, Left/RightKnee, Foot, Ankle, Elbow, Wrist), body height (1.2-2.2 m, from the driver log's 'body height' line)\n"
+          "        from --body-height\n"
           "      liblh session: shared room map, roles from device JSON, Index input; JSON Lines\n"
           "  lhtool haptics SERIAL [--frequency HZ] [--amplitude 0..1] [--duration S] [--pulses N] [--capture OUT]\n"
           "      direct receiver vibration diagnostic; prints actual HID write results\n"
@@ -432,6 +434,7 @@ int SessionCommand(int argc, char** argv) {
   double seconds = 0, rate = 30, smoothing = 0.06;
   bool acceleration = true;
   std::map<std::string, lh::BodyRole> roles;
+  double bodyHeight = 0;
   for (int i = 3; i < argc; ++i) {
     const std::string a = argv[i];
     if (a == "--seconds" && i + 1 < argc) seconds = std::atof(argv[++i]);
@@ -464,6 +467,9 @@ int SessionCommand(int argc, char** argv) {
       if (role == lh::BodyRole::None) { fprintf(stderr, "--role takes SERIAL=TrackerRole_Waist/Chest/LeftKnee/RightKnee/LeftFoot/RightFoot/LeftAnkle/RightAnkle/"
                                                      "LeftElbow/RightElbow/LeftWrist/RightWrist\n"); return 2; }
       roles[v.substr(0, eq)] = role;
+    } else if (a == "--body-height" && i + 1 < argc) {
+      bodyHeight = std::atof(argv[++i]);
+      if (!(bodyHeight >= 1.2 && bodyHeight <= 2.2)) { fprintf(stderr, "--body-height takes metres, 1.2 to 2.2\n"); return 2; }
     } else { fprintf(stderr, "unknown option %s\n", a.c_str()); return 2; }
   }
   auto session = lh::Session::Create(options);
@@ -479,6 +485,7 @@ int SessionCommand(int argc, char** argv) {
                               j.value("moveCoveredBody", j.value("moveCoveredLegs", false)), j.value("moveCoveredArms", false));
   }
   session->SetBodyRoles(roles);
+  session->SetBodyHeight(bodyHeight);
   for (const auto& [serial, role] : roles)
     printf("%s\n", nlohmann::json({{"event", serial + ": body role " + lh::runtime::BodyRoleName(role) + " (--role)"}}).dump().c_str());
   const auto start = std::chrono::steady_clock::now();

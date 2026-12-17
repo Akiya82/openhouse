@@ -29,7 +29,7 @@ assert m and (m["why"], m["cm"]) == ("IMU gap", None), m
 assert ROLE.search('{"event":"LHR-1: body role left foot (--role)","level":"info"}').groups() == ("LHR-1", "left foot")
 assert ROLE.search("[INFO] LHR-1: body role waist (SteamVR)").groups() == ("LHR-1", "waist")
 assert MOVING.search('{"event":"LHR-1: covered: moving with the leg around LHR-2","t":3}')[1] == "LHR-1"
-assert MOVING.search("[INFO] LHR-1: covered: moving with the body around the head")[1] == "LHR-1"
+assert MOVING.search("[INFO] LHR-1: covered: moving with the body around the neck")[1] == "LHR-1"
 assert ROLE.search("[INFO] LHR-3: body role left hand (controller)").groups() == ("LHR-3", "left hand")
 
 

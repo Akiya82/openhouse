@@ -1398,10 +1398,13 @@ TEST(CoveredLegs, ShoulderPoint) {
   const Eigen::Vector3d chest(0, 1.25, 0);
   const Eigen::Matrix3d strapped = (Eigen::AngleAxisd(M_PI / 2, Eigen::Vector3d::UnitY()) * Eigen::AngleAxisd(0.26, Eigen::Vector3d::UnitX()) *
                                     Eigen::AngleAxisd(M_PI / 2 + M_PI, Eigen::Vector3d::UnitZ())).toRotationMatrix();
-  const Eigen::Vector3d fromChest = ShoulderPoint(neck, chest - neck, -strapped.col(2), true);
+  const Eigen::Vector3d fromChest = ShoulderPoint(neck, chest - neck, -strapped.col(2), true, 1, kChestShoulder);
   const Eigen::Vector3d facingLeft = -(Eigen::AngleAxisd(M_PI / 2, Eigen::Vector3d::UnitY()) * Eigen::Vector3d::UnitX());  // the body faces -x
-  EXPECT_NEAR((fromChest - neck).dot(facingLeft), 0.175, 1e-9);
-  EXPECT_NEAR(fromChest.y(), neck.y() - 0.08, 1e-9);
+  EXPECT_NEAR((fromChest - neck).dot(facingLeft), kChestShoulder.side, 1e-9);
+  EXPECT_NEAR(fromChest.y(), neck.y() - kChestShoulder.down, 1e-9);
+  EXPECT_NEAR((fromChest - neck).dot(Eigen::Vector3d(-1, 0, 0)), kChestShoulder.forward, 1e-9);  // forward is the body's front
+  // scaled about the neck base by the body height
+  EXPECT_LT((ShoulderPoint(neck, chest - neck, -strapped.col(2), true, 0.9, kChestShoulder) - (neck + 0.9 * (fromChest - neck))).norm(), 1e-12);
 }
 
 // A foot under its knee tracker stays on the floor (phase 4): at its covered height and its distance from the knee.
@@ -1471,6 +1474,19 @@ TEST(CoveredLegs, Roles) {
                                                 {"LHR-A0000005", BodyRole::LeftElbow}, {"LHR-A0000010", BodyRole::RightElbow}};
   EXPECT_EQ(roles, want);
   EXPECT_TRUE(StandableRoles("{\"LHR-1\": {\"role\": 3}").empty());
+  // a trimmed copy of a Standable saves/settings.json
+  EXPECT_DOUBLE_EQ(StandableHeight(R"({
+    "Arm Length": 0.30000001192092896,
+    "Bed Height": 55,
+    "Detailed Proportions": false,
+    "Neck Length": 0.09000000357627869,
+    "Shoulder Width": 0.18000000715255737,
+    "User Height": 167.79721069335938
+  })"), 1.6779721069335938);
+  EXPECT_EQ(StandableHeight(R"({"Bed Height": 55})"), 0);
+  EXPECT_EQ(StandableHeight(R"({"User Height": "167.8"})"), 0);
+  EXPECT_EQ(StandableHeight(R"({"User Height": 1.678})"), 0);
+  EXPECT_EQ(StandableHeight(R"({"User Height": 167.8)"), 0);
 }
 
 // A sweep can arrive too late or provide no usable measurements after sensor filtering.

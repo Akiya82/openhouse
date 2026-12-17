@@ -28,22 +28,22 @@ msgid "openhouse %s is available (you have v%s)."
 msgstr "openhouse %s çıktı (sende v%s var)."
 
 #: apps/openhouse-overlay/driver_check.cpp:176
-#: apps/openhouse-overlay/ui.cpp:512
+#: apps/openhouse-overlay/ui.cpp:550
 msgid "Uninstall openhouse?"
 msgstr "openhouse kaldırılsın mı?"
 
 #: apps/openhouse-overlay/driver_check.cpp:177
-#: apps/openhouse-overlay/ui.cpp:512
+#: apps/openhouse-overlay/ui.cpp:550
 msgid "Fix openhouse?"
 msgstr "openhouse düzeltilsin mi?"
 
 #: apps/openhouse-overlay/driver_check.cpp:178
-#: apps/openhouse-overlay/ui.cpp:512
+#: apps/openhouse-overlay/ui.cpp:550
 msgid "Update the firmware?"
 msgstr "Firmware güncellensin mi?"
 
 #: apps/openhouse-overlay/driver_check.cpp:179
-#: apps/openhouse-overlay/ui.cpp:513
+#: apps/openhouse-overlay/ui.cpp:551
 #, c-format
 msgid "Update openhouse to %s?"
 msgstr "openhouse %s sürümüne güncellensin mi?"
@@ -63,26 +63,26 @@ msgstr "Odan ve ayarların silinmez."
 
 #: apps/openhouse-overlay/driver_check.cpp:315
 #: apps/openhouse-overlay/driver_check.cpp:316
-#: apps/openhouse-overlay/ui.cpp:435
-#: apps/openhouse-overlay/ui.cpp:439
+#: apps/openhouse-overlay/ui.cpp:473
+#: apps/openhouse-overlay/ui.cpp:477
 msgid "Ignore"
 msgstr "Boş ver"
 
 #: apps/openhouse-overlay/driver_check.cpp:316
 #: apps/openhouse-overlay/driver_check.cpp:320
-#: apps/openhouse-overlay/ui.cpp:472
-#: apps/openhouse-overlay/ui.cpp:524
+#: apps/openhouse-overlay/ui.cpp:510
+#: apps/openhouse-overlay/ui.cpp:562
 msgid "Fix"
 msgstr "Düzelt"
 
 #: apps/openhouse-overlay/driver_check.cpp:316
-#: apps/openhouse-overlay/ui.cpp:470
-#: apps/openhouse-overlay/ui.cpp:474
+#: apps/openhouse-overlay/ui.cpp:508
+#: apps/openhouse-overlay/ui.cpp:512
 msgid "Uninstall openhouse"
 msgstr "openhouse'u kaldır"
 
 #: apps/openhouse-overlay/driver_check.cpp:371
-#: apps/openhouse-overlay/ui.cpp:468
+#: apps/openhouse-overlay/ui.cpp:506
 msgid "A SteamVR update replaced the openhouse driver"
 msgstr "Bir SteamVR güncellemesi openhouse sürücüsünün üstüne yazdı"
 
@@ -91,1185 +91,1199 @@ msgid "Dongle or device firmware needs an update"
 msgstr "Dongle ya da cihaz firmware'inin güncellenmesi lazım"
 
 #: apps/openhouse-overlay/driver_check.cpp:373
-#: apps/openhouse-overlay/ui.cpp:498
+#: apps/openhouse-overlay/ui.cpp:536
 #, c-format
 msgid "openhouse %s is available"
 msgstr "openhouse %s çıktı"
 
-#: apps/openhouse-overlay/ui.cpp:71
+#: apps/openhouse-overlay/ui.cpp:72
 msgid "Controller (left)"
 msgstr "Kontrolcü (sol)"
 
-#: apps/openhouse-overlay/ui.cpp:71
+#: apps/openhouse-overlay/ui.cpp:72
 msgid "Tracker (left)"
 msgstr "Tracker (sol)"
 
-#: apps/openhouse-overlay/ui.cpp:72
+#: apps/openhouse-overlay/ui.cpp:73
 msgid "Controller (right)"
 msgstr "Kontrolcü (sağ)"
 
-#: apps/openhouse-overlay/ui.cpp:72
+#: apps/openhouse-overlay/ui.cpp:73
 msgid "Tracker (right)"
 msgstr "Tracker (sağ)"
 
-#: apps/openhouse-overlay/ui.cpp:73
+#: apps/openhouse-overlay/ui.cpp:74
 msgid "Headset"
 msgstr "Başlık"
 
-#: apps/openhouse-overlay/ui.cpp:78
+#: apps/openhouse-overlay/ui.cpp:79
 #, c-format
 msgid "Channel %s (%s)"
 msgstr "Kanal %s (%s)"
 
-#: apps/openhouse-overlay/ui.cpp:94
+#: apps/openhouse-overlay/ui.cpp:95
 msgid "Disabled"
 msgstr "Devre dışı"
 
-#: apps/openhouse-overlay/ui.cpp:95
+#: apps/openhouse-overlay/ui.cpp:96
 #, c-format
 msgid "Held (covered), %.0f s"
 msgstr "Korunuyor (örtülü), %.0f sn"
 
-#: apps/openhouse-overlay/ui.cpp:96
+#: apps/openhouse-overlay/ui.cpp:97
 msgid "Tracking"
 msgstr "Takipte"
 
-#: apps/openhouse-overlay/ui.cpp:97
+#: apps/openhouse-overlay/ui.cpp:98
 msgid "Coasting"
 msgstr "Tahminle gidiyor"
 
-#: apps/openhouse-overlay/ui.cpp:98
+#: apps/openhouse-overlay/ui.cpp:99
 msgid "Lost"
 msgstr "Kayıp"
 
-#: apps/openhouse-overlay/ui.cpp:99
+#: apps/openhouse-overlay/ui.cpp:100
 msgid "Acquiring"
 msgstr "Yakalanıyor"
 
-#: apps/openhouse-overlay/ui.cpp:100
+#: apps/openhouse-overlay/ui.cpp:101
 msgid "No light"
 msgstr "Işık yok"
 
-#: apps/openhouse-overlay/ui.cpp:110
+#: apps/openhouse-overlay/ui.cpp:111
 msgid "Not seen"
 msgstr "Görülmedi"
 
-#: apps/openhouse-overlay/ui.cpp:111
+#: apps/openhouse-overlay/ui.cpp:112
 msgid "Origin"
 msgstr "Merkez"
 
-#: apps/openhouse-overlay/ui.cpp:112
+#: apps/openhouse-overlay/ui.cpp:113
 msgid "Locked"
 msgstr "Kilitli"
 
-#: apps/openhouse-overlay/ui.cpp:113
+#: apps/openhouse-overlay/ui.cpp:114
 msgid "Not placed"
 msgstr "Yerleşmedi"
 
-#: apps/openhouse-overlay/ui.cpp:114
+#: apps/openhouse-overlay/ui.cpp:115
 #, c-format
 msgid "Placed (%.1f mm)"
 msgstr "Yerleşti (%.1f mm)"
 
-#: apps/openhouse-overlay/ui.cpp:115
+#: apps/openhouse-overlay/ui.cpp:116
 #, c-format
 msgid "Learning (%.0f mm, needs %.0f)"
 msgstr "Öğreniyor (%.0f mm, %.0f lazım)"
 
-#: apps/openhouse-overlay/ui.cpp:257
+#: apps/openhouse-overlay/ui.cpp:279
 #, c-format
 msgid "%s failed"
 msgstr "%s olmadı"
 
-#: apps/openhouse-overlay/ui.cpp:301
-#: apps/openhouse-overlay/ui.cpp:352
+#: apps/openhouse-overlay/ui.cpp:292
+#: apps/openhouse-overlay/ui.cpp:1773
+msgid "Your height"
+msgstr "Boyunuz"
+
+#: apps/openhouse-overlay/ui.cpp:339
+#: apps/openhouse-overlay/ui.cpp:390
 msgid "Save last 5 minutes"
 msgstr "Son 5 dakikayı kaydet"
 
-#: apps/openhouse-overlay/ui.cpp:301
-#: apps/openhouse-overlay/ui.cpp:352
+#: apps/openhouse-overlay/ui.cpp:339
+#: apps/openhouse-overlay/ui.cpp:390
 msgid "Saving recording..."
 msgstr "Kayıt kaydediliyor..."
 
-#: apps/openhouse-overlay/ui.cpp:301
-#: apps/openhouse-overlay/ui.cpp:361
-#: apps/openhouse-overlay/ui.cpp:362
+#: apps/openhouse-overlay/ui.cpp:339
+#: apps/openhouse-overlay/ui.cpp:399
+#: apps/openhouse-overlay/ui.cpp:400
 msgid "Record session"
 msgstr "Oturumu kaydet"
 
-#: apps/openhouse-overlay/ui.cpp:301
-#: apps/openhouse-overlay/ui.cpp:361
-#: apps/openhouse-overlay/ui.cpp:362
+#: apps/openhouse-overlay/ui.cpp:339
+#: apps/openhouse-overlay/ui.cpp:399
+#: apps/openhouse-overlay/ui.cpp:400
 msgid "Stop recording"
 msgstr "Kaydı durdur"
 
-#: apps/openhouse-overlay/ui.cpp:301
-#: apps/openhouse-overlay/ui.cpp:367
+#: apps/openhouse-overlay/ui.cpp:339
+#: apps/openhouse-overlay/ui.cpp:405
 msgid "Reset room"
 msgstr "Odayı sıfırla"
 
-#: apps/openhouse-overlay/ui.cpp:322
-#: apps/openhouse-overlay/ui.cpp:641
-#: apps/openhouse-overlay/ui.cpp:1110
+#: apps/openhouse-overlay/ui.cpp:360
+#: apps/openhouse-overlay/ui.cpp:679
+#: apps/openhouse-overlay/ui.cpp:1148
 msgid "Base stations"
 msgstr "Base station'lar"
 
-#: apps/openhouse-overlay/ui.cpp:322
-#: apps/openhouse-overlay/ui.cpp:1380
+#: apps/openhouse-overlay/ui.cpp:360
+#: apps/openhouse-overlay/ui.cpp:1418
 msgid "Dongles"
 msgstr "Dongle'lar"
 
-#: apps/openhouse-overlay/ui.cpp:323
-#: apps/openhouse-overlay/ui.cpp:1633
+#: apps/openhouse-overlay/ui.cpp:361
+#: apps/openhouse-overlay/ui.cpp:1671
 msgid "Room map"
 msgstr "Oda haritası"
 
-#: apps/openhouse-overlay/ui.cpp:323
-#: apps/openhouse-overlay/ui.cpp:1694
+#: apps/openhouse-overlay/ui.cpp:361
+#: apps/openhouse-overlay/ui.cpp:1732
 msgid "Settings"
 msgstr "Ayarlar"
 
-#: apps/openhouse-overlay/ui.cpp:324
-#: apps/openhouse-overlay/ui.cpp:1761
+#: apps/openhouse-overlay/ui.cpp:362
+#: apps/openhouse-overlay/ui.cpp:1804
 msgid "Debug"
 msgstr "Debug"
 
-#: apps/openhouse-overlay/ui.cpp:354
+#: apps/openhouse-overlay/ui.cpp:392
 msgid "Saves a bug report with the last 5 minutes of tracking data"
 msgstr "Son 5 dakikanın takip verisiyle hata raporu kaydeder"
 
-#: apps/openhouse-overlay/ui.cpp:364
+#: apps/openhouse-overlay/ui.cpp:402
 msgid "Stops and saves a bug report with the recording"
 msgstr "Durdurur ve kayıtla hata raporu kaydeder"
 
-#: apps/openhouse-overlay/ui.cpp:364
+#: apps/openhouse-overlay/ui.cpp:402
 msgid "Records the raw tracking data for a bug report"
 msgstr "Hata raporu için ham takip verisini kaydeder"
 
-#: apps/openhouse-overlay/ui.cpp:367
-#: apps/openhouse-overlay/ui.cpp:369
+#: apps/openhouse-overlay/ui.cpp:405
+#: apps/openhouse-overlay/ui.cpp:407
 msgid "Reset the room?"
 msgstr "Oda sıfırlansın mı?"
 
-#: apps/openhouse-overlay/ui.cpp:369
+#: apps/openhouse-overlay/ui.cpp:407
 msgid "All base stations will be learned again."
 msgstr "Bütün base station'lar baştan öğrenilecek."
 
-#: apps/openhouse-overlay/ui.cpp:380
+#: apps/openhouse-overlay/ui.cpp:418
 msgid "vrserver.txt not found"
 msgstr "vrserver.txt bulunamadı"
 
-#: apps/openhouse-overlay/ui.cpp:383
+#: apps/openhouse-overlay/ui.cpp:421
 msgid "Copied vrserver.txt"
 msgstr "vrserver.txt kopyalandı"
 
-#: apps/openhouse-overlay/ui.cpp:393
-#: apps/openhouse-overlay/ui.cpp:422
+#: apps/openhouse-overlay/ui.cpp:431
+#: apps/openhouse-overlay/ui.cpp:460
 msgid "Close"
 msgstr "Kapat"
 
-#: apps/openhouse-overlay/ui.cpp:407
-#: apps/openhouse-overlay/ui.cpp:408
+#: apps/openhouse-overlay/ui.cpp:445
+#: apps/openhouse-overlay/ui.cpp:446
 msgid "Bug report"
 msgstr "Hata raporu"
 
-#: apps/openhouse-overlay/ui.cpp:410
+#: apps/openhouse-overlay/ui.cpp:448
 msgid "Couldn't save the bug report"
 msgstr "Hata raporu kaydedilemedi"
 
-#: apps/openhouse-overlay/ui.cpp:413
+#: apps/openhouse-overlay/ui.cpp:451
 msgid "Saved to:"
 msgstr "Kaydedildiği yer:"
 
-#: apps/openhouse-overlay/ui.cpp:419
+#: apps/openhouse-overlay/ui.cpp:457
 msgid "Open folder"
 msgstr "Klasörü aç"
 
-#: apps/openhouse-overlay/ui.cpp:433
+#: apps/openhouse-overlay/ui.cpp:471
 #, c-format
 msgid "%s available"
 msgstr "%s çıktı"
 
-#: apps/openhouse-overlay/ui.cpp:447
+#: apps/openhouse-overlay/ui.cpp:485
 msgid "Firmware update needed"
 msgstr "Firmware güncellemesi lazım"
 
-#: apps/openhouse-overlay/ui.cpp:493
-#: apps/openhouse-overlay/ui.cpp:508
+#: apps/openhouse-overlay/ui.cpp:531
+#: apps/openhouse-overlay/ui.cpp:546
 msgid "Confirm"
 msgstr "Onayla"
 
-#: apps/openhouse-overlay/ui.cpp:500
+#: apps/openhouse-overlay/ui.cpp:538
 #, c-format
 msgid "You have v%s"
 msgstr "Sendeki: v%s"
 
-#: apps/openhouse-overlay/ui.cpp:516
+#: apps/openhouse-overlay/ui.cpp:554
 msgid "The firmware updater opens on your desktop"
 msgstr "Firmware güncelleyici masaüstünde açılacak"
 
-#: apps/openhouse-overlay/ui.cpp:518
+#: apps/openhouse-overlay/ui.cpp:556
 msgid "VR will shut down. These will be closed:"
 msgstr "VR kapanacak. Bunlar kapatılacak:"
 
-#: apps/openhouse-overlay/ui.cpp:522
+#: apps/openhouse-overlay/ui.cpp:560
 msgid "The changelog opens on your desktop"
 msgstr "Değişiklik listesi masaüstünde açılacak"
 
-#: apps/openhouse-overlay/ui.cpp:569
+#: apps/openhouse-overlay/ui.cpp:607
 msgid "Not connected to the driver"
 msgstr "Sürücüye bağlı değil"
 
-#: apps/openhouse-overlay/ui.cpp:578
+#: apps/openhouse-overlay/ui.cpp:616
 msgid "Room: no base stations"
 msgstr "Oda: base station yok"
 
-#: apps/openhouse-overlay/ui.cpp:579
+#: apps/openhouse-overlay/ui.cpp:617
 #, c-format
 msgid "Room: %s (%d / %d placed)"
 msgstr "Oda: %s (%d / %d yerleşti)"
 
-#: apps/openhouse-overlay/ui.cpp:579
-#: apps/openhouse-overlay/ui.cpp:1651
+#: apps/openhouse-overlay/ui.cpp:617
+#: apps/openhouse-overlay/ui.cpp:1689
 msgid "Ready"
 msgstr "Hazır"
 
-#: apps/openhouse-overlay/ui.cpp:579
-#: apps/openhouse-overlay/ui.cpp:1651
+#: apps/openhouse-overlay/ui.cpp:617
+#: apps/openhouse-overlay/ui.cpp:1689
 msgid "Learning"
 msgstr "Öğreniyor"
 
-#: apps/openhouse-overlay/ui.cpp:587
+#: apps/openhouse-overlay/ui.cpp:625
 #, c-format
 msgid "Runtime: %s"
 msgstr "Çalışma ortamı: %s"
 
-#: apps/openhouse-overlay/ui.cpp:588
+#: apps/openhouse-overlay/ui.cpp:626
 #, c-format
 msgid "Driver: v%s"
 msgstr "Sürücü: v%s"
 
-#: apps/openhouse-overlay/ui.cpp:589
+#: apps/openhouse-overlay/ui.cpp:627
 msgid "Recording"
 msgstr "Kaydediliyor"
 
-#: apps/openhouse-overlay/ui.cpp:595
-#: apps/openhouse-overlay/ui.cpp:704
+#: apps/openhouse-overlay/ui.cpp:633
+#: apps/openhouse-overlay/ui.cpp:742
 msgid "No devices"
 msgstr "Cihaz yok"
 
-#: apps/openhouse-overlay/ui.cpp:601
-#: apps/openhouse-overlay/ui.cpp:645
+#: apps/openhouse-overlay/ui.cpp:639
+#: apps/openhouse-overlay/ui.cpp:683
 msgid "Serial"
 msgstr "Seri no"
 
-#: apps/openhouse-overlay/ui.cpp:603
-#: apps/openhouse-overlay/ui.cpp:733
-#: apps/openhouse-overlay/ui.cpp:734
+#: apps/openhouse-overlay/ui.cpp:641
+#: apps/openhouse-overlay/ui.cpp:771
+#: apps/openhouse-overlay/ui.cpp:772
 msgid "Battery"
 msgstr "Pil"
 
-#: apps/openhouse-overlay/ui.cpp:604
+#: apps/openhouse-overlay/ui.cpp:642
 msgid "Bases"
 msgstr "Base"
 
-#: apps/openhouse-overlay/ui.cpp:605
-#: apps/openhouse-overlay/ui.cpp:735
+#: apps/openhouse-overlay/ui.cpp:643
+#: apps/openhouse-overlay/ui.cpp:773
 msgid "Primary base"
 msgstr "Ana base"
 
-#: apps/openhouse-overlay/ui.cpp:642
-#: apps/openhouse-overlay/ui.cpp:1123
+#: apps/openhouse-overlay/ui.cpp:680
+#: apps/openhouse-overlay/ui.cpp:1161
 msgid "No base stations"
 msgstr "Base station yok"
 
-#: apps/openhouse-overlay/ui.cpp:644
+#: apps/openhouse-overlay/ui.cpp:682
 msgid "Base station"
 msgstr "Base station"
 
-#: apps/openhouse-overlay/ui.cpp:647
-#: apps/openhouse-overlay/ui.cpp:1167
+#: apps/openhouse-overlay/ui.cpp:685
+#: apps/openhouse-overlay/ui.cpp:1205
 msgid "Seen by"
 msgstr "Gören"
 
-#: apps/openhouse-overlay/ui.cpp:648
-#: apps/openhouse-overlay/ui.cpp:1159
-#: apps/openhouse-overlay/ui.cpp:1160
+#: apps/openhouse-overlay/ui.cpp:686
+#: apps/openhouse-overlay/ui.cpp:1197
+#: apps/openhouse-overlay/ui.cpp:1198
 msgid "Faults"
 msgstr "Hatalar"
 
-#: apps/openhouse-overlay/ui.cpp:654
-#: apps/openhouse-overlay/ui.cpp:1131
+#: apps/openhouse-overlay/ui.cpp:692
+#: apps/openhouse-overlay/ui.cpp:1169
 msgid "Channel ?"
 msgstr "Kanal ?"
 
-#: apps/openhouse-overlay/ui.cpp:654
-#: apps/openhouse-overlay/ui.cpp:1131
+#: apps/openhouse-overlay/ui.cpp:692
+#: apps/openhouse-overlay/ui.cpp:1169
 #, c-format
 msgid "Channel %s"
 msgstr "Kanal %s"
 
-#: apps/openhouse-overlay/ui.cpp:674
+#: apps/openhouse-overlay/ui.cpp:712
 msgid "Copy vrserver logs"
 msgstr "vrserver loglarını kopyala"
 
-#: apps/openhouse-overlay/ui.cpp:686
+#: apps/openhouse-overlay/ui.cpp:724
 msgid "Tracker name not saved: driver connection changed"
 msgstr "Tracker adı kaydedilmedi, sürücü bağlantısı değişti"
 
-#: apps/openhouse-overlay/ui.cpp:691
+#: apps/openhouse-overlay/ui.cpp:729
 #, c-format
 msgid "Tracker name is too long (%d bytes at most)"
 msgstr "Tracker adı çok uzun (en fazla %d byte)"
 
-#: apps/openhouse-overlay/ui.cpp:695
-#: apps/openhouse-overlay/ui.cpp:754
-#: apps/openhouse-overlay/ui.cpp:765
+#: apps/openhouse-overlay/ui.cpp:733
+#: apps/openhouse-overlay/ui.cpp:792
+#: apps/openhouse-overlay/ui.cpp:803
 msgid "Tracker name"
 msgstr "Tracker adı"
 
-#: apps/openhouse-overlay/ui.cpp:697
+#: apps/openhouse-overlay/ui.cpp:735
 msgid "Tracker name is not valid UTF-8"
 msgstr "Tracker adı geçerli UTF-8 değil"
 
-#: apps/openhouse-overlay/ui.cpp:721
+#: apps/openhouse-overlay/ui.cpp:759
 msgid "No device selected"
 msgstr "Cihaz seçilmedi"
 
-#: apps/openhouse-overlay/ui.cpp:733
+#: apps/openhouse-overlay/ui.cpp:771
 #, c-format
 msgid "%d%% (charging)"
 msgstr "%d%% (şarj oluyor)"
 
-#: apps/openhouse-overlay/ui.cpp:737
-#: apps/openhouse-overlay/ui.cpp:1157
+#: apps/openhouse-overlay/ui.cpp:775
+#: apps/openhouse-overlay/ui.cpp:1195
 msgid "Position"
 msgstr "Konum"
 
-#: apps/openhouse-overlay/ui.cpp:738
+#: apps/openhouse-overlay/ui.cpp:776
 msgid "Speed"
 msgstr "Hız"
 
-#: apps/openhouse-overlay/ui.cpp:743
+#: apps/openhouse-overlay/ui.cpp:781
 msgid "Rename tracker"
 msgstr "Tracker'ın adını değiştir"
 
-#: apps/openhouse-overlay/ui.cpp:750
+#: apps/openhouse-overlay/ui.cpp:788
 msgid "Couldn't open SteamVR keyboard"
 msgstr "SteamVR klavyesi açılamadı"
 
-#: apps/openhouse-overlay/ui.cpp:759
+#: apps/openhouse-overlay/ui.cpp:797
 msgid "Clear name"
 msgstr "Adı sil"
 
-#: apps/openhouse-overlay/ui.cpp:768
+#: apps/openhouse-overlay/ui.cpp:806
 msgid "Save"
 msgstr "Kaydet"
 
-#: apps/openhouse-overlay/ui.cpp:780
+#: apps/openhouse-overlay/ui.cpp:818
 msgid "Actions"
 msgstr "İşlemler"
 
-#: apps/openhouse-overlay/ui.cpp:783
+#: apps/openhouse-overlay/ui.cpp:821
 msgid "Vibrate"
 msgstr "Titret"
 
-#: apps/openhouse-overlay/ui.cpp:783
+#: apps/openhouse-overlay/ui.cpp:821
 #, c-format
 msgid "Identify %s"
 msgstr "%s titretiliyor"
 
-#: apps/openhouse-overlay/ui.cpp:785
+#: apps/openhouse-overlay/ui.cpp:823
 msgid "Power off"
 msgstr "Kapat"
 
-#: apps/openhouse-overlay/ui.cpp:785
-#: apps/openhouse-overlay/ui.cpp:787
+#: apps/openhouse-overlay/ui.cpp:823
+#: apps/openhouse-overlay/ui.cpp:825
 msgid "Power off?"
 msgstr "Kapatılsın mı?"
 
-#: apps/openhouse-overlay/ui.cpp:787
+#: apps/openhouse-overlay/ui.cpp:825
 #, c-format
 msgid "Turn %s off?"
 msgstr "%s kapatılsın mı?"
 
-#: apps/openhouse-overlay/ui.cpp:788
+#: apps/openhouse-overlay/ui.cpp:826
 #, c-format
 msgid "Power off %s"
 msgstr "%s kapatılıyor"
 
-#: apps/openhouse-overlay/ui.cpp:791
-#: apps/openhouse-overlay/ui.cpp:1742
+#: apps/openhouse-overlay/ui.cpp:829
+#: apps/openhouse-overlay/ui.cpp:1785
 msgid "Enabled"
 msgstr "Açık"
 
-#: apps/openhouse-overlay/ui.cpp:792
+#: apps/openhouse-overlay/ui.cpp:830
 msgid "Not tracked while off"
 msgstr "Kapalıyken takip edilmez"
 
-#: apps/openhouse-overlay/ui.cpp:794
+#: apps/openhouse-overlay/ui.cpp:832
 #, c-format
 msgid "Enable %s"
 msgstr "%s açılıyor"
 
-#: apps/openhouse-overlay/ui.cpp:794
+#: apps/openhouse-overlay/ui.cpp:832
 #, c-format
 msgid "Disable %s"
 msgstr "%s kapatılıyor"
 
-#: apps/openhouse-overlay/ui.cpp:797
+#: apps/openhouse-overlay/ui.cpp:835
 msgid "Disable IMU (optical only, use only if faulty IMU)"
 msgstr "IMU'yu kapat (sadece optik, IMU bozuksa kullan)"
 
-#: apps/openhouse-overlay/ui.cpp:798
+#: apps/openhouse-overlay/ui.cpp:836
 #, c-format
 msgid "IMU off %s"
 msgstr "%s IMU kapalı"
 
-#: apps/openhouse-overlay/ui.cpp:798
+#: apps/openhouse-overlay/ui.cpp:836
 #, c-format
 msgid "IMU on %s"
 msgstr "%s IMU açık"
 
-#: apps/openhouse-overlay/ui.cpp:799
+#: apps/openhouse-overlay/ui.cpp:837
 msgid "For a device with a broken IMU"
 msgstr "IMU'su bozuk cihazlar için"
 
-#: apps/openhouse-overlay/ui.cpp:804
+#: apps/openhouse-overlay/ui.cpp:842
 msgid "Keep when covered"
 msgstr "Örtülünce koru"
 
-#: apps/openhouse-overlay/ui.cpp:806
+#: apps/openhouse-overlay/ui.cpp:844
 #, c-format
 msgid "Keep %s when covered"
 msgstr "%s örtülünce korunuyor"
 
-#: apps/openhouse-overlay/ui.cpp:806
+#: apps/openhouse-overlay/ui.cpp:844
 #, c-format
 msgid "Don't keep %s when covered"
 msgstr "%s örtülünce korunmuyor"
 
-#: apps/openhouse-overlay/ui.cpp:807
+#: apps/openhouse-overlay/ui.cpp:845
 msgid "Off: it's lost when covered"
 msgstr "Kapalıyken örtülünce kaybolur"
 
-#: apps/openhouse-overlay/ui.cpp:810
+#: apps/openhouse-overlay/ui.cpp:848
 msgid "Light"
 msgstr "Işık"
 
-#: apps/openhouse-overlay/ui.cpp:811
-#: apps/openhouse-overlay/ui.cpp:1160
-#: apps/openhouse-overlay/ui.cpp:1176
+#: apps/openhouse-overlay/ui.cpp:849
+#: apps/openhouse-overlay/ui.cpp:1198
+#: apps/openhouse-overlay/ui.cpp:1214
 msgid "None"
 msgstr "Yok"
 
-#: apps/openhouse-overlay/ui.cpp:815
+#: apps/openhouse-overlay/ui.cpp:853
 #, c-format
 msgid "%.1f sensors, %d sweeps"
 msgstr "%.1f sensör, %d tarama"
 
-#: apps/openhouse-overlay/ui.cpp:818
+#: apps/openhouse-overlay/ui.cpp:856
 #, c-format
 msgid "%s (unused)"
 msgstr "%s (kullanılmıyor)"
 
-#: apps/openhouse-overlay/ui.cpp:855
+#: apps/openhouse-overlay/ui.cpp:893
 msgid "Channel change cancelled: station or live session changed"
 msgstr "Kanal değişikliği iptal: istasyon ya da oturum değişti"
 
-#: apps/openhouse-overlay/ui.cpp:869
-#: apps/openhouse-overlay/ui.cpp:876
+#: apps/openhouse-overlay/ui.cpp:907
+#: apps/openhouse-overlay/ui.cpp:914
 msgid "Channel write not confirmed: live session changed"
 msgstr "Kanal yazıldı mı belli değil, oturum değişti"
 
-#: apps/openhouse-overlay/ui.cpp:880
+#: apps/openhouse-overlay/ui.cpp:918
 #, c-format
 msgid "%s is now on channel %d"
 msgstr "%s artık kanal %d'de"
 
-#: apps/openhouse-overlay/ui.cpp:882
+#: apps/openhouse-overlay/ui.cpp:920
 msgid "New channel not confirmed by the trackers"
 msgstr "Tracker'lar yeni kanalı doğrulamadı"
 
-#: apps/openhouse-overlay/ui.cpp:894
+#: apps/openhouse-overlay/ui.cpp:932
 msgid "Channel management"
 msgstr "Kanal yönetimi"
 
-#: apps/openhouse-overlay/ui.cpp:896
+#: apps/openhouse-overlay/ui.cpp:934
 msgid "Install the Lighthouse BLE library to change channels"
 msgstr "Kanal değiştirmek için Lighthouse BLE kütüphanesini kur"
 
-#: apps/openhouse-overlay/ui.cpp:900
+#: apps/openhouse-overlay/ui.cpp:938
 #, c-format
 msgid "Changing %s to channel %d..."
 msgstr "%s kanal %d'ye alınıyor..."
 
-#: apps/openhouse-overlay/ui.cpp:906
+#: apps/openhouse-overlay/ui.cpp:944
 msgid "Change channel"
 msgstr "Kanalı değiştir"
 
-#: apps/openhouse-overlay/ui.cpp:913
+#: apps/openhouse-overlay/ui.cpp:951
 msgid "Automatically resolve channel conflicts"
 msgstr "Kanal çakışmalarını kendi çöz"
 
-#: apps/openhouse-overlay/ui.cpp:934
+#: apps/openhouse-overlay/ui.cpp:972
 msgid "turned on"
 msgstr "açıldı"
 
-#: apps/openhouse-overlay/ui.cpp:935
+#: apps/openhouse-overlay/ui.cpp:973
 msgid "turned off"
 msgstr "kapatıldı"
 
-#: apps/openhouse-overlay/ui.cpp:936
+#: apps/openhouse-overlay/ui.cpp:974
 msgid "put in standby"
 msgstr "beklemeye alındı"
 
-#: apps/openhouse-overlay/ui.cpp:937
+#: apps/openhouse-overlay/ui.cpp:975
 #, c-format
 msgid "channel %s"
 msgstr "kanal %s"
 
-#: apps/openhouse-overlay/ui.cpp:981
+#: apps/openhouse-overlay/ui.cpp:1019
 msgid "turning on..."
 msgstr "açılıyor..."
 
-#: apps/openhouse-overlay/ui.cpp:981
+#: apps/openhouse-overlay/ui.cpp:1019
 msgid "turning off..."
 msgstr "kapanıyor..."
 
-#: apps/openhouse-overlay/ui.cpp:981
+#: apps/openhouse-overlay/ui.cpp:1019
 msgid "going to standby..."
 msgstr "beklemeye geçiyor..."
 
-#: apps/openhouse-overlay/ui.cpp:985
-#: apps/openhouse-overlay/ui.cpp:989
+#: apps/openhouse-overlay/ui.cpp:1023
+#: apps/openhouse-overlay/ui.cpp:1027
 msgid "failed"
 msgstr "olmadı"
 
-#: apps/openhouse-overlay/ui.cpp:986
+#: apps/openhouse-overlay/ui.cpp:1024
 msgid "on"
 msgstr "açık"
 
-#: apps/openhouse-overlay/ui.cpp:987
-#: apps/openhouse-overlay/ui.cpp:988
+#: apps/openhouse-overlay/ui.cpp:1025
+#: apps/openhouse-overlay/ui.cpp:1026
 msgid "looking for it..."
 msgstr "aranıyor..."
 
-#: apps/openhouse-overlay/ui.cpp:988
+#: apps/openhouse-overlay/ui.cpp:1026
 msgid "not found"
 msgstr "bulunamadı"
 
-#: apps/openhouse-overlay/ui.cpp:990
+#: apps/openhouse-overlay/ui.cpp:1028
 msgid "sent, not confirmed"
 msgstr "gönderildi, onaylanmadı"
 
-#: apps/openhouse-overlay/ui.cpp:991
+#: apps/openhouse-overlay/ui.cpp:1029
 msgid "off sent"
 msgstr "kapatma gönderildi"
 
-#: apps/openhouse-overlay/ui.cpp:992
+#: apps/openhouse-overlay/ui.cpp:1030
 msgid "standby sent"
 msgstr "bekleme gönderildi"
 
-#: apps/openhouse-overlay/ui.cpp:993
+#: apps/openhouse-overlay/ui.cpp:1031
 msgid "no light seen"
 msgstr "ışık görülmedi"
 
-#: apps/openhouse-overlay/ui.cpp:1008
+#: apps/openhouse-overlay/ui.cpp:1046
 msgid "No Bluetooth adapter found"
 msgstr "Bluetooth adaptörü bulunamadı"
 
-#: apps/openhouse-overlay/ui.cpp:1011
+#: apps/openhouse-overlay/ui.cpp:1049
 msgid "Power and channels over Bluetooth"
 msgstr "Bluetooth üzerinden güç ve kanal"
 
-#: apps/openhouse-overlay/ui.cpp:1012
+#: apps/openhouse-overlay/ui.cpp:1050
 msgid "Scanning..."
 msgstr "Taranıyor..."
 
-#: apps/openhouse-overlay/ui.cpp:1019
+#: apps/openhouse-overlay/ui.cpp:1057
 #, c-format
 msgid "%d found, %d in this room"
 msgstr "%d bulundu, %d tanesi bu odada"
 
-#: apps/openhouse-overlay/ui.cpp:1022
+#: apps/openhouse-overlay/ui.cpp:1060
 msgid "Turn on and off with openhouse"
 msgstr "openhouse ile açılıp kapansın"
 
-#: apps/openhouse-overlay/ui.cpp:1023
+#: apps/openhouse-overlay/ui.cpp:1061
 msgid "Base station power with openhouse"
 msgstr "Base station'lar openhouse ile açılıp kapansın"
 
-#: apps/openhouse-overlay/ui.cpp:1026
+#: apps/openhouse-overlay/ui.cpp:1064
 msgid "2.0 stations:"
 msgstr "2.0 istasyonlar:"
 
-#: apps/openhouse-overlay/ui.cpp:1029
-#: apps/openhouse-overlay/ui.cpp:1030
-#: apps/openhouse-overlay/ui.cpp:1031
-#: apps/openhouse-overlay/ui.cpp:1094
+#: apps/openhouse-overlay/ui.cpp:1067
+#: apps/openhouse-overlay/ui.cpp:1068
+#: apps/openhouse-overlay/ui.cpp:1069
+#: apps/openhouse-overlay/ui.cpp:1132
 msgid "Standby"
 msgstr "Bekleme"
 
-#: apps/openhouse-overlay/ui.cpp:1031
+#: apps/openhouse-overlay/ui.cpp:1069
 msgid "2.0 stations to standby"
 msgstr "2.0 istasyonlar beklemeye"
 
-#: apps/openhouse-overlay/ui.cpp:1032
+#: apps/openhouse-overlay/ui.cpp:1070
 msgid "2.0 stations off"
 msgstr "2.0 istasyonlar kapalı"
 
-#: apps/openhouse-overlay/ui.cpp:1040
+#: apps/openhouse-overlay/ui.cpp:1078
 msgid "All on"
 msgstr "Hepsini aç"
 
-#: apps/openhouse-overlay/ui.cpp:1040
+#: apps/openhouse-overlay/ui.cpp:1078
 msgid "Base stations on"
 msgstr "Base station'lar açılıyor"
 
-#: apps/openhouse-overlay/ui.cpp:1042
+#: apps/openhouse-overlay/ui.cpp:1080
 msgid "All off"
 msgstr "Hepsini kapat"
 
-#: apps/openhouse-overlay/ui.cpp:1042
+#: apps/openhouse-overlay/ui.cpp:1080
 msgid "Base stations off"
 msgstr "Base station'lar kapanıyor"
 
-#: apps/openhouse-overlay/ui.cpp:1044
+#: apps/openhouse-overlay/ui.cpp:1082
 msgid "Scan again"
 msgstr "Tekrar tara"
 
-#: apps/openhouse-overlay/ui.cpp:1053
+#: apps/openhouse-overlay/ui.cpp:1091
 msgid "Base stations: no Bluetooth adapter"
 msgstr "Base station'lar: Bluetooth adaptörü yok"
 
-#: apps/openhouse-overlay/ui.cpp:1058
+#: apps/openhouse-overlay/ui.cpp:1096
 #, c-format
 msgid "Base stations: %s %s"
 msgstr "Base station'lar: %s %s"
 
-#: apps/openhouse-overlay/ui.cpp:1068
+#: apps/openhouse-overlay/ui.cpp:1106
 msgid "Power"
 msgstr "Güç"
 
-#: apps/openhouse-overlay/ui.cpp:1075
+#: apps/openhouse-overlay/ui.cpp:1113
 msgid "Not found over Bluetooth"
 msgstr "Bluetooth'ta bulunamadı"
 
-#: apps/openhouse-overlay/ui.cpp:1075
+#: apps/openhouse-overlay/ui.cpp:1113
 msgid "Looking for it over Bluetooth..."
 msgstr "Bluetooth'ta aranıyor..."
 
-#: apps/openhouse-overlay/ui.cpp:1076
+#: apps/openhouse-overlay/ui.cpp:1114
 #, c-format
 msgid "Bluetooth: %s"
 msgstr "Bluetooth: %s"
 
-#: apps/openhouse-overlay/ui.cpp:1079
+#: apps/openhouse-overlay/ui.cpp:1117
 #, c-format
 msgid "Sending: %s..."
 msgstr "Gönderiliyor: %s..."
 
-#: apps/openhouse-overlay/ui.cpp:1081
+#: apps/openhouse-overlay/ui.cpp:1119
 #, c-format
 msgid "Last: %s"
 msgstr "Son: %s"
 
-#: apps/openhouse-overlay/ui.cpp:1085
-#: apps/openhouse-overlay/ui.cpp:1086
+#: apps/openhouse-overlay/ui.cpp:1123
+#: apps/openhouse-overlay/ui.cpp:1124
 msgid "Turn on automatically"
 msgstr "Otomatik aç"
 
-#: apps/openhouse-overlay/ui.cpp:1092
+#: apps/openhouse-overlay/ui.cpp:1130
 msgctxt "button"
 msgid "On"
 msgstr "Aç"
 
-#: apps/openhouse-overlay/ui.cpp:1095
+#: apps/openhouse-overlay/ui.cpp:1133
 msgctxt "button"
 msgid "Off"
 msgstr "Kapat"
 
-#: apps/openhouse-overlay/ui.cpp:1102
+#: apps/openhouse-overlay/ui.cpp:1140
 #, c-format
 msgid "Channel %d %s"
 msgstr "Kanal %d %s"
 
-#: apps/openhouse-overlay/ui.cpp:1142
+#: apps/openhouse-overlay/ui.cpp:1180
 msgid "No base station selected"
 msgstr "Base station seçilmedi"
 
-#: apps/openhouse-overlay/ui.cpp:1146
+#: apps/openhouse-overlay/ui.cpp:1184
 #, c-format
 msgid "%s, Lighthouse %s"
 msgstr "%s, Lighthouse %s"
 
-#: apps/openhouse-overlay/ui.cpp:1154
+#: apps/openhouse-overlay/ui.cpp:1192
 msgid "Seen"
 msgstr "Görüldü"
 
-#: apps/openhouse-overlay/ui.cpp:1154
+#: apps/openhouse-overlay/ui.cpp:1192
 msgid "No"
 msgstr "Hayır"
 
-#: apps/openhouse-overlay/ui.cpp:1155
+#: apps/openhouse-overlay/ui.cpp:1193
 msgid "Uncertainty"
 msgstr "Belirsizlik"
 
-#: apps/openhouse-overlay/ui.cpp:1155
+#: apps/openhouse-overlay/ui.cpp:1193
 #, c-format
 msgid "%.1f mm"
 msgstr "%.1f mm"
 
-#: apps/openhouse-overlay/ui.cpp:1156
+#: apps/openhouse-overlay/ui.cpp:1194
 msgid "Keyframes"
 msgstr "Keyframe"
 
-#: apps/openhouse-overlay/ui.cpp:1158
+#: apps/openhouse-overlay/ui.cpp:1196
 msgid "Mode"
 msgstr "Mod"
 
-#: apps/openhouse-overlay/ui.cpp:1174
+#: apps/openhouse-overlay/ui.cpp:1212
 #, c-format
 msgid "%s %s: %.1f sensors, %d sweeps"
 msgstr "%s %s: %.1f sensör, %d tarama"
 
-#: apps/openhouse-overlay/ui.cpp:1211
+#: apps/openhouse-overlay/ui.cpp:1249
 msgid "Pro Micro"
 msgstr "Pro Micro"
 
-#: apps/openhouse-overlay/ui.cpp:1212
+#: apps/openhouse-overlay/ui.cpp:1250
 msgid "Holyiot"
 msgstr "Holyiot"
 
-#: apps/openhouse-overlay/ui.cpp:1213
+#: apps/openhouse-overlay/ui.cpp:1251
 msgid "PCA10059"
 msgstr "PCA10059"
 
-#: apps/openhouse-overlay/ui.cpp:1262
+#: apps/openhouse-overlay/ui.cpp:1300
 #, c-format
 msgid "Repeater %d"
 msgstr "Repeater %d"
 
-#: apps/openhouse-overlay/ui.cpp:1291
+#: apps/openhouse-overlay/ui.cpp:1329
 #, c-format
 msgid "for %s"
 msgstr "%s için"
 
-#: apps/openhouse-overlay/ui.cpp:1295
+#: apps/openhouse-overlay/ui.cpp:1333
 msgid "Looking for a dongle"
 msgstr "Dongle arıyor"
 
-#: apps/openhouse-overlay/ui.cpp:1296
+#: apps/openhouse-overlay/ui.cpp:1334
 msgid "Not answering"
 msgstr "Cevap vermiyor"
 
-#: apps/openhouse-overlay/ui.cpp:1297
+#: apps/openhouse-overlay/ui.cpp:1335
 msgid "Weak signal, move it closer"
 msgstr "Sinyal zayıf, biraz yaklaştır"
 
-#: apps/openhouse-overlay/ui.cpp:1298
+#: apps/openhouse-overlay/ui.cpp:1336
 msgid "Not helping here"
 msgstr "Burada işe yaramıyor"
 
-#: apps/openhouse-overlay/ui.cpp:1299
+#: apps/openhouse-overlay/ui.cpp:1337
 msgid "Relaying"
 msgstr "Aktarıyor"
 
-#: apps/openhouse-overlay/ui.cpp:1303
+#: apps/openhouse-overlay/ui.cpp:1341
 msgid "Plugged in here"
 msgstr "Buraya takılı"
 
-#: apps/openhouse-overlay/ui.cpp:1304
+#: apps/openhouse-overlay/ui.cpp:1342
 #, c-format
 msgid ", for %s"
 msgstr ", %s için"
 
-#: apps/openhouse-overlay/ui.cpp:1305
+#: apps/openhouse-overlay/ui.cpp:1343
 #, c-format
 msgid "Hears the dongle at %d dBm"
 msgstr "Dongle'ı %d dBm'de duyuyor"
 
-#: apps/openhouse-overlay/ui.cpp:1306
+#: apps/openhouse-overlay/ui.cpp:1344
 #, c-format
 msgid "Heard by the dongle at %d dBm"
 msgstr "Dongle onu %d dBm'de duyuyor"
 
-#: apps/openhouse-overlay/ui.cpp:1309
+#: apps/openhouse-overlay/ui.cpp:1347
 #, c-format
 msgid "\n%.0f answers/s back"
 msgstr "\nsaniyede %.0f cevap geri"
 
-#: apps/openhouse-overlay/ui.cpp:1311
+#: apps/openhouse-overlay/ui.cpp:1349
 #, c-format
 msgid ", answers %.0f%% of what it's asked"
 msgstr ", sorulanın %%%.0f kadarını cevaplıyor"
 
-#: apps/openhouse-overlay/ui.cpp:1313
+#: apps/openhouse-overlay/ui.cpp:1351
 msgid "\nStandby: the devices lose nothing, so it isn't needed"
 msgstr "\nBeklemede: cihazlar bir şey kaçırmıyor, o yüzden gerek yok"
 
-#: apps/openhouse-overlay/ui.cpp:1332
+#: apps/openhouse-overlay/ui.cpp:1370
 #, c-format
 msgid "%s and %s have low signal, bring them closer"
 msgstr "%s ile %s arasında sinyal zayıf, yaklaştır"
 
-#: apps/openhouse-overlay/ui.cpp:1347
+#: apps/openhouse-overlay/ui.cpp:1385
 msgid "Base stations waking up..."
 msgstr "Base station'lar uyanıyor..."
 
-#: apps/openhouse-overlay/ui.cpp:1372
+#: apps/openhouse-overlay/ui.cpp:1410
 #, c-format
 msgid "Doorman Dongle %s has interference. Move it away from Wi-Fi routers and other wireless devices"
 msgstr "Doorman Dongle %s parazit alıyor. Modemden ve diğer kablosuz cihazlardan uzaklaştır"
 
-#: apps/openhouse-overlay/ui.cpp:1382
+#: apps/openhouse-overlay/ui.cpp:1420
 msgid "No dongles"
 msgstr "Dongle yok"
 
-#: apps/openhouse-overlay/ui.cpp:1389
-#: apps/openhouse-overlay/ui.cpp:1613
-#: apps/openhouse-overlay/ui.cpp:1624
+#: apps/openhouse-overlay/ui.cpp:1427
+#: apps/openhouse-overlay/ui.cpp:1651
+#: apps/openhouse-overlay/ui.cpp:1662
 msgid "Pair"
 msgstr "Eşleştir"
 
-#: apps/openhouse-overlay/ui.cpp:1389
-#: apps/openhouse-overlay/ui.cpp:1614
+#: apps/openhouse-overlay/ui.cpp:1427
+#: apps/openhouse-overlay/ui.cpp:1652
 #, c-format
 msgid "Pairing on %s"
 msgstr "%s üzerinde eşleştiriliyor"
 
-#: apps/openhouse-overlay/ui.cpp:1390
-#: apps/openhouse-overlay/ui.cpp:1626
+#: apps/openhouse-overlay/ui.cpp:1428
+#: apps/openhouse-overlay/ui.cpp:1664
 msgid "Hold the device's power button until it blinks"
 msgstr "Cihazın güç tuşuna yanıp sönene kadar basılı tut"
 
-#: apps/openhouse-overlay/ui.cpp:1399
+#: apps/openhouse-overlay/ui.cpp:1437
 msgid "PCA10059 00000000"
 msgstr "PCA10059 00000000"
 
-#: apps/openhouse-overlay/ui.cpp:1400
+#: apps/openhouse-overlay/ui.cpp:1438
 msgid "For"
 msgstr "İçin"
 
-#: apps/openhouse-overlay/ui.cpp:1400
+#: apps/openhouse-overlay/ui.cpp:1438
 msgid "for PCA10059 00000000"
 msgstr "PCA10059 00000000 için"
 
-#: apps/openhouse-overlay/ui.cpp:1452
+#: apps/openhouse-overlay/ui.cpp:1490
 #, c-format
 msgid "%s   repeater###card"
 msgstr "%s   repeater###card"
 
-#: apps/openhouse-overlay/ui.cpp:1453
-#: apps/openhouse-overlay/ui.cpp:1558
+#: apps/openhouse-overlay/ui.cpp:1491
+#: apps/openhouse-overlay/ui.cpp:1596
 #, c-format
 msgid "%s   %d connected, %.1f kB/s###card"
 msgstr "%s   %d bağlı, %.1f kB/s###card"
 
-#: apps/openhouse-overlay/ui.cpp:1454
-#: apps/openhouse-overlay/ui.cpp:1559
+#: apps/openhouse-overlay/ui.cpp:1492
+#: apps/openhouse-overlay/ui.cpp:1597
 #, c-format
 msgid "%s   none connected###card"
 msgstr "%s   bağlı yok###card"
 
-#: apps/openhouse-overlay/ui.cpp:1459
+#: apps/openhouse-overlay/ui.cpp:1497
 msgid "Working as a repeater. Turn on a paired device to use it as a dongle"
 msgstr "Şu an repeater. Dongle olarak kullanmak için eşleşmiş bir cihazı aç"
 
-#: apps/openhouse-overlay/ui.cpp:1460
+#: apps/openhouse-overlay/ui.cpp:1498
 msgid "Set up as a repeater."
 msgstr "Repeater olarak ayarlandı."
 
-#: apps/openhouse-overlay/ui.cpp:1479
-#: apps/openhouse-overlay/ui.cpp:1600
+#: apps/openhouse-overlay/ui.cpp:1517
+#: apps/openhouse-overlay/ui.cpp:1638
 msgid "Connecting"
 msgstr "Bağlanıyor"
 
-#: apps/openhouse-overlay/ui.cpp:1481
-#: apps/openhouse-overlay/ui.cpp:1602
+#: apps/openhouse-overlay/ui.cpp:1519
+#: apps/openhouse-overlay/ui.cpp:1640
 #, c-format
 msgid "Slot %d\n%d dBm at the dongle, %d at the device\n%.1f kB/s"
 msgstr "Slot %d\nDongle'da %d dBm, cihazda %d\n%.1f kB/s"
 
-#: apps/openhouse-overlay/ui.cpp:1483
+#: apps/openhouse-overlay/ui.cpp:1521
 #, c-format
 msgid "\n%.1f drops/s"
 msgstr "\nsaniyede %.1f kopma"
 
-#: apps/openhouse-overlay/ui.cpp:1485
+#: apps/openhouse-overlay/ui.cpp:1523
 #, c-format
 msgid "\n%.0f answers/s from a repeater (%.0f%%)"
 msgstr "\nrepeater'dan saniyede %.0f cevap (%%%.0f)"
 
-#: apps/openhouse-overlay/ui.cpp:1486
+#: apps/openhouse-overlay/ui.cpp:1524
 #, c-format
 msgid "\nLoss without repeaters %.1f%%"
 msgstr "\nRepeater'sız kayıp %%%.1f"
 
-#: apps/openhouse-overlay/ui.cpp:1487
+#: apps/openhouse-overlay/ui.cpp:1525
 #, c-format
 msgid "\nRadio %08X%s"
 msgstr "\nRadyo %08X%s"
 
-#: apps/openhouse-overlay/ui.cpp:1487
+#: apps/openhouse-overlay/ui.cpp:1525
 msgid ", needs an update"
 msgstr ", güncellenmesi lazım"
 
-#: apps/openhouse-overlay/ui.cpp:1503
-#: apps/openhouse-overlay/ui.cpp:1621
+#: apps/openhouse-overlay/ui.cpp:1541
+#: apps/openhouse-overlay/ui.cpp:1659
 #, c-format
 msgid "%d empty"
 msgstr "%d boş"
 
-#: apps/openhouse-overlay/ui.cpp:1509
+#: apps/openhouse-overlay/ui.cpp:1547
 #, c-format
 msgid "Firmware %04X, needs an update"
 msgstr "Firmware %04X, güncellenmesi lazım"
 
-#: apps/openhouse-overlay/ui.cpp:1515
+#: apps/openhouse-overlay/ui.cpp:1553
 msgid "Valve and HTC dongles"
 msgstr "Valve ve HTC dongle'ları"
 
-#: apps/openhouse-overlay/ui.cpp:1580
+#: apps/openhouse-overlay/ui.cpp:1618
 #, c-format
 msgid "%s\n%d of %d devices on\nFirmware %04X"
 msgstr "%s\n%d / %d cihaz açık\nYazılım %04X"
 
-#: apps/openhouse-overlay/ui.cpp:1625
+#: apps/openhouse-overlay/ui.cpp:1663
 msgid "Pairing on the Multi Receiver"
 msgstr "Multi Receiver'da eşleştiriliyor"
 
-#: apps/openhouse-overlay/ui.cpp:1628
+#: apps/openhouse-overlay/ui.cpp:1666
 msgid "Firmware needs an update"
 msgstr "Yazılımın güncellenmesi gerekiyor"
 
-#: apps/openhouse-overlay/ui.cpp:1650
+#: apps/openhouse-overlay/ui.cpp:1688
 msgid "No base stations seen"
 msgstr "Hiç base station görülmedi"
 
-#: apps/openhouse-overlay/ui.cpp:1651
+#: apps/openhouse-overlay/ui.cpp:1689
 #, c-format
 msgid "%s: %d / %d base stations placed"
 msgstr "%s: %d / %d base station yerleşti"
 
-#: apps/openhouse-overlay/ui.cpp:1660
-#: apps/openhouse-overlay/ui.cpp:1662
-#: apps/openhouse-overlay/ui.cpp:1674
-#: apps/openhouse-overlay/ui.cpp:1674
+#: apps/openhouse-overlay/ui.cpp:1698
+#: apps/openhouse-overlay/ui.cpp:1700
+#: apps/openhouse-overlay/ui.cpp:1712
+#: apps/openhouse-overlay/ui.cpp:1712
 msgid "Calibrate floor"
 msgstr "Zemini ayarla"
 
-#: apps/openhouse-overlay/ui.cpp:1666
+#: apps/openhouse-overlay/ui.cpp:1704
 msgid "Use SteamVR's Room Setup instead"
 msgstr "Bunun yerine SteamVR'ın Oda Kurulumunu kullan"
 
-#: apps/openhouse-overlay/ui.cpp:1667
+#: apps/openhouse-overlay/ui.cpp:1705
 msgid "The room isn't ready yet"
 msgstr "Oda daha hazır değil"
 
-#: apps/openhouse-overlay/ui.cpp:1677
+#: apps/openhouse-overlay/ui.cpp:1715
 msgid "Put your controllers on the floor"
 msgstr "Kontrolcülerini yere koy"
 
-#: apps/openhouse-overlay/ui.cpp:1711
+#: apps/openhouse-overlay/ui.cpp:1749
 #, c-format
 msgid "%.0f ms"
 msgstr "%.0f ms"
 
-#: apps/openhouse-overlay/ui.cpp:1715
+#: apps/openhouse-overlay/ui.cpp:1753
 msgid "Output"
 msgstr "Çıkış"
 
-#: apps/openhouse-overlay/ui.cpp:1716
+#: apps/openhouse-overlay/ui.cpp:1754
 msgid "Position smoothing"
 msgstr "Konum yumuşatma"
 
-#: apps/openhouse-overlay/ui.cpp:1716
-#: apps/openhouse-overlay/ui.cpp:1717
+#: apps/openhouse-overlay/ui.cpp:1754
+#: apps/openhouse-overlay/ui.cpp:1755
 msgid "Higher is steadier, lower reacts faster"
 msgstr "Yüksek daha sabit, düşük daha hızlı tepki verir"
 
-#: apps/openhouse-overlay/ui.cpp:1717
+#: apps/openhouse-overlay/ui.cpp:1755
 msgid "Rotation smoothing"
 msgstr "Dönüş yumuşatma"
 
-#: apps/openhouse-overlay/ui.cpp:1718
+#: apps/openhouse-overlay/ui.cpp:1756
 msgid "Acceleration prediction"
 msgstr "İvme tahmini"
 
-#: apps/openhouse-overlay/ui.cpp:1718
+#: apps/openhouse-overlay/ui.cpp:1756
 msgid "Less lag on fast moves"
 msgstr "Hızlı hareketlerde daha az gecikme"
 
-#: apps/openhouse-overlay/ui.cpp:1719
+#: apps/openhouse-overlay/ui.cpp:1757
 msgid "Keep covered trackers"
 msgstr "Örtülü tracker'ları koru"
 
-#: apps/openhouse-overlay/ui.cpp:1719
+#: apps/openhouse-overlay/ui.cpp:1757
 msgid "A tracker under a blanket stays in place and keeps turning"
 msgstr "Battaniye altındaki tracker yerinde kalır ve dönmeye devam eder"
 
-#: apps/openhouse-overlay/ui.cpp:1720
+#: apps/openhouse-overlay/ui.cpp:1758
 msgid "Keep covered controllers"
 msgstr "Örtülü kontrolcüleri koru"
 
-#: apps/openhouse-overlay/ui.cpp:1720
+#: apps/openhouse-overlay/ui.cpp:1758
 msgid "A controller under a blanket stays in place and keeps turning"
 msgstr "Battaniye altındaki kontrolcü yerinde kalır ve dönmeye devam eder"
 
-#: apps/openhouse-overlay/ui.cpp:1722
+#: apps/openhouse-overlay/ui.cpp:1760
 msgid "Keep them for"
 msgstr "Koruma süresi"
 
-#: apps/openhouse-overlay/ui.cpp:1722
+#: apps/openhouse-overlay/ui.cpp:1760
 msgid "Longer covers drift more"
 msgstr "Uzun örtülerde kayma artar"
 
-#: apps/openhouse-overlay/ui.cpp:1722
+#: apps/openhouse-overlay/ui.cpp:1760
 #, c-format
 msgid "%.0f s"
 msgstr "%.0f sn"
 
-#: apps/openhouse-overlay/ui.cpp:1725
+#: apps/openhouse-overlay/ui.cpp:1763
 msgid "Move covered body"
 msgstr "Örtülü vücudu hareket ettir"
 
-#: apps/openhouse-overlay/ui.cpp:1726
+#: apps/openhouse-overlay/ui.cpp:1764
 msgid "A covered chest, waist, knee or foot swings around the joint above it. Needs tracker roles; the waist needs a chest tracker, the chest a lighthouse headset"
 msgstr "Örtülü bir göğüs, bel, diz veya ayak tracker'ı üstündeki eklemin etrafında döner. Tracker rolleri gerekir; bel için göğüs tracker'ı, göğüs için Lighthouse başlığı gerekir"
 
-#: apps/openhouse-overlay/ui.cpp:1730
+#: apps/openhouse-overlay/ui.cpp:1768
 msgid "Move covered arms"
 msgstr "Örtülü kolları hareket ettir"
 
-#: apps/openhouse-overlay/ui.cpp:1731
+#: apps/openhouse-overlay/ui.cpp:1769
 msgid "A covered elbow, wrist or controller swings around the joint above it. Needs a lighthouse headset, or an elbow tracker for the hand"
 msgstr "Örtülü bir dirsek veya bilek tracker'ı ya da kontrolcü üstündeki eklemin etrafında döner. Lighthouse başlığı ya da el için dirsek tracker'ı gerekir"
 
-#: apps/openhouse-overlay/ui.cpp:1735
+#: apps/openhouse-overlay/ui.cpp:1774
+msgid "Sizes a covered body's shoulders and arms. Measured when you stand up straight in VR, or taken from Standable"
+msgstr "Örtülü bir vücudun omuz ve kol boyutlarını belirler. VR'da dik durduğunuzda ölçülür ya da Standable'dan alınır"
+
+#: apps/openhouse-overlay/ui.cpp:1775
+#, c-format
+msgid "%.0f cm"
+msgstr "%.0f cm"
+
+#: apps/openhouse-overlay/ui.cpp:1778
 msgid "Hide lost controllers and trackers"
 msgstr "Kaybolan kontrolcüleri ve izleyicileri gizle"
 
-#: apps/openhouse-overlay/ui.cpp:1735
+#: apps/openhouse-overlay/ui.cpp:1778
 msgid "Off keeps them where they were last seen"
 msgstr "Kapalıyken son görüldükleri yerde kalırlar"
 
-#: apps/openhouse-overlay/ui.cpp:1737
+#: apps/openhouse-overlay/ui.cpp:1780
 msgid "Hide after"
 msgstr "Gizleme gecikmesi"
 
-#: apps/openhouse-overlay/ui.cpp:1737
+#: apps/openhouse-overlay/ui.cpp:1780
 msgid "Short dropouts don't make them blink out"
 msgstr "Kısa kopmalarda kaybolup görünmezler"
 
-#: apps/openhouse-overlay/ui.cpp:1739
+#: apps/openhouse-overlay/ui.cpp:1782
 msgid "Show repeaters in SteamVR"
 msgstr "Repeater'ları SteamVR'da göster"
 
-#: apps/openhouse-overlay/ui.cpp:1739
-#: apps/openhouse-overlay/ui.cpp:1754
+#: apps/openhouse-overlay/ui.cpp:1782
+#: apps/openhouse-overlay/ui.cpp:1797
 msgid "Restart SteamVR after changing it"
 msgstr "Değiştirdikten sonra SteamVR'ı yeniden başlat"
 
-#: apps/openhouse-overlay/ui.cpp:1741
+#: apps/openhouse-overlay/ui.cpp:1784
 msgid "Mixed basestations (experimental)"
 msgstr "Karışık base station'lar (deneysel)"
 
-#: apps/openhouse-overlay/ui.cpp:1745
+#: apps/openhouse-overlay/ui.cpp:1788
 msgid "Controllers use both kinds"
 msgstr "Kontrolcüler ikisini de kullansın"
 
-#: apps/openhouse-overlay/ui.cpp:1746
+#: apps/openhouse-overlay/ui.cpp:1789
 msgid "Trackers use both kinds"
 msgstr "Tracker'lar ikisini de kullansın"
 
-#: apps/openhouse-overlay/ui.cpp:1747
+#: apps/openhouse-overlay/ui.cpp:1790
 msgid "Headset times the 2.0 stations"
 msgstr "2.0 istasyonların zamanlamasını başlık tutsun"
 
-#: apps/openhouse-overlay/ui.cpp:1747
+#: apps/openhouse-overlay/ui.cpp:1790
 msgid "Fewer blips"
 msgstr "Daha az zıplama"
 
-#: apps/openhouse-overlay/ui.cpp:1748
+#: apps/openhouse-overlay/ui.cpp:1791
 msgid "Rotor reference"
 msgstr "Rotor referansı"
 
-#: apps/openhouse-overlay/ui.cpp:1748
+#: apps/openhouse-overlay/ui.cpp:1791
 msgid "The headset measures the 2.0 rotor wobble for the other devices"
 msgstr "Başlık diğer cihazlar için 2.0 rotor titremesini ölçer"
 
-#: apps/openhouse-overlay/ui.cpp:1749
+#: apps/openhouse-overlay/ui.cpp:1792
 msgid "1.0 as fallback only"
 msgstr "1.0 sadece yedek"
 
-#: apps/openhouse-overlay/ui.cpp:1749
+#: apps/openhouse-overlay/ui.cpp:1792
 msgid "Use 1.0 light only when 2.0 doesn't see a device well"
 msgstr "1.0 ışığını sadece 2.0 cihazı iyi göremezse kullan"
 
-#: apps/openhouse-overlay/ui.cpp:1752
+#: apps/openhouse-overlay/ui.cpp:1795
 msgid "Room"
 msgstr "Oda"
 
-#: apps/openhouse-overlay/ui.cpp:1754
+#: apps/openhouse-overlay/ui.cpp:1797
 msgid "Use SteamVR's rooms"
 msgstr "SteamVR'ın odalarını kullan"
 
-#: apps/openhouse-overlay/ui.cpp:1756
-#: apps/openhouse-overlay/ui.cpp:1791
+#: apps/openhouse-overlay/ui.cpp:1799
+#: apps/openhouse-overlay/ui.cpp:1834
 msgid "Updates"
 msgstr "Güncellemeler"
 
-#: apps/openhouse-overlay/ui.cpp:1757
+#: apps/openhouse-overlay/ui.cpp:1800
 msgid "Disable openhouse updates"
 msgstr "openhouse güncellemelerini kapat"
 
-#: apps/openhouse-overlay/ui.cpp:1788
+#: apps/openhouse-overlay/ui.cpp:1831
 #, c-format
 msgid "Version: v%s"
 msgstr "Sürüm: v%s"
 
-#: apps/openhouse-overlay/ui.cpp:1790
+#: apps/openhouse-overlay/ui.cpp:1833
 #, c-format
 msgid "Driver: %s"
 msgstr "Sürücü: %s"
 
-#: apps/openhouse-overlay/ui.cpp:1792
+#: apps/openhouse-overlay/ui.cpp:1835
 msgid "Disabled (OPENHOUSE_NO_UPDATE_CHECK)"
 msgstr "Kapalı (OPENHOUSE_NO_UPDATE_CHECK)"
 
-#: apps/openhouse-overlay/ui.cpp:1793
+#: apps/openhouse-overlay/ui.cpp:1836
 msgid "Off in Settings"
 msgstr "Ayarlardan kapalı"
 
-#: apps/openhouse-overlay/ui.cpp:1794
+#: apps/openhouse-overlay/ui.cpp:1837
 msgid "Checking..."
 msgstr "Bakılıyor..."
 
-#: apps/openhouse-overlay/ui.cpp:1795
+#: apps/openhouse-overlay/ui.cpp:1838
 msgid "Couldn't check"
 msgstr "Bakılamadı"
 
-#: apps/openhouse-overlay/ui.cpp:1796
+#: apps/openhouse-overlay/ui.cpp:1839
 #, c-format
 msgid "Update available: %s"
 msgstr "Güncelleme var: %s"
 
-#: apps/openhouse-overlay/ui.cpp:1797
+#: apps/openhouse-overlay/ui.cpp:1840
 #, c-format
 msgid "Can't compare this build with %s"
 msgstr "Bu sürüm %s ile karşılaştırılamıyor"
 
-#: apps/openhouse-overlay/ui.cpp:1801
+#: apps/openhouse-overlay/ui.cpp:1844
 msgid "Check"
 msgstr "Kontrol et"
 
-#: apps/openhouse-overlay/ui.cpp:1809
+#: apps/openhouse-overlay/ui.cpp:1852
 msgid "Open GitHub Releases"
 msgstr "GitHub sürümlerini aç"
 
-#: apps/openhouse-overlay/ui.cpp:1812
+#: apps/openhouse-overlay/ui.cpp:1855
 msgid "Quit"
 msgstr "Çık"
 

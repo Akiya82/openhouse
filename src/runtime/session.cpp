@@ -447,6 +447,10 @@ class SessionImpl final : public Session, public InputSinkBase {
     std::lock_guard lock(mutex_);
     bodyRoles_ = roles;
   }
+  void SetBodyHeight(double metres) override {
+    std::lock_guard lock(mutex_);
+    bodyScale_ = metres > 0 ? metres / 1.75 : 1;
+  }
   void MoveCoveredBody(Device& d);
   void SetMixedLight(const MixedLightOptions& options) override;
   MixedLightOptions MixedLight() const override {
@@ -508,6 +512,7 @@ class SessionImpl final : public Session, public InputSinkBase {
   }
   bool moveCoveredBody_ = false, moveCoveredArms_ = false;  // SetHoldCovered
   std::map<std::string, BodyRole> bodyRoles_;  // SetBodyRoles
+  double bodyScale_ = 1;  // SetBodyHeight, against 1.75 m
   std::map<std::string, std::string> roles_;  // settings.json "roles": serial -> tracked_controller_role
   bool persist_ = false;
   MixedLightOptions mixed_;  // SetMixedLight
@@ -1373,8 +1378,11 @@ void SessionImpl::Process(const DeviceId& id, Device& d) {
 // A covered device swings around the joint above it (CoveredPivotChoice): its pivot is picked up when the hold
 // starts (or late, when it becomes usable) and carried by its reference device from then on. No pivot: the plain hold.
 void SessionImpl::MoveCoveredBody(Device& d) {
-  // shortcut: the head point, neck, shoulder and elbow lengths are adult guesses, tune them live.
+  // shortcut: the head point, neck and forearm lengths are adult guesses at 1.75 m (the chest shoulder's were set from
+  // one user's recording), scaled by the body height (SetBodyHeight; not the head point, since head size barely tracks
+  // height); fit them per session if other users' recordings disagree.
   constexpr double kHeadPointBack = 0.10, kNeck = 0.10, kLowerBack = 0.6, kKneeUp = 0.54, kForearm = 0.39;
+  const double s = bodyScale_;
   BodyRole role = BodyRole::None;
   if (const auto it = bodyRoles_.find(d.info.serial); it != bodyRoles_.end()) role = it->second;
   else if (d.info.role == DeviceRole::Controller && moveCoveredArms_) {  // its controller role (any frontend)
@@ -1426,7 +1434,11 @@ void SessionImpl::MoveCoveredBody(Device& d) {
   if (!ref) return;
   // The headset carries its pivots on a point in the head, not its IMU, which a head turn swings 14 cm.
   const auto headPoint = [&] { return head->tracker->Output().worldFromImu * head->imuFromHead * Eigen::Translation3d(0, 0, kHeadPointBack); };
-  const auto refPose = [&] { return ref == head ? headPoint() : ref->tracker->Output().worldFromImu; };
+  // A chest swings around the neck, at the neck base under the head point.
+  const auto refPose = [&]() -> Eigen::Isometry3d {
+    if (ref == head) return pivot == P::Head ? headPoint() * Eigen::Translation3d(0, -kNeck * s, 0) : headPoint();
+    return ref->tracker->Output().worldFromImu;
+  };
   const Eigen::Isometry3d& now = hold->second;
   if (!d.bodyPivot0) {
     d.bodyStart = now;  // a late pickup starts from here, not the hold's start, so the body doesn't jump
@@ -1442,20 +1454,20 @@ void SessionImpl::MoveCoveredBody(Device& d) {
         // Chest frame (its mounting face points along its head -z, as a headset's view does) when the chest is
         // usable, else the head's: a held chest nothing moves has a stale pose.
         const Eigen::Isometry3d hp = headPoint();
-        const Eigen::Vector3d neckBase = hp * Eigen::Vector3d(0, -kNeck, 0);
+        const Eigen::Vector3d neckBase = hp * Eigen::Vector3d(0, -kNeck * s, 0);
         const Eigen::Isometry3d f = pivot == P::ChestShoulder ? chest->tracker->Output().worldFromImu * chest->imuFromHead : hp;
         d.bodyPivot0 = ShoulderPoint(neckBase, pivot == P::ChestShoulder ? Eigen::Vector3d(f.translation() - neckBase) : Eigen::Vector3d(-f.linear().col(1)),
-                                     -f.linear().col(2), left);
+                                     -f.linear().col(2), left, s, pivot == P::ChestShoulder ? kChestShoulder : kHeadShoulder);
         estimated = "shoulder";
         break;
       }
-      case P::ChestElbow: case P::HeadElbow: d.bodyPivot0 = now * d.imuFromHead * Eigen::Vector3d(0, 0, kForearm), estimated = "elbow"; break;
+      case P::ChestElbow: case P::HeadElbow: d.bodyPivot0 = now * d.imuFromHead * Eigen::Vector3d(0, 0, kForearm * s), estimated = "elbow"; break;
       default: d.bodyPivot0 = r0;
     }
     // lowered to the covered height: an estimated swing before a late pickup may have lifted it
     d.legLength = (r0 - Eigen::Vector3d(self.x(), hold->first.translation().y(), self.z())).norm();
     Emit(SessionEventType::Log, d.info.serial, d.info.serial + ": covered: moving with the body around " +
-         (pivot == P::Head ? std::string("the head") : estimated ? std::string("an estimated ") + estimated : d.bodyRef));
+         (pivot == P::Head ? std::string("the neck") : estimated ? std::string("an estimated ") + estimated : d.bodyRef));
   }
   const Eigen::Isometry3d refNow = refPose();
   const Eigen::Vector3d pivotNow = CarriedPoint(*d.bodyPivot0, d.bodyRef0, refNow, ref == chest);

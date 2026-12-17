@@ -2293,6 +2293,7 @@ class Provider : public IServerTrackedDeviceProvider {
         {"predictWithAcceleration", SettingType::Bool}, {"holdCoveredTrackers", SettingType::Bool},
         {"holdCoveredControllers", SettingType::Bool}, {"holdCoveredSeconds", SettingType::Number},
         {"moveCoveredBody", SettingType::Bool}, {"moveCoveredArms", SettingType::Bool},
+        {"bodyHeightCm", SettingType::Number}, {"bodyHeightMeasuredCm", SettingType::Number},
         {"hideLostDevices", SettingType::Bool}, {"lostGraceMs", SettingType::Number},
         {"mixedLight", SettingType::Bool}, {"mixedLightControllers", SettingType::Bool},
         {"mixedLightTrackers", SettingType::Bool}, {"mixedLightScout", SettingType::Bool},
@@ -3011,6 +3012,18 @@ class Provider : public IServerTrackedDeviceProvider {
                 {"lostGraceMs", g_lostGrace * 1000}, {"useSteamVRRooms", flag(f, "useSteamVRRooms", true)},
                 {"showRepeatersInSteamVR", flag(f, "showRepeatersInSteamVR", true)},
                 {"ignoreUpdates", flag(f, "ignoreUpdates", false)}};
+    // The body height: the overlay's slider, Standable's, the overlay's measured standing height, then 1.75 m. Each is
+    // range-checked, so a bad hand edit (1.75, in metres) falls through to the next.
+    const auto ok = [](double v) { return v >= 1.2 && v <= 2.2; };
+    double h = number("bodyHeightCm", 0) / 100;
+    const char* src = "slider";
+    if (!ok(h)) h = standableHeight_, src = "Standable";
+    if (!ok(h)) h = number("bodyHeightMeasuredCm", 0) / 100, src = "measured";
+    if (!ok(h)) h = 1.75, src = "default";
+    session_->SetBodyHeight(h);
+    if (h != heightLogged_) heightLogged_ = h, Log("body height " + std::to_string(h).substr(0, 5) + " m (" + src + ")");
+    applied_["bodyHeightCm"] = h * 100;
+    applied_["bodyHeightMeasuredCm"] = number("bodyHeightMeasuredCm", 0);
     if (const auto names = f.find("trackerNames"); names != f.end() && names->is_object())
       applied_["trackerNames"] = *names;
     // A Doorman Dongle keeps its devices' names (firmware 0x0025+): those go with the dongle, so
@@ -3089,16 +3102,26 @@ class Provider : public IServerTrackedDeviceProvider {
   // controllers' hands from their role). A change is logged once.
   std::map<std::string, std::string> bodyRoleLogged_;
   std::map<std::string, lh::BodyRole> standableRoles_;
-  std::filesystem::file_time_type standableTime_{};
+  std::filesystem::file_time_type standableTime_{}, standableHeightTime_{};
+  double standableHeight_ = 0;  // saves/settings.json "User Height", m; 0 = none
+  double heightLogged_ = 0;     // the body height last logged, so the first pass always logs
   void ApplyBodyRoles() {
     namespace fs = std::filesystem;
     std::error_code ec;
     if (const std::string dir = lh::runtime::DriverResourceDirectory("standable"); !dir.empty()) {
-      const fs::path file = fs::u8path(dir).parent_path() / "saves" / "dm_devices.json";
+      const fs::path saves = fs::u8path(dir).parent_path() / "saves", file = saves / "dm_devices.json";
       if (const auto t = fs::last_write_time(file, ec); !ec && t != standableTime_) {
         standableTime_ = t;
         std::ifstream in(file, std::ios::binary);
         standableRoles_ = lh::runtime::StandableRoles(std::string(std::istreambuf_iterator<char>(in), {}));
+      }
+      // A 0 (a read caught mid-write) keeps the old height and the old time, so the next pass retries.
+      if (const auto t = fs::last_write_time(saves / "settings.json", ec); !ec && t != standableHeightTime_) {
+        std::ifstream in(saves / "settings.json", std::ios::binary);
+        if (const double h = lh::runtime::StandableHeight(std::string(std::istreambuf_iterator<char>(in), {})); h > 0) {
+          standableHeightTime_ = t;
+          standableHeight_ = h;
+        }
       }
     }
     std::map<std::string, lh::BodyRole> roles;

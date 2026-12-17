@@ -5,93 +5,93 @@ msgstr ""
 "X-Language-Name: 简体中文\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
-#: apps/openhouse-overlay/driver_check.cpp:105
+#: apps/openhouse-overlay/driver_check.cpp:106
 msgid "Run the openhouse installer again"
 msgstr "请重新运行 openhouse 安装程序"
 
-#: apps/openhouse-overlay/driver_check.cpp:126
-#: apps/openhouse-overlay/driver_check.cpp:150
+#: apps/openhouse-overlay/driver_check.cpp:127
+#: apps/openhouse-overlay/driver_check.cpp:151
 msgid "Couldn't start the installer"
 msgstr "无法启动安装程序"
 
-#: apps/openhouse-overlay/driver_check.cpp:170
+#: apps/openhouse-overlay/driver_check.cpp:171
 msgid "A SteamVR update replaced the openhouse driver."
 msgstr "SteamVR 更新时替换了 openhouse 驱动程序。"
 
-#: apps/openhouse-overlay/driver_check.cpp:171
+#: apps/openhouse-overlay/driver_check.cpp:172
 #, c-format
 msgid "These need a firmware update:\n%s"
 msgstr "以下设备需要更新固件：\n%s"
 
-#: apps/openhouse-overlay/driver_check.cpp:172
+#: apps/openhouse-overlay/driver_check.cpp:173
 #, c-format
 msgid "openhouse %s is available (you have v%s)."
 msgstr "openhouse %s 已发布（当前版本为 v%s）。"
 
-#: apps/openhouse-overlay/driver_check.cpp:175
+#: apps/openhouse-overlay/driver_check.cpp:176
 #: apps/openhouse-overlay/ui.cpp:511
 msgid "Uninstall openhouse?"
 msgstr "卸载 openhouse？"
 
-#: apps/openhouse-overlay/driver_check.cpp:176
+#: apps/openhouse-overlay/driver_check.cpp:177
 #: apps/openhouse-overlay/ui.cpp:511
 msgid "Fix openhouse?"
 msgstr "修复 openhouse 驱动程序？"
 
-#: apps/openhouse-overlay/driver_check.cpp:177
+#: apps/openhouse-overlay/driver_check.cpp:178
 #: apps/openhouse-overlay/ui.cpp:511
 msgid "Update the firmware?"
 msgstr "更新固件？"
 
-#: apps/openhouse-overlay/driver_check.cpp:178
+#: apps/openhouse-overlay/driver_check.cpp:179
 #: apps/openhouse-overlay/ui.cpp:512
 #, c-format
 msgid "Update openhouse to %s?"
 msgstr "将 openhouse 更新至 %s？"
 
-#: apps/openhouse-overlay/driver_check.cpp:180
+#: apps/openhouse-overlay/driver_check.cpp:181
 msgid "The firmware updater opens on your desktop."
 msgstr "固件更新器将在桌面打开。"
 
-#: apps/openhouse-overlay/driver_check.cpp:182
+#: apps/openhouse-overlay/driver_check.cpp:183
 #, c-format
 msgid "VR will shut down. These will be closed:\n%s"
 msgstr "VR 将退出。以下程序将关闭：\n%s"
 
-#: apps/openhouse-overlay/driver_check.cpp:183
+#: apps/openhouse-overlay/driver_check.cpp:184
 msgid "Your room and settings are kept."
 msgstr "你的空间配置和设置将保留。"
 
-#: apps/openhouse-overlay/driver_check.cpp:314
 #: apps/openhouse-overlay/driver_check.cpp:315
+#: apps/openhouse-overlay/driver_check.cpp:316
 #: apps/openhouse-overlay/ui.cpp:434
 #: apps/openhouse-overlay/ui.cpp:438
 msgid "Ignore"
 msgstr "忽略"
 
-#: apps/openhouse-overlay/driver_check.cpp:315
-#: apps/openhouse-overlay/driver_check.cpp:319
+#: apps/openhouse-overlay/driver_check.cpp:316
+#: apps/openhouse-overlay/driver_check.cpp:320
 #: apps/openhouse-overlay/ui.cpp:471
 #: apps/openhouse-overlay/ui.cpp:523
 msgid "Fix"
 msgstr "修复"
 
-#: apps/openhouse-overlay/driver_check.cpp:315
+#: apps/openhouse-overlay/driver_check.cpp:316
 #: apps/openhouse-overlay/ui.cpp:469
 #: apps/openhouse-overlay/ui.cpp:473
 msgid "Uninstall openhouse"
 msgstr "卸载 openhouse"
 
-#: apps/openhouse-overlay/driver_check.cpp:369
+#: apps/openhouse-overlay/driver_check.cpp:371
 #: apps/openhouse-overlay/ui.cpp:467
 msgid "A SteamVR update replaced the openhouse driver"
 msgstr "SteamVR 更新破坏了 openhouse 驱动"
 
-#: apps/openhouse-overlay/driver_check.cpp:370
+#: apps/openhouse-overlay/driver_check.cpp:372
 msgid "Dongle or device firmware needs an update"
 msgstr "接收器或设备的固件需要更新"
 
-#: apps/openhouse-overlay/driver_check.cpp:371
+#: apps/openhouse-overlay/driver_check.cpp:373
 #: apps/openhouse-overlay/ui.cpp:497
 #, c-format
 msgid "openhouse %s is available"
@@ -226,7 +226,7 @@ msgid "Settings"
 msgstr "设置"
 
 #: apps/openhouse-overlay/ui.cpp:323
-#: apps/openhouse-overlay/ui.cpp:1733
+#: apps/openhouse-overlay/ui.cpp:1735
 msgid "Debug"
 msgstr "调试"
 
@@ -1149,51 +1149,60 @@ msgstr "房间"
 msgid "Use SteamVR's rooms"
 msgstr "使用 SteamVR 的房间"
 
-#: apps/openhouse-overlay/ui.cpp:1760
+#: apps/openhouse-overlay/ui.cpp:1730
+#: apps/openhouse-overlay/ui.cpp:1765
+msgid "Updates"
+msgstr "更新"
+
+#: apps/openhouse-overlay/ui.cpp:1731
+msgid "Disable openhouse updates"
+msgstr "禁用 openhouse 更新"
+
+#: apps/openhouse-overlay/ui.cpp:1762
 #, c-format
 msgid "Version: v%s"
 msgstr "版本：v%s"
 
-#: apps/openhouse-overlay/ui.cpp:1762
+#: apps/openhouse-overlay/ui.cpp:1764
 #, c-format
 msgid "Driver: %s"
 msgstr "驱动：%s"
 
-#: apps/openhouse-overlay/ui.cpp:1763
-msgid "Updates"
-msgstr "更新"
-
-#: apps/openhouse-overlay/ui.cpp:1764
+#: apps/openhouse-overlay/ui.cpp:1766
 msgid "Disabled (OPENHOUSE_NO_UPDATE_CHECK)"
 msgstr "已禁用（OPENHOUSE_NO_UPDATE_CHECK）"
 
-#: apps/openhouse-overlay/ui.cpp:1765
+#: apps/openhouse-overlay/ui.cpp:1767
+msgid "Off in Settings"
+msgstr "已在设置中关闭"
+
+#: apps/openhouse-overlay/ui.cpp:1768
 msgid "Checking..."
 msgstr "正在检查…"
 
-#: apps/openhouse-overlay/ui.cpp:1766
+#: apps/openhouse-overlay/ui.cpp:1769
 msgid "Couldn't check"
 msgstr "无法检查"
 
-#: apps/openhouse-overlay/ui.cpp:1767
+#: apps/openhouse-overlay/ui.cpp:1770
 #, c-format
 msgid "Update available: %s"
 msgstr "有可用更新：%s"
 
-#: apps/openhouse-overlay/ui.cpp:1768
+#: apps/openhouse-overlay/ui.cpp:1771
 #, c-format
 msgid "Can't compare this build with %s"
 msgstr "无法将此版本与 %s 比较"
 
-#: apps/openhouse-overlay/ui.cpp:1772
+#: apps/openhouse-overlay/ui.cpp:1775
 msgid "Check"
 msgstr "检查"
 
-#: apps/openhouse-overlay/ui.cpp:1780
+#: apps/openhouse-overlay/ui.cpp:1783
 msgid "Open GitHub Releases"
 msgstr "打开 GitHub Releases页面"
 
-#: apps/openhouse-overlay/ui.cpp:1783
+#: apps/openhouse-overlay/ui.cpp:1786
 msgid "Quit"
 msgstr "退出"
 

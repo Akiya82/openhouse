@@ -4,7 +4,6 @@
 #include <hidapi/hidapi.h>
 
 #include <algorithm>
-#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -70,19 +69,10 @@ void AddSensorType(std::string* json, int type) {
 
 int DoormanInterfaceCount(unsigned short firmware) { return firmware >= 0x002B ? 5 : 4; }
 
-namespace {
-std::atomic_bool g_ignoreUpdates{false};
-}  // namespace
-
-void SetIgnoreUpdates(bool on) { g_ignoreUpdates = on; }
-bool IgnoreUpdates() { return g_ignoreUpdates; }
-
-bool DongleOutdated(int firmware) {   // older or newer
-  return !IgnoreUpdates() && firmware > 0 && firmware != DONGLE_FW_VERSION;
-}
+bool DongleOutdated(int firmware) { return firmware > 0 && firmware != DONGLE_FW_VERSION; }   // older or newer
 // Only radios running openhouse's firmware (0x6A Index family, 0x0A HTC): a stock radio is the
 // installer's to replace by cable, not an update.
-bool RadioOutdated(uint32_t radio) { return !IgnoreUpdates() && radio::Outdated(radio); }
+bool RadioOutdated(uint32_t radio) { return radio::Outdated(radio); }
 
 namespace {
 const char* const kKeyOtherError = "it's paired with another dongle's key: pair it again, then it updates";

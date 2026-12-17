@@ -56,7 +56,6 @@ extern char** environ;
 #include "stock_hmd.hpp"
 #include "watchdog.hpp"
 #include "platform/platform.hpp"
-#include "transport/usb/doorman_dongle.hpp"
 
 namespace {
 #ifdef _WIN32
@@ -1918,8 +1917,7 @@ class Provider : public IServerTrackedDeviceProvider {
           if (r.linked && !r.connected.empty() && r.radioOld && r.update != "none" && !updaterFor_.count(radioKey)) autoUpdating = radioKey;
           // A dongle not on this openhouse's firmware (older or newer): it always matches its radios. Once per dongle.
           const std::string dongle = r.serial.substr(0, r.serial.find('/'));
-          if (!lh::usb::IgnoreUpdates() && r.firmware > 0 && r.firmware != int(DONGLE_FW_VERSION) &&
-              dongle.rfind("OHDG-", 0) == 0 && !updaterFor_.count(dongle)) {
+          if (r.firmware > 0 && r.firmware != int(DONGLE_FW_VERSION) && dongle.rfind("OHDG-", 0) == 0 && !updaterFor_.count(dongle)) {
             char b[160];
             std::snprintf(b, sizeof b, "Doorman Dongle %s: firmware 0x%04X isn't this openhouse's; updating it",
                           dongle.c_str(), unsigned(r.firmware));
@@ -1936,8 +1934,7 @@ class Provider : public IServerTrackedDeviceProvider {
           for (const auto& r : session_->Receivers())
             if (r.serial.rfind(d.serial, 0) == 0 && r.firmware) mainFw = r.firmware;
           for (const auto& rep : d.repeaters) {
-            if (lh::usb::IgnoreUpdates() || rep.serial.empty() || !rep.firmware ||
-                rep.firmware == int(DONGLE_FW_VERSION) || rep.firmware < 0x0035 || mainFw < 0x0035 ||
+            if (rep.serial.empty() || !rep.firmware || rep.firmware == int(DONGLE_FW_VERSION) || rep.firmware < 0x0035 || mainFw < 0x0035 ||
                 updaterFor_.count("repeater " + rep.serial))
               continue;
             updaterFor_.insert("repeater " + rep.serial);
@@ -2992,15 +2989,11 @@ class Provider : public IServerTrackedDeviceProvider {
     session_->SetOutputTuning(position, rotation, acceleration);
     g_lostGrace = std::clamp(number("lostGraceMs", 0), 0.0, 500.0) / 1000.0;
     g_hideLost = flag(f, "hideLostDevices", true);
-    // "ignoreUpdates": old (or newer) Doorman dongle / radio firmware is left alone — no warning, no automatic
-    // update (doorman_dongle.cpp: DongleOutdated / RadioOutdated). A hand edit is picked up here too.
-    const bool ignoreUpdates = flag(f, "ignoreUpdates", false);
-    lh::usb::SetIgnoreUpdates(ignoreUpdates);
     applied_ = {{"positionSmoothingMs", position * 1000}, {"rotationSmoothingMs", rotation * 1000},
                 {"predictWithAcceleration", acceleration}, {"hideLostDevices", g_hideLost.load()},
                 {"lostGraceMs", g_lostGrace * 1000}, {"useSteamVRRooms", flag(f, "useSteamVRRooms", true)},
                 {"showRepeatersInSteamVR", flag(f, "showRepeatersInSteamVR", true)},
-                {"ignoreUpdates", ignoreUpdates}};
+                {"ignoreUpdates", flag(f, "ignoreUpdates", false)}};
     if (const auto names = f.find("trackerNames"); names != f.end() && names->is_object())
       applied_["trackerNames"] = *names;
     // A Doorman Dongle keeps its devices' names (firmware 0x0025+): those go with the dongle, so

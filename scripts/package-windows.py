@@ -50,8 +50,10 @@ shutil.copy2(repo / 'LICENSE', out / 'LICENSE.txt')
 if not (build / 'VERSION.txt').is_file():
     sys.exit(f'Missing build artifact: {build / "VERSION.txt"}')
 shutil.copy2(build / 'VERSION.txt', out / 'VERSION.txt')   # the build's version (cmake/build_id.cmake)
-if Path('/usr/share/licenses/openvr').is_dir():
-    shutil.copytree('/usr/share/licenses/openvr', licenses / 'openvr', dirs_exist_ok=True)
+openvr_license = Path(__file__).resolve().parent.parent / 'third_party/openvr/LICENSE'
+if openvr_license.is_file():
+    (licenses / 'openvr').mkdir(parents=True, exist_ok=True)
+    shutil.copy2(openvr_license, licenses / 'openvr' / 'LICENSE')
 for package in ['mingw-w64-crt', 'mingw-w64-headers', 'mingw-w64-winpthreads', 'gcc']:
     notice = Path('/usr/share/licenses') / package
     if notice.is_dir():

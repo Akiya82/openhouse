@@ -26,7 +26,8 @@ cp "$repo/third_party/imgui/LICENSE.txt" "$out/lh-licenses/imgui.txt"
 mkdir -p "$out/lh-licenses/fusion-pixel"
 cp -R "$repo/third_party/fusion-pixel/licenses/." "$out/lh-licenses/fusion-pixel/"
 for notice in "$repo"/third_party/lighthouse-ble/*.txt; do cp "$notice" "$out/lh-licenses/lighthouse-ble-$(basename "$notice")"; done
-for package in openvr glfw systemd; do
+[[ -f "$repo/third_party/openvr/LICENSE" ]] && { mkdir -p "$out/lh-licenses/openvr"; cp "$repo/third_party/openvr/LICENSE" "$out/lh-licenses/openvr/"; }
+for package in glfw systemd; do
   # -L: copies of what the notices link to (systemd's MIT-0.txt is a link into /usr/share/doc)
   [[ -d /usr/share/licenses/$package ]] && { cp -rL "/usr/share/licenses/$package" "$out/lh-licenses/" 2>/dev/null || true; }
 done

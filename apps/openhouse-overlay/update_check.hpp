@@ -9,9 +9,9 @@
 
 namespace openhouse::overlay {
 
-// settings.json "ignoreUpdates" (settings.json, the driver's file — read here from disk so it works before the
-// driver connects): no release update check here or in driver_check.cpp's NewerRelease, and the driver's
-// firmware warnings and automatic firmware updates are off (driver_lighthouse.cpp / doorman_dongle.cpp).
+// settings.json "ignoreUpdates" (the driver's file, read from disk so it works before the driver connects): no
+// release update check here or in driver_check.cpp's NewerRelease. Doorman firmware still updates: it has to
+// match this package's driver.
 bool IgnoreUpdates();
 
 class UpdateCheck {

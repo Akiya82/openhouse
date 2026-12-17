@@ -2,93 +2,93 @@ msgid ""
 msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 
-#: apps/openhouse-overlay/driver_check.cpp:105
+#: apps/openhouse-overlay/driver_check.cpp:106
 msgid "Run the openhouse installer again"
 msgstr ""
 
-#: apps/openhouse-overlay/driver_check.cpp:126
-#: apps/openhouse-overlay/driver_check.cpp:150
+#: apps/openhouse-overlay/driver_check.cpp:127
+#: apps/openhouse-overlay/driver_check.cpp:151
 msgid "Couldn't start the installer"
 msgstr ""
 
-#: apps/openhouse-overlay/driver_check.cpp:170
-msgid "A SteamVR update replaced the openhouse driver."
-msgstr ""
-
 #: apps/openhouse-overlay/driver_check.cpp:171
-#, c-format
-msgid "These need a firmware update:\n%s"
+msgid "A SteamVR update replaced the openhouse driver."
 msgstr ""
 
 #: apps/openhouse-overlay/driver_check.cpp:172
 #, c-format
-msgid "openhouse %s is available (you have v%s)."
+msgid "These need a firmware update:\n%s"
 msgstr ""
 
-#: apps/openhouse-overlay/driver_check.cpp:175
-#: apps/openhouse-overlay/ui.cpp:511
-msgid "Uninstall openhouse?"
+#: apps/openhouse-overlay/driver_check.cpp:173
+#, c-format
+msgid "openhouse %s is available (you have v%s)."
 msgstr ""
 
 #: apps/openhouse-overlay/driver_check.cpp:176
 #: apps/openhouse-overlay/ui.cpp:511
-msgid "Fix openhouse?"
+msgid "Uninstall openhouse?"
 msgstr ""
 
 #: apps/openhouse-overlay/driver_check.cpp:177
 #: apps/openhouse-overlay/ui.cpp:511
-msgid "Update the firmware?"
+msgid "Fix openhouse?"
 msgstr ""
 
 #: apps/openhouse-overlay/driver_check.cpp:178
+#: apps/openhouse-overlay/ui.cpp:511
+msgid "Update the firmware?"
+msgstr ""
+
+#: apps/openhouse-overlay/driver_check.cpp:179
 #: apps/openhouse-overlay/ui.cpp:512
 #, c-format
 msgid "Update openhouse to %s?"
 msgstr ""
 
-#: apps/openhouse-overlay/driver_check.cpp:180
+#: apps/openhouse-overlay/driver_check.cpp:181
 msgid "The firmware updater opens on your desktop."
 msgstr ""
 
-#: apps/openhouse-overlay/driver_check.cpp:182
+#: apps/openhouse-overlay/driver_check.cpp:183
 #, c-format
 msgid "VR will shut down. These will be closed:\n%s"
 msgstr ""
 
-#: apps/openhouse-overlay/driver_check.cpp:183
+#: apps/openhouse-overlay/driver_check.cpp:184
 msgid "Your room and settings are kept."
 msgstr ""
 
-#: apps/openhouse-overlay/driver_check.cpp:314
 #: apps/openhouse-overlay/driver_check.cpp:315
+#: apps/openhouse-overlay/driver_check.cpp:316
 #: apps/openhouse-overlay/ui.cpp:434
 #: apps/openhouse-overlay/ui.cpp:438
 msgid "Ignore"
 msgstr ""
 
-#: apps/openhouse-overlay/driver_check.cpp:315
-#: apps/openhouse-overlay/driver_check.cpp:319
+#: apps/openhouse-overlay/driver_check.cpp:316
+#: apps/openhouse-overlay/driver_check.cpp:320
 #: apps/openhouse-overlay/ui.cpp:471
 #: apps/openhouse-overlay/ui.cpp:523
 msgid "Fix"
 msgstr ""
 
-#: apps/openhouse-overlay/driver_check.cpp:315
+#: apps/openhouse-overlay/driver_check.cpp:316
 #: apps/openhouse-overlay/ui.cpp:469
 #: apps/openhouse-overlay/ui.cpp:473
 msgid "Uninstall openhouse"
 msgstr ""
 
-#: apps/openhouse-overlay/driver_check.cpp:369
+#: apps/openhouse-overlay/driver_check.cpp:371
 #: apps/openhouse-overlay/ui.cpp:467
 msgid "A SteamVR update replaced the openhouse driver"
 msgstr ""
 
-#: apps/openhouse-overlay/driver_check.cpp:370
+#: apps/openhouse-overlay/driver_check.cpp:372
 msgid "Dongle or device firmware needs an update"
 msgstr ""
 
-#: apps/openhouse-overlay/driver_check.cpp:371
+#: apps/openhouse-overlay/driver_check.cpp:373
 #: apps/openhouse-overlay/ui.cpp:497
 #, c-format
 msgid "openhouse %s is available"
@@ -223,7 +223,7 @@ msgid "Settings"
 msgstr ""
 
 #: apps/openhouse-overlay/ui.cpp:323
-#: apps/openhouse-overlay/ui.cpp:1733
+#: apps/openhouse-overlay/ui.cpp:1735
 msgid "Debug"
 msgstr ""
 
@@ -1146,51 +1146,60 @@ msgstr ""
 msgid "Use SteamVR's rooms"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1760
-#, c-format
-msgid "Version: v%s"
+#: apps/openhouse-overlay/ui.cpp:1730
+#: apps/openhouse-overlay/ui.cpp:1765
+msgid "Updates"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1731
+msgid "Disable openhouse updates"
 msgstr ""
 
 #: apps/openhouse-overlay/ui.cpp:1762
 #, c-format
-msgid "Driver: %s"
-msgstr ""
-
-#: apps/openhouse-overlay/ui.cpp:1763
-msgid "Updates"
+msgid "Version: v%s"
 msgstr ""
 
 #: apps/openhouse-overlay/ui.cpp:1764
-msgid "Disabled (OPENHOUSE_NO_UPDATE_CHECK)"
-msgstr ""
-
-#: apps/openhouse-overlay/ui.cpp:1765
-msgid "Checking..."
+#, c-format
+msgid "Driver: %s"
 msgstr ""
 
 #: apps/openhouse-overlay/ui.cpp:1766
-msgid "Couldn't check"
+msgid "Disabled (OPENHOUSE_NO_UPDATE_CHECK)"
 msgstr ""
 
 #: apps/openhouse-overlay/ui.cpp:1767
+msgid "Off in Settings"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1768
+msgid "Checking..."
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1769
+msgid "Couldn't check"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1770
 #, c-format
 msgid "Update available: %s"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1768
+#: apps/openhouse-overlay/ui.cpp:1771
 #, c-format
 msgid "Can't compare this build with %s"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1772
+#: apps/openhouse-overlay/ui.cpp:1775
 msgid "Check"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1780
+#: apps/openhouse-overlay/ui.cpp:1783
 msgid "Open GitHub Releases"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1783
+#: apps/openhouse-overlay/ui.cpp:1786
 msgid "Quit"
 msgstr ""
 

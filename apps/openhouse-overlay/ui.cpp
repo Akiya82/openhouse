@@ -1728,8 +1728,7 @@ void Ui::SettingsPage() {
   toggle("useSteamVRRooms", TR("Use SteamVR's rooms"), TR("Restart SteamVR after changing it"));
   ImGui::EndDisabled();
   ImGui::SeparatorText(TR("Updates"));
-  toggle("ignoreUpdates", TR("Ignore update warnings"),
-         TR("No firmware update warnings or automatic updates, and no release update check"));
+  toggle("ignoreUpdates", TR("Disable openhouse updates"));
 }
 
 void Ui::Debug() {
@@ -1765,7 +1764,7 @@ void Ui::About() {
   ImGui::Text(TR("Driver: %s"), client_.Connected() ? (client_.Version().empty() ? "?" : ("v" + client_.Version()).c_str()) : TR("Not connected"));
   ImGui::SeparatorText(TR("Updates"));
   if (update_.Disabled()) ImGui::TextDisabled(TR("Disabled (OPENHOUSE_NO_UPDATE_CHECK)"));
-  else if (IgnoreUpdates()) ImGui::TextDisabled(TR("Disabled (ignoreUpdates)"));
+  else if (IgnoreUpdates()) ImGui::TextDisabled(TR("Off in Settings"));
   else if (update_.Busy()) ImGui::TextDisabled(TR("Checking..."));
   else if (update_.Done() && update_.Latest().empty()) ImGui::TextColored(kWarn, TR("Couldn't check"));
   else if (update_.Done() && update_.Newer()) ImGui::TextColored(kAccent, TR("Update available: %s"), update_.Latest().c_str());

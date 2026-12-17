@@ -13,93 +13,93 @@ msgstr ""
 "X-Language-Name: 한국어\n"
 "X-Generator: Poedit 3.10\n"
 
-#: apps/openhouse-overlay/driver_check.cpp:105
+#: apps/openhouse-overlay/driver_check.cpp:106
 msgid "Run the openhouse installer again"
 msgstr "openhouse 설치 프로그램을 다시 실행하세요"
 
-#: apps/openhouse-overlay/driver_check.cpp:126
-#: apps/openhouse-overlay/driver_check.cpp:150
+#: apps/openhouse-overlay/driver_check.cpp:127
+#: apps/openhouse-overlay/driver_check.cpp:151
 msgid "Couldn't start the installer"
 msgstr "설치 프로그램을 시작할 수 없습니다"
 
-#: apps/openhouse-overlay/driver_check.cpp:170
+#: apps/openhouse-overlay/driver_check.cpp:171
 msgid "A SteamVR update replaced the openhouse driver."
 msgstr "SteamVR 업데이트로 openhouse 드라이버가 덮어써졌습니다."
 
-#: apps/openhouse-overlay/driver_check.cpp:171
+#: apps/openhouse-overlay/driver_check.cpp:172
 #, c-format
 msgid "These need a firmware update:\n%s"
 msgstr "펌웨어 업데이트가 필요합니다:\n%s"
 
-#: apps/openhouse-overlay/driver_check.cpp:172
+#: apps/openhouse-overlay/driver_check.cpp:173
 #, c-format
 msgid "openhouse %s is available (you have v%s)."
 msgstr "openhouse %s을(를) 사용할 수 있습니다 (현재 v%s)."
 
-#: apps/openhouse-overlay/driver_check.cpp:175
+#: apps/openhouse-overlay/driver_check.cpp:176
 #: apps/openhouse-overlay/ui.cpp:511
 msgid "Uninstall openhouse?"
 msgstr "openhouse를 제거할까요?"
 
-#: apps/openhouse-overlay/driver_check.cpp:176
+#: apps/openhouse-overlay/driver_check.cpp:177
 #: apps/openhouse-overlay/ui.cpp:511
 msgid "Fix openhouse?"
 msgstr "openhouse를 복구할까요?"
 
-#: apps/openhouse-overlay/driver_check.cpp:177
+#: apps/openhouse-overlay/driver_check.cpp:178
 #: apps/openhouse-overlay/ui.cpp:511
 msgid "Update the firmware?"
 msgstr "펌웨어를 업데이트할까요?"
 
-#: apps/openhouse-overlay/driver_check.cpp:178
+#: apps/openhouse-overlay/driver_check.cpp:179
 #: apps/openhouse-overlay/ui.cpp:512
 #, c-format
 msgid "Update openhouse to %s?"
 msgstr "openhouse를 %s(으)로 업데이트할까요?"
 
-#: apps/openhouse-overlay/driver_check.cpp:180
+#: apps/openhouse-overlay/driver_check.cpp:181
 msgid "The firmware updater opens on your desktop."
 msgstr "데스크톱에서 펌웨어 업데이터가 열립니다."
 
-#: apps/openhouse-overlay/driver_check.cpp:182
+#: apps/openhouse-overlay/driver_check.cpp:183
 #, c-format
 msgid "VR will shut down. These will be closed:\n%s"
 msgstr "VR이 종료됩니다. 다음 항목이 닫힙니다:\n%s"
 
-#: apps/openhouse-overlay/driver_check.cpp:183
+#: apps/openhouse-overlay/driver_check.cpp:184
 msgid "Your room and settings are kept."
 msgstr "방과 설정이 유지됩니다."
 
-#: apps/openhouse-overlay/driver_check.cpp:314
 #: apps/openhouse-overlay/driver_check.cpp:315
+#: apps/openhouse-overlay/driver_check.cpp:316
 #: apps/openhouse-overlay/ui.cpp:434
 #: apps/openhouse-overlay/ui.cpp:438
 msgid "Ignore"
 msgstr "무시"
 
-#: apps/openhouse-overlay/driver_check.cpp:315
-#: apps/openhouse-overlay/driver_check.cpp:319
+#: apps/openhouse-overlay/driver_check.cpp:316
+#: apps/openhouse-overlay/driver_check.cpp:320
 #: apps/openhouse-overlay/ui.cpp:471
 #: apps/openhouse-overlay/ui.cpp:523
 msgid "Fix"
 msgstr "복구"
 
-#: apps/openhouse-overlay/driver_check.cpp:315
+#: apps/openhouse-overlay/driver_check.cpp:316
 #: apps/openhouse-overlay/ui.cpp:469
 #: apps/openhouse-overlay/ui.cpp:473
 msgid "Uninstall openhouse"
 msgstr "openhouse 제거"
 
-#: apps/openhouse-overlay/driver_check.cpp:369
+#: apps/openhouse-overlay/driver_check.cpp:371
 #: apps/openhouse-overlay/ui.cpp:467
 msgid "A SteamVR update replaced the openhouse driver"
 msgstr "SteamVR 업데이트가 openhouse 드라이버를 덮어씌웠습니다"
 
-#: apps/openhouse-overlay/driver_check.cpp:370
+#: apps/openhouse-overlay/driver_check.cpp:372
 msgid "Dongle or device firmware needs an update"
 msgstr "동글 또는 기기 펌웨어 업데이트 필요"
 
-#: apps/openhouse-overlay/driver_check.cpp:371
+#: apps/openhouse-overlay/driver_check.cpp:373
 #: apps/openhouse-overlay/ui.cpp:497
 #, c-format
 msgid "openhouse %s is available"
@@ -234,7 +234,7 @@ msgid "Settings"
 msgstr "설정"
 
 #: apps/openhouse-overlay/ui.cpp:323
-#: apps/openhouse-overlay/ui.cpp:1733
+#: apps/openhouse-overlay/ui.cpp:1735
 msgid "Debug"
 msgstr "디버그"
 
@@ -1157,51 +1157,60 @@ msgstr "방"
 msgid "Use SteamVR's rooms"
 msgstr "SteamVR 방 사용"
 
-#: apps/openhouse-overlay/ui.cpp:1760
+#: apps/openhouse-overlay/ui.cpp:1730
+#: apps/openhouse-overlay/ui.cpp:1765
+msgid "Updates"
+msgstr "업데이트"
+
+#: apps/openhouse-overlay/ui.cpp:1731
+msgid "Disable openhouse updates"
+msgstr "openhouse 업데이트 끄기"
+
+#: apps/openhouse-overlay/ui.cpp:1762
 #, c-format
 msgid "Version: v%s"
 msgstr "버전: v%s"
 
-#: apps/openhouse-overlay/ui.cpp:1762
+#: apps/openhouse-overlay/ui.cpp:1764
 #, c-format
 msgid "Driver: %s"
 msgstr "드라이버: %s"
 
-#: apps/openhouse-overlay/ui.cpp:1763
-msgid "Updates"
-msgstr "업데이트"
-
-#: apps/openhouse-overlay/ui.cpp:1764
+#: apps/openhouse-overlay/ui.cpp:1766
 msgid "Disabled (OPENHOUSE_NO_UPDATE_CHECK)"
 msgstr "비활성화됨 (OPENHOUSE_NO_UPDATE_CHECK)"
 
-#: apps/openhouse-overlay/ui.cpp:1765
+#: apps/openhouse-overlay/ui.cpp:1767
+msgid "Off in Settings"
+msgstr "설정에서 꺼짐"
+
+#: apps/openhouse-overlay/ui.cpp:1768
 msgid "Checking..."
 msgstr "확인 중..."
 
-#: apps/openhouse-overlay/ui.cpp:1766
+#: apps/openhouse-overlay/ui.cpp:1769
 msgid "Couldn't check"
 msgstr "확인할 수 없음"
 
-#: apps/openhouse-overlay/ui.cpp:1767
+#: apps/openhouse-overlay/ui.cpp:1770
 #, c-format
 msgid "Update available: %s"
 msgstr "업데이트 있음: %s"
 
-#: apps/openhouse-overlay/ui.cpp:1768
+#: apps/openhouse-overlay/ui.cpp:1771
 #, c-format
 msgid "Can't compare this build with %s"
 msgstr "이 빌드를 %s와(과) 비교할 수 없습니다"
 
-#: apps/openhouse-overlay/ui.cpp:1772
+#: apps/openhouse-overlay/ui.cpp:1775
 msgid "Check"
 msgstr "확인"
 
-#: apps/openhouse-overlay/ui.cpp:1780
+#: apps/openhouse-overlay/ui.cpp:1783
 msgid "Open GitHub Releases"
 msgstr "GitHub 릴리스 열기"
 
-#: apps/openhouse-overlay/ui.cpp:1783
+#: apps/openhouse-overlay/ui.cpp:1786
 msgid "Quit"
 msgstr "종료"
 

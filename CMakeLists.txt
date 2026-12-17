@@ -244,7 +244,14 @@ endif()
 
 # ---- drop-in OpenVR driver (SteamVR / Monado steamvr_lh): driver_lighthouse.so ----
 option(LH_BUILD_OPENVR_DRIVER "Build the drop-in driver_lighthouse.so" ON)
-find_path(OPENVR_INCLUDE_DIR openvr_driver.h PATH_SUFFIXES openvr)
+# OpenVR's headers come from the third_party/openvr submodule (pinned there), so a distro's newer headers
+# don't change the build. A plain variable: it wins over an older cache entry.
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/third_party/openvr/headers/openvr_driver.h")
+  set(OPENVR_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/openvr/headers")
+else()
+  message(WARNING "third_party/openvr is missing (git submodule update --init); using the system's OpenVR headers")
+  find_path(OPENVR_INCLUDE_DIR openvr_driver.h PATH_SUFFIXES openvr)
+endif()
 if(LH_BUILD_OPENVR_DRIVER AND LH_BUILD_USB AND OPENVR_INCLUDE_DIR)
   # The driver's code, compiled once: the SteamVR driver below and lhsession (the same driver run
   # without SteamVR) are both built from it.

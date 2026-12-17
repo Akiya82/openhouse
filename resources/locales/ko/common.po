@@ -98,7 +98,7 @@ msgstr "리피터"
 #: apps/doorman-dongle-manager/ui.cpp:622
 #: apps/doorman-dongle-manager/ui.cpp:4192
 #: apps/openhouse-overlay/ui.cpp:323
-#: apps/openhouse-overlay/ui.cpp:1758
+#: apps/openhouse-overlay/ui.cpp:1760
 msgid "About"
 msgstr "정보"
 
@@ -318,7 +318,7 @@ msgid "Up to date"
 msgstr "최신 버전"
 
 #: apps/openhouse-installer/ui.cpp:1533
-#: apps/openhouse-overlay/ui.cpp:1777
+#: apps/openhouse-overlay/ui.cpp:1780
 msgid "Reinstall"
 msgstr "다시 설치"
 
@@ -328,7 +328,7 @@ msgid "Your room and settings are kept"
 msgstr "방과 설정이 유지됩니다"
 
 #: apps/openhouse-installer/ui.cpp:1623
-#: apps/openhouse-overlay/driver_check.cpp:319
+#: apps/openhouse-overlay/driver_check.cpp:320
 #: apps/openhouse-overlay/ui.cpp:523
 msgid "Uninstall"
 msgstr "제거"

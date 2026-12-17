@@ -90,7 +90,7 @@ msgstr "Ретранслятор"
 #: apps/doorman-dongle-manager/ui.cpp:622
 #: apps/doorman-dongle-manager/ui.cpp:4192
 #: apps/openhouse-overlay/ui.cpp:323
-#: apps/openhouse-overlay/ui.cpp:1758
+#: apps/openhouse-overlay/ui.cpp:1760
 msgid "About"
 msgstr "О программе"
 
@@ -310,7 +310,7 @@ msgid "Up to date"
 msgstr "Последняя версия"
 
 #: apps/openhouse-installer/ui.cpp:1533
-#: apps/openhouse-overlay/ui.cpp:1777
+#: apps/openhouse-overlay/ui.cpp:1780
 msgid "Reinstall"
 msgstr "Переустановить"
 
@@ -320,7 +320,7 @@ msgid "Your room and settings are kept"
 msgstr "Комната и настройки сохранятся"
 
 #: apps/openhouse-installer/ui.cpp:1623
-#: apps/openhouse-overlay/driver_check.cpp:319
+#: apps/openhouse-overlay/driver_check.cpp:320
 #: apps/openhouse-overlay/ui.cpp:523
 msgid "Uninstall"
 msgstr "Удалить"

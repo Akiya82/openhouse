@@ -473,9 +473,7 @@ int SessionCommand(int argc, char** argv) {
     } else { fprintf(stderr, "unknown option %s\n", a.c_str()); return 2; }
   }
   auto session = lh::Session::Create(options);
-  std::string error;
-  if (!session->Start(&error)) { fprintf(stderr, "lhtool: %s\n", error.c_str()); return 1; }
-  session->SetOutputTuning(smoothing, smoothing, acceleration);  // what the SteamVR settings page sets
+  // Before Start: a file replay processes samples as soon as it starts.
   if (!options.settingsPath.empty()) {  // the covered-hold keys the driver reads from SteamVR's settings
     std::ifstream in(options.settingsPath);
     const auto j = nlohmann::json::parse(in, nullptr, false);
@@ -486,6 +484,9 @@ int SessionCommand(int argc, char** argv) {
   }
   session->SetBodyRoles(roles);
   session->SetBodyHeight(bodyHeight);
+  std::string error;
+  if (!session->Start(&error)) { fprintf(stderr, "lhtool: %s\n", error.c_str()); return 1; }
+  session->SetOutputTuning(smoothing, smoothing, acceleration);  // what the SteamVR settings page sets
   for (const auto& [serial, role] : roles)
     printf("%s\n", nlohmann::json({{"event", serial + ": body role " + lh::runtime::BodyRoleName(role) + " (--role)"}}).dump().c_str());
   const auto start = std::chrono::steady_clock::now();

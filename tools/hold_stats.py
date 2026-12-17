@@ -9,7 +9,8 @@ from collections import defaultdict
 
 # vrserver.txt lines have "[INFO] SERIAL: ...", lhtool's {"event":"SERIAL: ..."}: both start at "] " or '"'
 DEV = r'(?:\] |")([^\s"]+): '
-ROLE = re.compile(DEV + r"body role (\w+(?: \w+)?)")
+# "body role left foot unused: LHR-A has it": the serial has no role (group 2 None)
+ROLE = re.compile(DEV + r"body role (?:\w+(?: \w+)? unused:|(\w+(?: \w+)?))")
 # moving-with is logged just before its hold's "holding the pose" line; a hold's end clears it
 MOVING = re.compile(DEV + r"covered: moving with")
 END = re.compile(
@@ -33,6 +34,7 @@ m = END.search("[INFO] LHR-1: covered: hold ended (IMU gap) after 3.0 s, turned 
 assert m and (m["kind"], m["why"], m["cm"]) == ("covered", "IMU gap", None), m
 assert ROLE.search('{"event":"LHR-1: body role left foot (--role)","level":"info"}').groups() == ("LHR-1", "left foot")
 assert ROLE.search("[INFO] LHR-1: body role waist (SteamVR)").groups() == ("LHR-1", "waist")
+assert ROLE.search("[INFO] LHR-B: body role left foot unused: LHR-A has it").groups() == ("LHR-B", None)
 assert MOVING.search('{"event":"LHR-1: covered: moving with the leg around LHR-2","t":3}')[1] == "LHR-1"
 assert MOVING.search("[INFO] LHR-1: covered: moving with the body around the neck")[1] == "LHR-1"
 assert ROLE.search("[INFO] LHR-3: body role left hand (controller)").groups() == ("LHR-3", "left hand")
@@ -48,7 +50,7 @@ def main(path):
     with open(path, encoding="utf-8", errors="replace") as f:
         for line in f:
             if r := ROLE.search(line):
-                roles[r[1]] = r[2]
+                roles[r[1]] = r[2] or "none"
             elif r := MOVING.search(line):
                 moved.add(r[1])
             elif r := END.search(line):

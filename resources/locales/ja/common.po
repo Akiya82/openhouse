@@ -24,7 +24,7 @@ msgstr "新しいファームウェアを検証できませんでした"
 
 #: apps/doorman-dongle-manager/ui.cpp:140
 #: apps/openhouse-overlay/ui.cpp:172
-#: apps/openhouse-overlay/ui.cpp:1192
+#: apps/openhouse-overlay/ui.cpp:1234
 msgid "Yes"
 msgstr "はい"
 
@@ -83,14 +83,14 @@ msgstr "無線"
 
 #: apps/doorman-dongle-manager/ui.cpp:620
 #: apps/doorman-dongle-manager/ui.cpp:2870
-#: apps/openhouse-overlay/ui.cpp:1437
+#: apps/openhouse-overlay/ui.cpp:1479
 msgid "Repeater"
 msgstr "リピーター"
 
 #: apps/doorman-dongle-manager/ui.cpp:622
 #: apps/doorman-dongle-manager/ui.cpp:4201
 #: apps/openhouse-overlay/ui.cpp:362
-#: apps/openhouse-overlay/ui.cpp:1829
+#: apps/openhouse-overlay/ui.cpp:1871
 msgid "About"
 msgstr "バージョン情報"
 
@@ -111,14 +111,14 @@ msgstr "デバイス"
 #: apps/doorman-dongle-manager/ui.cpp:818
 #: apps/doorman-dongle-manager/ui.cpp:1246
 #: apps/openhouse-overlay/ui.cpp:684
-#: apps/openhouse-overlay/ui.cpp:1439
+#: apps/openhouse-overlay/ui.cpp:1481
 msgid "Status"
 msgstr "状態"
 
 #: apps/doorman-dongle-manager/ui.cpp:819
 #: apps/doorman-dongle-manager/ui.cpp:1247
-#: apps/openhouse-overlay/ui.cpp:1440
-#: apps/openhouse-overlay/ui.cpp:1508
+#: apps/openhouse-overlay/ui.cpp:1482
+#: apps/openhouse-overlay/ui.cpp:1550
 msgid "Signal"
 msgstr "信号"
 
@@ -229,13 +229,13 @@ msgstr "更新に失敗しました：%s"
 #: apps/doorman-dongle-manager/ui.cpp:1442
 #: apps/openhouse-overlay/ui.cpp:264
 #: apps/openhouse-overlay/ui.cpp:380
-#: apps/openhouse-overlay/ui.cpp:1687
+#: apps/openhouse-overlay/ui.cpp:1729
 msgid "Not connected"
 msgstr "未接続"
 
 #: apps/doorman-dongle-manager/ui.cpp:1940
 #: apps/doorman-dongle-manager/ui.cpp:1966
-#: apps/openhouse-overlay/ui.cpp:1137
+#: apps/openhouse-overlay/ui.cpp:1179
 msgid "Channel"
 msgstr "チャンネル"
 
@@ -254,7 +254,7 @@ msgstr "USB"
 
 #: apps/doorman-dongle-manager/ui.cpp:3319
 #: apps/doorman-dongle-manager/ui.cpp:3455
-#: apps/openhouse-overlay/ui.cpp:1189
+#: apps/openhouse-overlay/ui.cpp:1231
 msgid "Placement"
 msgstr "配置"
 
@@ -266,7 +266,7 @@ msgstr "モード %d 固定"
 
 #: apps/doorman-dongle-manager/ui.cpp:3788
 #: apps/openhouse-overlay/ui.cpp:279
-#: apps/openhouse-overlay/ui.cpp:1118
+#: apps/openhouse-overlay/ui.cpp:1160
 #, c-format
 msgid "%s failed: %s"
 msgstr "%s に失敗しました：%s"
@@ -310,7 +310,7 @@ msgid "Up to date"
 msgstr "最新"
 
 #: apps/openhouse-installer/ui.cpp:1533
-#: apps/openhouse-overlay/ui.cpp:1849
+#: apps/openhouse-overlay/ui.cpp:1891
 msgid "Reinstall"
 msgstr "再インストール"
 
@@ -337,12 +337,12 @@ msgstr "トラッカー"
 
 #: apps/openhouse-installer/ui.cpp:1865
 #: apps/openhouse-installer/ui.cpp:1877
-#: apps/openhouse-overlay/ui.cpp:1341
+#: apps/openhouse-overlay/ui.cpp:1383
 msgid "Wireless"
 msgstr "無線"
 
 #: apps/openhouse-installer/ui.cpp:2271
-#: apps/openhouse-overlay/ui.cpp:1252
+#: apps/openhouse-overlay/ui.cpp:1294
 msgid "Kuroshin"
 msgstr "Kuroshin"
 
@@ -385,13 +385,13 @@ msgstr "オフ、最新"
 msgid "Devices off"
 msgstr "電源オフのデバイス"
 
-#: apps/openhouse-overlay/ui.cpp:1041
-#: apps/openhouse-overlay/ui.cpp:1041
+#: apps/openhouse-overlay/ui.cpp:1083
+#: apps/openhouse-overlay/ui.cpp:1083
 #: src/common/i18n.hpp:3
 msgid "Manage base stations"
 msgstr "ベースステーションを管理"
 
-#: apps/openhouse-overlay/ui.cpp:1434
+#: apps/openhouse-overlay/ui.cpp:1476
 #: apps/openhouse-updater/ui.cpp:1041
 msgid "Repeaters"
 msgstr "リピーター"

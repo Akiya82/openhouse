@@ -2653,6 +2653,24 @@ class Provider : public IServerTrackedDeviceProvider {
       session_->SetDeviceHoldCovered(serial, j.value("enabled", true));
       return true;
     }
+    if (cmd == "setBodyRole") {
+      const std::string role = text("role");
+      if (!std::any_of(snapshot_.devices.begin(), snapshot_.devices.end(), [&](const lh::DeviceState& d) {
+            return d.info.serial == serial && d.info.role == lh::DeviceRole::Tracker;
+          })) { *error = "unknown tracker " + serial; return false; }
+      if (!role.empty() && lh::runtime::BodyRoleFromName(role) == lh::BodyRole::None) { *error = "unknown body role " + role; return false; }
+      if (!UpdateSettings(TrackerRolesPath(), [&](nlohmann::json& roles) {
+            if (role.empty()) return roles.erase(serial) > 0;
+            if (const auto it = roles.find(serial); it != roles.end() && *it == role) return false;
+            roles[serial] = role;
+            return true;
+          })) {
+        *error = "couldn't save " + TrackerRolesPath();
+        return false;
+      }
+      ApplyTuning(false);
+      return true;
+    }
     if (cmd == "pair") {
       const double seconds = std::clamp(j.value("seconds", 30.0), 0.0, 300.0);
       return session_->SetPairing(text("receiver"), seconds) || (*error = "no receiver " + text("receiver"), false);
@@ -2879,16 +2897,18 @@ class Provider : public IServerTrackedDeviceProvider {
   // reads (mixedLight, hideLostDevices, disabledDevices...). openhouse-overlay changes them
   // with "set"; a hand edit is picked up within a second (ApplyTuning runs every second).
   static std::string SettingsPath() { return lh::platform::ConfigDirectory() + "/settings.json"; }
-  static nlohmann::json ReadSettings() {
-    std::ifstream in(lh::platform::FsPath(SettingsPath()));
+  // Body roles set in the overlay, {"LHR-…": "left foot"}: by serial, so a role goes with its tracker.
+  static std::string TrackerRolesPath() { return lh::platform::ConfigDirectory() + "/tracker_roles.json"; }
+  static nlohmann::json ReadSettings(const std::string& file = SettingsPath()) {
+    std::ifstream in(lh::platform::FsPath(file));
     if (!in) return nlohmann::json::object();
     nlohmann::json j = nlohmann::json::parse(in, nullptr, false);
     return j.is_object() ? j : nlohmann::json::object();
   }
   // Preserve unrelated settings and skip the write if the callback reports no change.
-  bool UpdateSettings(const std::function<bool(nlohmann::json&)>& change) {
+  bool UpdateSettings(const std::function<bool(nlohmann::json&)>& change) { return UpdateSettings(SettingsPath(), change); }
+  bool UpdateSettings(const std::string& settingsPath, const std::function<bool(nlohmann::json&)>& change) {
     try {
-      const std::string settingsPath = SettingsPath();
       const auto path = lh::platform::FsPath(settingsPath);
       nlohmann::json j = nlohmann::json::object();
       {
@@ -3002,7 +3022,6 @@ class Provider : public IServerTrackedDeviceProvider {
     const double holdSeconds = std::clamp(number("holdCoveredSeconds", 10), 2.0, 300.0);
     const bool moveBody = flag(f, "moveCoveredBody", flag(f, "moveCoveredLegs", false)), moveArms = flag(f, "moveCoveredArms", false);
     session_->SetHoldCovered(holdCovered, holdControllers, holdSeconds, moveBody, moveArms);
-    if ((moveBody || moveArms) && steamvrHostNow()) ApplyBodyRoles();
     g_lostGrace = std::clamp(number("lostGraceMs", 0), 0.0, 500.0) / 1000.0;
     g_hideLost = flag(f, "hideLostDevices", true);
     applied_ = {{"positionSmoothingMs", position * 1000}, {"rotationSmoothingMs", rotation * 1000},
@@ -3012,6 +3031,8 @@ class Provider : public IServerTrackedDeviceProvider {
                 {"lostGraceMs", g_lostGrace * 1000}, {"useSteamVRRooms", flag(f, "useSteamVRRooms", true)},
                 {"showRepeatersInSteamVR", flag(f, "showRepeatersInSteamVR", true)},
                 {"ignoreUpdates", flag(f, "ignoreUpdates", false)}};
+    // Every pass, the feature on or not: a role's owner follows the real connection order, and the overlay sees it.
+    ApplyBodyRoles(moveBody || moveArms);
     // The body height: the overlay's slider, Standable's, the overlay's measured standing height, then 1.75 m. Each is
     // range-checked, so a bad hand edit (1.75, in metres) falls through to the next.
     const auto ok = [](double v) { return v >= 1.2 && v <= 2.2; };
@@ -3097,18 +3118,20 @@ class Provider : public IServerTrackedDeviceProvider {
   // SteamVR's deadzone (applied later, to the stick's actions only) hides the drift everywhere
   // else. The skeleton honours SteamVR's thumbstick deadzone, followed live (once a second, with
   // the other tuning); HandSkeleton keeps a small minimum where there is none (Monado, unset).
-  // Move covered body and arms (#219): each tracker's body role, SteamVR's own first, else Standable's (its
-  // <install>/saves/dm_devices.json, re-read when it changes), and a wand's auto hand (the session takes other
-  // controllers' hands from their role). A change is logged once.
+  // Move covered body and arms (#219): each tracker's body role, from tracker_roles.json (the overlay), else
+  // SteamVR's own, else Standable's (its <install>/saves/dm_devices.json, re-read when it changes, only with the
+  // feature on), and a wand's auto hand (the session takes other controllers' hands from their role). Two
+  // connected trackers with one role: ResolveBodyRoles. A change is logged once.
   std::map<std::string, std::string> bodyRoleLogged_;
   std::map<std::string, lh::BodyRole> standableRoles_;
+  std::map<lh::BodyRole, std::string> bodyRoleOwners_;  // ResolveBodyRoles
   std::filesystem::file_time_type standableTime_{}, standableHeightTime_{};
   double standableHeight_ = 0;  // saves/settings.json "User Height", m; 0 = none
   double heightLogged_ = 0;     // the body height last logged, so the first pass always logs
-  void ApplyBodyRoles() {
+  void ApplyBodyRoles(bool standable) {
     namespace fs = std::filesystem;
     std::error_code ec;
-    if (const std::string dir = lh::runtime::DriverResourceDirectory("standable"); !dir.empty()) {
+    if (const std::string dir = standable ? lh::runtime::DriverResourceDirectory("standable") : std::string(); !dir.empty()) {
       const fs::path saves = fs::u8path(dir).parent_path() / "saves", file = saves / "dm_devices.json";
       if (const auto t = fs::last_write_time(file, ec); !ec && t != standableTime_) {
         standableTime_ = t;
@@ -3124,27 +3147,59 @@ class Provider : public IServerTrackedDeviceProvider {
         }
       }
     }
-    std::map<std::string, lh::BodyRole> roles;
+    const nlohmann::json file = ReadSettings(TrackerRolesPath());
+    applied_["trackerRoles"] = file;
+    // Present: connected, enabled, and not only from a preinit file (a preinit tracker in a drawer is "connected").
+    std::set<std::string> present;
+    for (const auto& d : snapshot_.devices)
+      if (d.pose.state != lh::TrackingState::Disconnected) present.insert(d.info.serial);
+    std::map<std::string, lh::BodyRole> hands;
+    std::map<std::string, lh::runtime::BodyRoleCandidate> candidates;
+    std::map<std::string, const char*> from;
     for (const auto& [serial, d] : devices_) {
       if (d->Info().role != lh::DeviceRole::Tracker && !d->AutoHandWand()) continue;
-      lh::BodyRole role = lh::BodyRole::None;
-      const char* from = "SteamVR";
-      if (d->AutoHandWand()) {
-        from = "auto hand";
-        if (d->AutoHand()) role = d->AutoHand() == TrackedControllerRole_LeftHand ? lh::BodyRole::LeftHand : lh::BodyRole::RightHand;
-      } else if (VRSettings()) {
+      if (d->AutoHandWand()) {  // a hand is no one's pivot: a duplicate is harmless, so not resolved
+        if (d->AutoHand()) hands[serial] = d->AutoHand() == TrackedControllerRole_LeftHand ? lh::BodyRole::LeftHand : lh::BodyRole::RightHand;
+        from[serial] = "auto hand";
+        continue;
+      }
+      lh::runtime::BodyRoleCandidate c;
+      from[serial] = "openhouse";
+      if (const auto it = file.find(serial); it != file.end() && it->is_string())
+        c.role = lh::runtime::BodyRoleFromName(it->get<std::string>()), c.fromFile = c.role != lh::BodyRole::None;
+      if (c.role == lh::BodyRole::None && steamvrHostNow() && VRSettings()) {
         char value[64]{};
         VRSettings()->GetString("trackers", ("/devices/" + d->RegisteredType()).c_str(), value, sizeof value);
-        role = lh::runtime::SteamVRTrackerRole(value);
+        c.role = lh::runtime::SteamVRTrackerRole(value);
+        from[serial] = "SteamVR";
       }
-      if (const auto it = standableRoles_.find(serial); role == lh::BodyRole::None && it != standableRoles_.end()) {
-        role = it->second;
-        from = "Standable";
+      if (const auto it = standableRoles_.find(serial); standable && c.role == lh::BodyRole::None && it != standableRoles_.end()) {
+        c.role = it->second;
+        from[serial] = "Standable";
       }
-      if (role != lh::BodyRole::None) roles[serial] = role;
-      const std::string text = std::string("body role ") + lh::runtime::BodyRoleName(role) + (role == lh::BodyRole::None ? "" : std::string(" (") + from + ")");
-      if (bodyRoleLogged_[serial] != text) Log(serial + ": " + (bodyRoleLogged_[serial] = text));
+      if (present.count(serial)) candidates[serial] = c;
     }
+    const auto resolved = lh::runtime::ResolveBodyRoles(candidates, bodyRoleOwners_);
+    std::map<std::string, lh::BodyRole> roles = resolved.roles;
+    roles.insert(hands.begin(), hands.end());
+    nlohmann::json unused = nlohmann::json::object();
+    for (const auto& [serial, src] : from) {
+      if (!present.count(serial)) continue;  // logged again when it's back
+      std::string text;
+      if (const auto u = resolved.unusedBy.find(serial); u != resolved.unusedBy.end()) {
+        const char* name = lh::runtime::BodyRoleName(candidates[serial].role);
+        unused[serial] = {{"role", name}, {"unusedBy", u->second}};
+        text = std::string("body role ") + name + " unused: " + u->second + " has it";
+      } else {
+        const auto it = roles.find(serial);
+        const lh::BodyRole role = it == roles.end() ? lh::BodyRole::None : it->second;
+        text = std::string("body role ") + lh::runtime::BodyRoleName(role) + (role == lh::BodyRole::None ? "" : std::string(" (") + src + ")");
+      }
+      std::string& logged = bodyRoleLogged_[serial];
+      if (logged != text && !(logged.empty() && text == "body role none")) Log(serial + ": " + text);  // no role is news only once it had one
+      logged = text;
+    }
+    applied_["bodyRoles"] = unused;
     session_->SetBodyRoles(roles);
   }
   float thumbDeadzone_ = 0;

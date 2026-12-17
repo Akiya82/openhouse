@@ -844,6 +844,7 @@ void Ui::Devices() {
            lh::i18n::Fmt(hold ? TR("Keep %s when covered") : TR("Don't keep %s when covered"), d->serial.c_str()));
     Tip(TR("Off: it's lost when covered"));
     ImGui::EndDisabled();
+    if (d->role == "tracker") BodyRoleCombo(s, *d);
   }
   ImGui::SeparatorText(TR("Light"));
   if (d->coverage.empty()) ImGui::TextDisabled(TR("None"));
@@ -856,6 +857,47 @@ void Ui::Devices() {
     ImGui::TextUnformatted(used ? BaseName(s, c.base).c_str() : lh::i18n::Fmt(TR("%s (unused)"), BaseName(s, c.base).c_str()).c_str());
   }
   ImGui::EndChild();
+}
+
+// Move covered body and arms (#219): the tracker's body role, saved by serial in tracker_roles.json (setBodyRole). A
+// role another connected tracker has is greyed out; one it lost to another (set before) says so.
+void Ui::BodyRoleCombo(const State& s, const Device& d) {
+  const json st = Settings(s);
+  // The driver's names (covered_legs.hpp BodyRoleName): a wrong one is refused there.
+  const std::pair<const char*, const char*> roles[] = {
+      {"chest", TR("Chest")},           {"waist", TR("Waist")},
+      {"left elbow", TR("Left elbow")}, {"right elbow", TR("Right elbow")},
+      {"left hand", TR("Left hand")},   {"right hand", TR("Right hand")},
+      {"left knee", TR("Left knee")},   {"right knee", TR("Right knee")},
+      {"left foot", TR("Left foot")},   {"right foot", TR("Right foot")}};
+  const json set = st.value("trackerRoles", json::object());
+  const auto roleOf = [&](const std::string& serial) {
+    const auto it = set.find(serial);
+    return it != set.end() && it->is_string() ? it->get<std::string>() : std::string();
+  };
+  const std::string mine = roleOf(d.serial);
+  const char* label = TR("Auto");
+  for (const auto& [wire, text] : roles)
+    if (mine == wire) label = text;
+  ImGui::BeginDisabled(!st.value("moveCoveredBody", false) && !st.value("moveCoveredArms", false));
+  const auto choose = [&](const std::string& role) {
+    Send(json{{"cmd", "setBodyRole"}, {"serial", d.serial}, {"role", role}}.dump(), lh::i18n::Fmt(TR("Body role of %s"), d.serial.c_str()));
+  };
+  if (ImGui::BeginCombo(TR("Body role"), label)) {
+    if (ImGui::Selectable(TR("Auto"), mine.empty())) choose("");
+    for (const auto& [wire, text] : roles) {
+      const bool taken = std::any_of(s.devices.begin(), s.devices.end(), [&, w = wire](const Device& o) {
+        return o.serial != d.serial && o.state != "disconnected" && roleOf(o.serial) == w;
+      });
+      if (ImGui::Selectable(text, mine == wire, taken ? ImGuiSelectableFlags_Disabled : 0)) choose(wire);
+    }
+    ImGui::EndCombo();
+  }
+  Tip(TR("Auto: SteamVR's tracker role, else Standable's"));
+  const json unused = st.value("bodyRoles", json::object());
+  if (const auto u = unused.find(d.serial); u != unused.end() && u->is_object())
+    ImGui::TextDisabled("%s", lh::i18n::Fmt(TR("Not used: %s has this role"), u->value(NOTR("unusedBy"), std::string()).c_str()).c_str());
+  ImGui::EndDisabled();
 }
 
 void Ui::SetBaseChannel(BaseChannelChange change, bool automatic) {
@@ -1761,13 +1803,13 @@ void Ui::SettingsPage() {
   ImGui::EndDisabled();
   ImGui::BeginDisabled(!st.value("holdCoveredTrackers", false));
   toggle("moveCoveredBody", TR("Move covered body"),
-         TR("A covered chest, waist, knee or foot swings around the joint above it. Needs tracker roles; the waist "
-            "needs a chest tracker, the chest a lighthouse headset"));
+         TR("A covered chest, waist, knee or foot swings around the joint above it. Needs body roles (Devices page); "
+            "the waist needs a chest tracker, the chest a headset (a non-lighthouse one under SteamVR only)"));
   ImGui::EndDisabled();
   ImGui::BeginDisabled(!st.value("holdCoveredTrackers", false) && !st.value("holdCoveredControllers", false));
   toggle("moveCoveredArms", TR("Move covered arms"),
-         TR("A covered elbow, wrist or controller swings around the joint above it. Needs a lighthouse headset, or an "
-            "elbow tracker for the hand"));
+         TR("A covered elbow, wrist or controller swings around the joint above it. Needs body roles (Devices page) and "
+            "a headset (a non-lighthouse one under SteamVR only), or an elbow tracker for the hand"));
   ImGui::EndDisabled();
   ImGui::BeginDisabled(!st.value("moveCoveredBody", false) && !st.value("moveCoveredArms", false));
   slider("bodyHeightCm", TR("Your height"),

@@ -2,9 +2,11 @@
 #pragma once
 
 #include <Eigen/Geometry>
+#include <algorithm>
 #include <cmath>
 #include <map>
 #include <nlohmann/json.hpp>
+#include <set>
 #include <string>
 
 #include "lh/session.hpp"
@@ -111,6 +113,45 @@ inline const char* BodyRoleName(BodyRole role) {
   static const char* const kNames[] = {"none",      "waist",      "left knee",   "right knee", "left foot", "right foot",
                                        "chest",     "left elbow", "right elbow", "left hand",  "right hand"};
   return kNames[int(role)];
+}
+// tracker_roles.json's values: a BodyRoleName, else None.
+inline BodyRole BodyRoleFromName(const std::string& name) {
+  for (int r = int(BodyRole::Waist); r <= int(BodyRole::RightHand); ++r)
+    if (name == BodyRoleName(BodyRole(r))) return BodyRole(r);
+  return BodyRole::None;
+}
+
+// Two connected trackers with one role (from earlier assignments): one of them gets it. A role from
+// tracker_roles.json (fromFile) beats one from SteamVR or Standable; then the role's owner keeps it while
+// it's connected with it; else, run every second, the first one connected (ties: the lower serial).
+// owners (role -> serial) carries over between calls. Each loser gets None and is listed with the winner.
+struct BodyRoleCandidate {
+  BodyRole role = BodyRole::None;
+  bool fromFile = false;
+};
+struct ResolvedBodyRoles {
+  std::map<std::string, BodyRole> roles;          // serial -> role, the winners only
+  std::map<std::string, std::string> unusedBy;    // a loser's serial -> the winner's
+};
+inline ResolvedBodyRoles ResolveBodyRoles(const std::map<std::string, BodyRoleCandidate>& present,
+                                          std::map<BodyRole, std::string>& owners) {
+  std::map<BodyRole, std::set<std::string>> contenders;
+  for (const auto& [serial, c] : present)
+    if (c.role != BodyRole::None) contenders[c.role].insert(serial);
+  ResolvedBodyRoles out;
+  std::map<BodyRole, std::string> kept;
+  for (auto& [role, serials] : contenders) {
+    if (std::any_of(serials.begin(), serials.end(), [&](const auto& s) { return present.at(s).fromFile; }))
+      std::erase_if(serials, [&](const auto& s) { return !present.at(s).fromFile; });
+    const auto owner = owners.find(role);
+    const std::string winner = owner != owners.end() && serials.count(owner->second) ? owner->second : *serials.begin();
+    kept[role] = winner;
+    out.roles[winner] = role;
+  }
+  for (const auto& [serial, c] : present)
+    if (c.role != BodyRole::None && kept[c.role] != serial) out.unusedBy[serial] = kept[c.role];
+  owners = kept;
+  return out;
 }
 
 // Standable's <install>/saves/dm_devices.json: {"LHR-…": {"role": N}}, N = 2 chest, 3 hips, then the left side

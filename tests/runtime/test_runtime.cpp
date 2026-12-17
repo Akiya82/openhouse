@@ -1508,6 +1508,9 @@ TEST(CoveredLegs, Roles) {
                                                 {"LHR-A0000005", BodyRole::LeftElbow}, {"LHR-A0000010", BodyRole::RightElbow}};
   EXPECT_EQ(roles, want);
   EXPECT_TRUE(StandableRoles("{\"LHR-1\": {\"role\": 3}").empty());
+  for (int r = int(BodyRole::None); r <= int(BodyRole::RightHand); ++r)
+    EXPECT_EQ(BodyRoleFromName(BodyRoleName(BodyRole(r))), r == 0 ? BodyRole::None : BodyRole(r));
+  EXPECT_EQ(BodyRoleFromName("Left foot"), BodyRole::None);
   // a trimmed copy of a Standable saves/settings.json
   EXPECT_DOUBLE_EQ(StandableHeight(R"({
     "Arm Length": 0.30000001192092896,
@@ -1521,6 +1524,31 @@ TEST(CoveredLegs, Roles) {
   EXPECT_EQ(StandableHeight(R"({"User Height": "167.8"})"), 0);
   EXPECT_EQ(StandableHeight(R"({"User Height": 1.678})"), 0);
   EXPECT_EQ(StandableHeight(R"({"User Height": 167.8)"), 0);
+}
+
+// Two connected trackers with one role (#219): tracker_roles.json beats SteamVR and Standable, the owner keeps it
+// while connected, else the first connected (ties: the lower serial); a loser is listed with the winner.
+TEST(CoveredLegs, ResolveBodyRoles) {
+  using C = BodyRoleCandidate;
+  const auto L = BodyRole::LeftFoot;
+  std::map<BodyRole, std::string> owners;
+  auto r = ResolveBodyRoles({{"LHR-B", C{L, false}}}, owners);  // B connected first
+  EXPECT_EQ(r.roles, (std::map<std::string, BodyRole>{{"LHR-B", L}}));
+  r = ResolveBodyRoles({{"LHR-A", C{L, false}}, {"LHR-B", C{L, false}}}, owners);  // A joins: B keeps it
+  EXPECT_EQ(r.roles, (std::map<std::string, BodyRole>{{"LHR-B", L}}));
+  EXPECT_EQ(r.unusedBy, (std::map<std::string, std::string>{{"LHR-A", "LHR-B"}}));
+  r = ResolveBodyRoles({{"LHR-A", C{L, false}}}, owners);  // B gone: A takes it
+  EXPECT_EQ(r.roles, (std::map<std::string, BodyRole>{{"LHR-A", L}}));
+  EXPECT_TRUE(r.unusedBy.empty());
+  r = ResolveBodyRoles({{"LHR-A", C{L, false}}, {"LHR-B", C{L, false}}}, owners);  // B back: A keeps it
+  EXPECT_EQ(r.roles, (std::map<std::string, BodyRole>{{"LHR-A", L}}));
+  r = ResolveBodyRoles({{"LHR-A", C{L, false}}, {"LHR-B", C{L, true}}}, owners);  // B's from the file: B wins
+  EXPECT_EQ(r.roles, (std::map<std::string, BodyRole>{{"LHR-B", L}}));
+  EXPECT_EQ(r.unusedBy, (std::map<std::string, std::string>{{"LHR-A", "LHR-B"}}));
+  owners.clear();
+  r = ResolveBodyRoles({{"LHR-B", C{L, true}}, {"LHR-A", C{L, true}}, {"LHR-C", C{BodyRole::Chest, false}}, {"LHR-D", C{}}}, owners);
+  EXPECT_EQ(r.roles, (std::map<std::string, BodyRole>{{"LHR-A", L}, {"LHR-C", BodyRole::Chest}}));  // at once: the lower serial
+  EXPECT_EQ(r.unusedBy, (std::map<std::string, std::string>{{"LHR-B", "LHR-A"}}));
 }
 
 // A sweep can arrive too late or provide no usable measurements after sensor filtering.

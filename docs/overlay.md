@@ -31,6 +31,8 @@ Details for each device: its state, battery, position and speed, and which base 
 
 Trackers can also be **named** here (for example _Waist_, _Left foot_): **Rename tracker** asks for a name, which openhouse keeps by the tracker's hardware serial so it follows that tracker across reconnects and restarts, and **Clear name** goes back to the default label. In the SteamVR dashboard the name is typed on SteamVR's own keyboard; in the desktop window it's an ordinary text box. SteamVR itself keeps identifying the tracker by its serial.
 
+**Body role** picks what a tracker is worn on (chest, waist, an elbow, hand, knee or foot) for **Move covered body** and **Move covered arms**. It's saved by the tracker's serial in `tracker_roles.json`, so it works without SteamVR (Monado, WiVRn) and follows the tracker when you swap one. **Auto** takes SteamVR's tracker role, else Standable's. A role set here for another connected tracker is greyed out; if two have the same role from before, the one connected first keeps it and the other says _Not used_.
+
 <img src="../images/overlay-devices.png" alt="Devices" width="720">
 
 ### Base stations

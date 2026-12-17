@@ -340,8 +340,8 @@ class Session {
   virtual void SetHoldCovered(bool trackers, bool controllers, double seconds, bool body, bool arms) {
     (void)trackers; (void)controllers; (void)seconds; (void)body; (void)arms;
   }
-  // Serial -> body role (SteamVR's tracker roles, or Standable's), for SetHoldCovered's body and arms. A controller
-  // with none set is its left or right hand.
+  // Serial -> body role (tracker_roles.json, else SteamVR's tracker roles, else Standable's), for SetHoldCovered's
+  // body and arms. A controller with none set is its left or right hand.
   virtual void SetBodyRoles(const std::map<std::string, BodyRole>& roles) { (void)roles; }
   // The body height (the overlay's slider, Standable's or measured standing), which scales the neck, shoulder and
   // forearm lengths; <= 0 = 1.75 m.

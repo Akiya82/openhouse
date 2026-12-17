@@ -48,6 +48,7 @@ class Ui {
   void Sidebar(float height);
   void Overview();
   void Devices();
+  void BodyRoleCombo(const viewer::State& s, const viewer::Device& d);
   void Bases();
   void BaseChannelControls(const viewer::Base& base);
   void PollBaseChannels();

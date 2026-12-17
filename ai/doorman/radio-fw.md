@@ -48,6 +48,13 @@ seen >100 / >200 us late, answers skipped, codec frames and us, max lateness, ma
 captured by PPI channel 26 into TIMER0 CC[1]), `X` info, `Y` open, `Z [off u32][block]`,
 `[ sig`, `R` radio reset, `D` trace (DIAG). Used by `tools/air_update.py`.
 `Z` answers `[status][staging offset u32]`: 0 taken, 2 nothing open (the radio restarted), 3 not its offset.
+
+A restart of the radio alone (air `R`, a watchdog or lockup) isn't seen by Valve's main firmware: it sets the radio up
+once, at its own start (`\RESET`, `X`, `l` 1, `f`, `c`, 0x81, then 0x83 pin setup on our 0x82 01), and leaves its
+`l` 1 mode only on its own `\RESET`. With the radio back at lead0 0 it dropped the first byte of every reply, so no
+feature read was answered and the radio-wired pairing buttons were never set up again, until the device was turned
+off. So the radio keeps lead0 across those restarts (`lead_keep`, `.noinit`; not across a power-on, the reset pin or
+the main MCU's `\RESET`) and then sends 0x82 01 by itself, which makes the main firmware send its 0x83 setup again.
 `[` answers 0 again to a resend with the signature it committed while the install marker is there (its first answer
 can be lost on the way back); any other `[` after the first is refused, and so is one after a new `Y`.
 The driver's update (`DoormanDongle`) continues after a drop instead of starting over: it waits for the device

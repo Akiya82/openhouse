@@ -101,7 +101,7 @@ Doorman is a wireless protocol that replaces the watchman protocol with improved
 To read more about doorman, head to [docs/doorman.md](docs/doorman.md)!
 
 > [!NOTE]
-> Doorman is not required to be used. Existing watchman dongles work with openhouse without any change! But if possible, it is highly recommended to use Doorman to improve your wireless performance!
+> Doorman is not required to be used. Existing watchman dongles (like regular HTC Vive Tracker dongles) work with openhouse without any change! But if possible, it is highly recommended to use Doorman to improve your wireless performance!
 
 | Dongle | Notes |
 |---|---|
@@ -112,6 +112,9 @@ To read more about doorman, head to [docs/doorman.md](docs/doorman.md)!
 | Generic nRF52840/nRF52833 dongles | With the Adafruit UF2 or Nordic DFU bootloader. Found under **Other Dongles** in the installer. Not every dongle is tested |
 | SlimeVR nRF52840/nRF52833 based dongles | SlimeVR receivers (Butterfly, FoxDongle, NekoNya, Dawn Tracker Receiver, SK Cheesecake, AeroRX, Estenova, Styria, etee and others). The installer finds them by itself and puts them into DFU mode |
 | Valve Index | One of the Index's two radios is used as a Doorman dongle, so you don't need a separate dongle. **Only for the Valve Index** |
+
+> [!NOTE]
+> **Regular HTC Vive Tracker / Watchman dongles are not compatible with Doorman and cannot be flashed with it.** They use an older nRF24 chip (`nRF24LU1+`) that can't run Doorman's multi-device firmware, which requires an nRF52840 or nRF52833 dongle. To use Doorman, pick one of the dongles above (the **Holyiot 21017** is recommended) — it will completely replace your Vive dongles. If you only use the openhouse driver without Doorman, your regular Vive dongles continue to work as normal.
 
 | Device radio | Doorman firmware |
 |---|---|

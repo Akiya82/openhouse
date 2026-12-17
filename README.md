@@ -101,7 +101,7 @@ Doorman is a wireless protocol that replaces the watchman protocol with improved
 To read more about doorman, head to [docs/doorman.md](docs/doorman.md)!
 
 > [!NOTE]
-> Doorman is not required to be used. Existing watchman dongles (like regular HTC Vive Tracker dongles) work with openhouse without any change! But if possible, it is highly recommended to use Doorman to improve your wireless performance!
+> Doorman is not required to be used. Existing watchman dongles work with openhouse without any change! But if possible, it is highly recommended to use Doorman to improve your wireless performance!
 
 | Dongle | Notes |
 |---|---|
@@ -114,7 +114,7 @@ To read more about doorman, head to [docs/doorman.md](docs/doorman.md)!
 | Valve Index | One of the Index's two radios is used as a Doorman dongle, so you don't need a separate dongle. **Only for the Valve Index** |
 
 > [!NOTE]
-> **Regular HTC Vive Tracker / Watchman dongles are not compatible with Doorman and cannot be flashed with it.** They use an older nRF24 chip (`nRF24LU1+`) that can't run Doorman's multi-device firmware, which requires an nRF52840 or nRF52833 dongle. To use Doorman, pick one of the dongles above (the **Holyiot 21017** is recommended) — it will completely replace your Vive dongles. If you only use the openhouse driver without Doorman, your regular Vive dongles continue to work as normal.
+> **You can't flash Doorman to Vive Tracker dongles (or any other Watchman dongle)!** Their chip is too old to run it, so you need one of the dongles above. If you don't want to use Doorman, you can keep using your Vive dongles with openhouse without any change!
 
 | Device radio | Doorman firmware |
 |---|---|

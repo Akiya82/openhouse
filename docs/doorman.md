@@ -47,7 +47,7 @@ Doorman is completely optional. Valve and HTC dongles keep working the same way,
 | Valve Index | Valve | The installer does it for you, with the headset plugged in | **Only for the Valve Index.** One of its two radios gets flashed with Doorman firmware and other is kept original to make sure the microphone works |
 
 > [!NOTE]
-> **Regular HTC Vive Tracker / Watchman dongles are not compatible with Doorman and cannot be flashed with it.** They use an older nRF24 chip (`nRF24LU1+`) that can't run Doorman's multi-device firmware, which requires an nRF52840 or nRF52833 dongle. To use Doorman, pick one of the dongles above (the **Holyiot 21017** is recommended) — it will completely replace your Vive dongles. If you only use the openhouse driver without Doorman, your regular Vive dongles keep working as normal.
+> **You can't flash Doorman to Vive Tracker dongles (or any other Watchman dongle)!** Their chip is too old to run it, so you need one of the dongles above. If you don't want to use Doorman, you can keep using your Vive dongles with openhouse without any change!
 
 Update mode is only needed the first time (or to rescue a dongle). After that, the dongle updates itself over USB without manually triggering a DFU mode ([Updating](#updating)).
 

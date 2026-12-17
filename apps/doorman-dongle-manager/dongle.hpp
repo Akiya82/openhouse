@@ -251,6 +251,7 @@ struct DongleState {
   std::array<AutoRep, kMaxRepeaters> autoReps{};
   bool autoRepeater = false;           // a repeater on its own (it heard a main with devices); stored role 0
   bool repeaterEnabled = true;         // repeater mode (0x31): off, it's never a repeater, on its own or by hand
+  bool ledAlwaysOn = false;            // keep LED always on (0x4D, fw 0x0059+): disables 60 s auto-dim
   int satState = -1;                   // repeater: its LED state, 0 looking, 1 standby, 2 relaying, 3 weak
   // main: per slot, over the last second: answers relayed by a repeater, and taken in order
   std::array<double, kSlots> relayRelayedPerSec{}, relayAcceptedPerSec{};
@@ -330,6 +331,8 @@ class Dongle {
   void SetRepeaters(uint8_t mask, bool save, Done done);
   // Repeater mode on or off (0x31, kept on the dongle). Off: never a repeater, and one now goes back to normal.
   void SetRepeaterMode(bool on, Done done);
+  // Keep dongle LED always on (0x4D, fw 0x0059+, kept on the dongle): disables 60 s auto-dim.
+  void SetLedAlwaysOn(bool on, Done done);
   // Low latency (0x4A, kept on the dongle): on, the radios drop frames rather than deliver them late.
   void SetLowLatency(bool on, Done done);
   // Testing switches (0x4B, until the dongle restarts): DML_TST_* bits.

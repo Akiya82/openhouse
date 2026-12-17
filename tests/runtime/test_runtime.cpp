@@ -175,6 +175,7 @@ struct DeviceTrackerTestAccess {
   static LighthouseDirect& Core(DeviceTracker& d) { return *d.filter_; }
   static direct::DirectFilter& Filter(DeviceTracker& d) { return d.filter_->FilterForTest(); }
   static bool HasCarry(const DeviceTracker& d) { return d.carry_.has_value(); }
+  static const std::optional<direct::DirectFilter>& Calm(const DeviceTracker& d) { return d.calm_; }
   static void SetHeldPose(DeviceTracker& d, const Eigen::Isometry3d& pose) { d.heldPose_ = pose; }
   static bool HasHeldPose(const DeviceTracker& d) { return d.heldPose_.has_value(); }
   static void UpdateOutput(DeviceTracker& d) { d.UpdateOutput(); }
@@ -954,7 +955,7 @@ TEST(DeviceRecovery, CoveredTrackerHoldsOnItsGyro) {
   ASSERT_TRUE(room.EstablishOrigin(1, {0.0, 0.0}, 1e-6));
   constexpr double kRate = 0.5 * M_PI / 180, kBias = 0.01;  // rad/s: the turn, and the gyro's bias
   // Tracked until 10 s, dark since: the stock timeout resets it at 12.1 s.
-  auto covered = [&](bool hold, bool calibrated, double cap = 10) {
+  auto lit = [&](bool hold, bool calibrated = true, double cap = 10) {
     auto t = std::make_unique<DeviceTracker>("LHR-COVERED", model, &room);
     t->OnBaseConfig(Config(1), {});
     t->SetHoldDark(hold, cap);
@@ -963,6 +964,10 @@ TEST(DeviceRecovery, CoveredTrackerHoldsOnItsGyro) {
     seed.baseFromImu.translation() = Eigen::Vector3d(0, 0, -2);
     EXPECT_TRUE(A::Core(*t).SeedPose(seed));
     A::Filter(*t).x[19] = kBias;  // carried with the calibration
+    return t;
+  };
+  auto covered = [&](bool hold, bool calibrated, double cap = 10) {
+    auto t = lit(hold, calibrated, cap);
     A::Check(*t, 11.9);
     A::UpdateOutput(*t);
     EXPECT_TRUE(t->Output().valid);
@@ -996,6 +1001,17 @@ TEST(DeviceRecovery, CoveredTrackerHoldsOnItsGyro) {
     return Eigen::AngleAxisd(Eigen::Quaterniond(a.rotation()).conjugate() * Eigen::Quaterniond(b)).angle();
   };
 
+  {  // a reacquire (seeded at update 201) refreshes the calm calibration again; it used to wait out the old count
+    auto t = lit(false);
+    A::Filter(*t).updateCount = 50000;
+    A::Check(*t, 10.5);
+    ASSERT_TRUE(A::Calm(*t).has_value());
+    A::Filter(*t).updateCount = 201;
+    A::Check(*t, 10.6);
+    A::Filter(*t).updateCount = 301;
+    A::Check(*t, 10.7);
+    EXPECT_EQ(A::Calm(*t)->updateCount, 301u);
+  }
   {  // the whole turn shows; valid, coasting, in place, deviceTime advancing; ends at the 10 s cap
     auto t = covered(true, true);
     ASSERT_TRUE(t->CoveredHold().has_value());

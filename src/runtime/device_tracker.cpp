@@ -906,7 +906,7 @@ void DeviceTracker::CheckHealth() {
   {
     const auto& f = filter_->Filter();
     // Every 100 optical updates of calm tracking (about 2 s), the calibration is kept.
-    if (f.holdSlowStates || f.updateCount < 200 || !f.CalibrationHealthy()) calmUpdates_ = f.updateCount;
+    if (f.holdSlowStates || f.updateCount < 200 || !f.CalibrationHealthy() || f.updateCount < calmUpdates_) calmUpdates_ = f.updateCount;
     else if (f.updateCount >= calmUpdates_ + 100) { calm_ = f; calmUpdates_ = f.updateCount; }
   }
   // The stock 0x358300 check assumes device timestamps advance. After a power

@@ -3,6 +3,7 @@
 #include "common/i18n.hpp"
 #include "common/nordic_dfu.hpp"
 #include "common/valve_radio.hpp"
+#include "transport/usb/device_config.hpp"
 #include "transport/usb/hid_list.hpp"
 
 #include <hidapi/hidapi.h>
@@ -19,6 +20,7 @@
 #include <map>
 #include <functional>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <thread>
 #include <tuple>
@@ -639,6 +641,35 @@ bool LoadRadioImage(const fs::path& file, RadioImage* image, std::string* error)
   return false;
 }
 
+// A wired 28de:2300 headset (e.g. Bigscreen Beyond, Pimax Dream Air) can share a tracker's
+// hardware id (0xf0000009, Tundra's range) and even its USB product string ("Tundra Tracker" on
+// Beyond), so its device config's device_class ("hmd") tells it apart. Cached by serial so the
+// 2 s scan doesn't re-read the config every poll. Returns nullopt if the config couldn't be read.
+std::optional<bool> IsWiredHeadset(hid_device* dev, const std::string& serial) {
+  static std::mutex m;
+  static std::map<std::string, bool> cache;
+  if (!serial.empty()) {
+    std::lock_guard lock(m);
+    if (const auto it = cache.find(serial); it != cache.end()) return it->second;
+  }
+  std::string json;
+  if (!lh::usb::ReadDeviceConfig(
+          [&](uint8_t* data, size_t size) { return hid_get_feature_report(dev, data, size); }, &json))
+    return std::nullopt;
+  const nlohmann::json j = nlohmann::json::parse(json, nullptr, false);
+  bool hmd = false;
+  if (j.is_object() && j.contains("device_class") && j["device_class"].is_string()) {
+    std::string cls = j["device_class"].get<std::string>();
+    for (auto& c : cls) c = char(std::tolower(static_cast<unsigned char>(c)));
+    hmd = cls == "hmd";
+  }
+  if (!serial.empty()) {
+    std::lock_guard lock(m);
+    cache[serial] = hmd;
+  }
+  return hmd;
+}
+
 std::vector<WiredDevice> FindWiredDevices() {
   std::vector<WiredDevice> out;
   hid_device_info* list = hid_enumerate(kValve, 0);
@@ -663,7 +694,19 @@ std::vector<WiredDevice> FindWiredDevices() {
     if (std::any_of(out.begin(), out.end(), [&](const WiredDevice& o) { return o.serial == w.serial; })) continue;
     if (hid_device* dev = HidPool::Take(d->path)) {   // kept open between scans (HidPool)
       w.model = ModelFor(HardwareId(dev));
-      HidPool::Give(d->path, dev, w.model.hwid != 0);
+      bool healthy = w.model.hwid != 0;
+      if (healthy && w.pid == kWired2 && !(w.model.family == RadioFamily::Unsupported && w.model.known)) {
+        const std::optional<bool> hmd = IsWiredHeadset(dev, w.serial);
+        if (!hmd) {
+          healthy = false;
+          // Couldn't read config on a Tundra-range id (which headsets like Beyond share): skip this
+          // scan rather than risk offering a headset as a flashable tracker.
+          if (TundraTracker(w.model.hwid)) w.model.hwid = 0;
+        } else if (*hmd) {
+          w.model = {w.model.hwid, "Headset", RadioFamily::Unsupported, true};
+        }
+      }
+      HidPool::Give(d->path, dev, healthy);
     }
     if (w.model.hwid == 0) continue;  // couldn't read it (in use?)
     // An unknown device's radio, by how it's plugged in: the nRF51 devices have their own USB ids.

@@ -172,14 +172,15 @@ int HID_API_CALL hid_read(hid_device* d, unsigned char* data, size_t n) {
   }
   auto r = h->input.front();
   h->input.pop_front();
-  // A queued live reply (0x29) answers the last request for its first page: it carries that request's seq.
+  // A queued live (0x29) or slots (0x25) reply answers the last request for its first page: it carries that
+  // request's seq, taken here because the pass that reads it may have just asked again.
   // (A fake firmware's reply already carries its request's.)
   const auto asked = [&](uint8_t seq) {
-    return std::any_of(h->written.begin(), h->written.end(), [&](const auto& w) { return w.size() > 3 && w[1] == 0x29 && w[2] == seq; });
+    return std::any_of(h->written.begin(), h->written.end(), [&](const auto& w) { return w.size() > 3 && w[1] == r[0] && w[2] == seq; });
   };
-  if (r.size() > 1 && r[0] == 0x29 && !(fake::onWrite && asked(r[1])))
+  if (r.size() > 1 && (r[0] == 0x29 || r[0] == 0x25) && !(fake::onWrite && asked(r[1])))
     for (auto w = h->written.rbegin(); w != h->written.rend(); ++w)
-      if (w->size() > 3 && (*w)[1] == 0x29 && (*w)[3] == 0) { r[1] = (*w)[2]; break; }
+      if (w->size() > 3 && (*w)[1] == r[0] && (*w)[3] == 0) { r[1] = (*w)[2]; break; }
   const size_t count = std::min(n, r.size());
   std::memcpy(data, r.data(), count);
   return int(count);
@@ -2708,8 +2709,6 @@ TEST_F(Doorman, ADeviceCoveredAfterHavingLightWaitsOutTheHoldAndNeverRestartsThe
   const auto pairedTo = [&](uint8_t id) {   // the slots reply (0x25) to the last request: slot 0's pair id
     std::vector<uint8_t> r(63);
     r[0] = 0x25; r[3] = 1; r[5] = id;
-    for (const auto& w : fake::Open("A0")->written)
-      if (w.size() > 3 && w[1] == 0x25 && w[3] == 0) r[1] = w[2];
     Queue("A0", r);
     Step();
   };
@@ -2723,10 +2722,54 @@ TEST_F(Doorman, ADeviceCoveredAfterHavingLightWaitsOutTheHoldAndNeverRestartsThe
   EXPECT_EQ(Sent("A0", 0x12), 0u);
   // Paired to another device: a new link, dark from its start, is a stuck radio.
   pairedTo(2);
-  EXPECT_EQ(sink.CountContaining("slot 0: paired to another device"), 1u);
+  EXPECT_TRUE(WaitFor([&] { return sink.CountContaining("slot 0: paired to another device") == 1; }));   // through the decoding thread
   Connect("A", 0, kB1, 0b11);
   run(t + 16);
   EXPECT_EQ(Sent("A0", 0x33), 3u);
+  EXPECT_EQ(sink.CountContaining("(" + Serial(kB1) + "): IMU but no light for 15 s"), 1u);
+}
+
+// A dongle that dropped off USB and reopened has new links (#219): a device lit before the drop that
+// comes back with IMU but no light is a stuck radio, not covered, and rejoins at 15 s, not after the hold.
+TEST_F(Doorman, ADeviceLitBeforeTheDongleReopenedIsNotCoveredAfterIt) {
+  sink.holdSeconds = 300;
+  Plug("A", L"TESTA");
+  Step();
+  Connect("A", 0, kB1, 0b11);
+  Connect("A", 1, kA2, 0b11);
+  const auto light = [](int slot) {
+    std::vector<uint8_t> f(9, 0x10);
+    f[0] = 'q';
+    return Stream(slot, f);
+  };
+  const auto imu = [](int slot, uint32_t ticks) {
+    std::vector<uint8_t> f(18, 0);
+    f[0] = 'p';
+    std::memcpy(f.data() + 13, &ticks, 4);
+    return Stream(slot, f);
+  };
+  uint32_t ticks = 1;
+  const auto run = [&](double until, bool lit0) {
+    for (; t < until; t += 0.1) {
+      ticks += 4800000;
+      Queue("A0", imu(0, ticks));
+      Queue("A1", imu(1, ticks));
+      Queue("A1", light(1));
+      if (lit0) Queue("A0", light(0));
+      Access::Pump(*transport, t);
+    }
+  };
+  run(t + 5, true);
+  fake::Unplug("A");
+  Step();
+  ASSERT_EQ(sink.Count("Doorman Dongle OHDG-TESTA closed"), 1u);
+  Plug("A", L"TESTA");
+  for (int i = 0; i < 8 && sink.Count("Doorman Dongle OHDG-TESTA opened") < 2; ++i) Step();
+  ASSERT_EQ(sink.Count("Doorman Dongle OHDG-TESTA opened"), 2u);
+  Connect("A", 0, kB1, 0b11);
+  Connect("A", 1, kA2, 0b11);
+  run(t + 16, false);
+  EXPECT_EQ(Sent("A0", 0x33), 1u) << "waited out the hold for a device lit only before the reopen";
   EXPECT_EQ(sink.CountContaining("(" + Serial(kB1) + "): IMU but no light for 15 s"), 1u);
 }
 

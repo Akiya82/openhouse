@@ -399,6 +399,7 @@ void DoormanDongle::Drop() {
     s.sensorType = -1;
     s.ringN = s.ringPos = 0;
     s.waiting = false;   // its wait for another dongle ends with this one
+    s.lightOnLink = false;   // a reopened dongle's links restart: their light has to come again
     s.waitConfig.clear();
     frag_[i].clear();
     packSeq_[i] = -1;

@@ -235,6 +235,16 @@ class DeviceTracker {
   double reacquireBlockedUntil_ = -1e300;  // Now() before which another is not even queued
   int reacquireBurst_ = 0;                 // reacquires since the tracker last settled
   std::map<uint32_t, std::deque<std::pair<double, int>>> recentUsed_;  // (sync time, sensors) of used frames, 0.5 s
+  // Evidence for suppressing an alternate-base reset belongs to this filter and room placement.
+  // Keep it separate from recentUsed_, whose coverage/handover history survives resets.
+  // Each supporting base must supply repeated >= 3-row updates from both axes within 0.5 s.
+  struct OpticalSupport { uint32_t epoch = 0; std::deque<std::pair<double, int>> frames; };
+  std::map<uint32_t, OpticalSupport> opticalSupport_;
+  std::pair<uint32_t, uint32_t> supportPrimary_{};  // (primary base, room epoch)
+  std::set<uint32_t> outvoted_;
+  bool BaseFitsRoom(uint32_t base) const;
+  void RecordOpticalSupport(uint32_t base, double time, int axis, int acceptedRows);
+  int FittingBasesBesides(uint32_t base) const;
   std::optional<double> switchedAt_;
   double handedOverAt_ = -1e9;  // the last switch of primary base: its correction glides (UpdateOutput)
   double acquiredAt_ = 0;

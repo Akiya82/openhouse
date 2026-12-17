@@ -529,11 +529,11 @@ void LighthouseDirect::FollowRotorWobble(uint32_t serial, double time, const std
   for (const int i : rows) (*z)[size_t(i)] -= wobble.value;
 }
 
-bool LighthouseDirect::OpticalUpdate(const OpticalFrame& frame, const BaseConfig& base, int slot, int* rejectedRows) {
-  return ApplyOpticalResiduals(frame, base, slot, rejectedRows);
+bool LighthouseDirect::OpticalUpdate(const OpticalFrame& frame, const BaseConfig& base, int slot, RecoveryEvidence* recovery) {
+  return ApplyOpticalResiduals(frame, base, slot, recovery);
 }
 
-bool LighthouseDirect::ApplyOpticalResiduals(const OpticalFrame& frame, const BaseConfig& base, int slot, int* rejectedRows) {
+bool LighthouseDirect::ApplyOpticalResiduals(const OpticalFrame& frame, const BaseConfig& base, int slot, RecoveryEvidence* recovery) {
   double time = std::numeric_limits<double>::infinity();
   for (const auto& s : frame.samples) time = std::min(time, s.time + 0.5 * s.width);
   auto samples = Gather(frame.samples);
@@ -628,9 +628,10 @@ bool LighthouseDirect::ApplyOpticalResiduals(const OpticalFrame& frame, const Ba
   const bool ok = filter_.Update(residuals, R, Eigen::Map<Vec>(z.data(), m), true);
   filter_.frameGateOff = false;
   if (!ok) {
-    if (rejectedRows) *rejectedRows = hits - int(filter_.gatedRows - gatedBefore);
+    if (recovery) recovery->rejectedRows = hits - int(filter_.gatedRows - gatedBefore);
     return false;
   }
+  if (recovery) recovery->acceptedRows = hits - int(filter_.gatedRows - gatedBefore);
   if (imuDisabled_) {
     // Without an accelerometer, damp linear acceleration state so alternating rotor sweeps
     // do not ring/overshoot between optical updates.
@@ -670,7 +671,7 @@ bool LighthouseDirect::OnFrame(const OpticalFrame& frame, RecoveryEvidence* reco
   const auto base = bases_.find(frame.baseSerial);
   if (base == bases_.end() || !frame.leftSyncIsReal || !frame.rightSyncIsReal) return false;
   const int slot = Slot(frame.baseSerial);
-  if (slot >= 0) return OpticalUpdate(frame, base->second.config, slot, recovery ? &recovery->rejectedRows : nullptr);
+  if (slot >= 0) return OpticalUpdate(frame, base->second.config, slot, recovery);
   if (frame.highFrameJitter) return false;
   return Bootstrap(frame, base->second.config);
 }

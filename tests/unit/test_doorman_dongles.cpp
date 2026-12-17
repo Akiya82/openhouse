@@ -268,6 +268,8 @@ struct Sink : lh::InputSinkBase {
   lh::usb::UsbTransport* transport = nullptr;
   std::vector<std::string> attached, detached, logs;
   int imuSamples = 0, warns = 0;
+  double holdSeconds = 0;   // SetHoldCovered's time, 0 with the hold off
+  double CoveredHoldSeconds() const override { return holdSeconds; }
   void OnImu(const lh::DeviceId&, const lh::ImuSample&) override { ++imuSamples; }
   void OnDeviceAttached(const lh::DeviceId& id, const std::string&) override { attached.push_back(id); }
   // SessionImpl forwards detach notifications to the transport.
@@ -2661,9 +2663,11 @@ TEST_F(Doorman, WandAnalogTriggerFromQFrames) {
   EXPECT_EQ(sink.inputs[2].second.buttons & 0x01, 0x01);
 }
 
-// A device that had light on this link and then lost it is covered (#219 holds it up to 300 s), not
-// stuck: no rejoin until that hold is over, then one every 330 s, and the dongle is never restarted.
+// With the hold on (300 s here), a device that had light on this link and then lost it is covered
+// (#219), not stuck: no rejoin until the hold and 30 s are over, then one every 330 s, and the dongle
+// is never restarted.
 TEST_F(Doorman, ADeviceCoveredAfterHavingLightWaitsOutTheHoldAndNeverRestartsTheDongle) {
+  sink.holdSeconds = 300;
   Plug("A", L"TESTA");
   Step();
   Connect("A", 0, kA1, 0b11);
@@ -2722,4 +2726,45 @@ TEST_F(Doorman, ADeviceCoveredAfterHavingLightWaitsOutTheHoldAndNeverRestartsThe
   run(t + 16);
   EXPECT_EQ(Sent("A0", 0x33), 3u);
   EXPECT_EQ(sink.CountContaining("(" + Serial(kB1) + "): IMU but no light for 15 s"), 1u);
+}
+
+// With the hold off, the same lit-then-dark device is treated as stuck: it rejoins at 15 s and the
+// dongle restarts 30 s later. (kB2: the restart is once per device per run, and kA1 had its own.)
+TEST_F(Doorman, ADeviceDarkAfterHavingLightWithTheHoldOffRejoinsAndRestartsTheDongle) {
+  Plug("A", L"TESTA");
+  Step();
+  Connect("A", 0, kB2, 0b11);
+  Connect("A", 1, kA2, 0b11);
+  const auto light = [](int slot) {
+    std::vector<uint8_t> f(9, 0x10);
+    f[0] = 'q';
+    return Stream(slot, f);
+  };
+  const auto imu = [](int slot, uint32_t ticks) {
+    std::vector<uint8_t> f(18, 0);
+    f[0] = 'p';
+    std::memcpy(f.data() + 13, &ticks, 4);
+    return Stream(slot, f);
+  };
+  const double t0 = t;
+  uint32_t ticks = 1;
+  const auto run = [&](double until) {
+    for (; t < until; t += 0.1) {
+      ticks += 4800000;
+      Queue("A0", imu(0, ticks));
+      Queue("A1", imu(1, ticks));
+      Queue("A1", light(1));
+      if (t < t0 + 5) Queue("A0", light(0));   // lit for 5 s, then dark
+      Access::Pump(*transport, t);
+    }
+  };
+  run(t0 + 5 + 14);
+  EXPECT_EQ(Sent("A0", 0x33), 0u) << "rejoined before 15 s";
+  run(t0 + 5 + 16);
+  EXPECT_EQ(Sent("A0", 0x33), 1u);
+  EXPECT_EQ(sink.CountContaining("(" + Serial(kB2) + "): IMU but no light for 15 s"), 1u);
+  run(t0 + 5 + 44);
+  EXPECT_EQ(Sent("A0", 0x12), 0u) << "restarted sooner than 30 s after the rejoin";
+  run(t0 + 5 + 47);
+  EXPECT_EQ(Sent("A0", 0x12), 1u);
 }

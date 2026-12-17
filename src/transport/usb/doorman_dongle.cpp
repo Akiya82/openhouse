@@ -1583,11 +1583,11 @@ void DoormanDongle::WatchSilent(int i, double now) {
 // a minute. A rejoin hasn't always been enough (live: controllers dark through two reconnects, back
 // only when the dongle restarted): still dark 30 s after one, the dongle is restarted, once per device
 // per run, since every device on it drops for a moment.
-// That stuck state shows from the start of a link: no light since it (re)joined. A device whose light
-// came on this link and then stopped is covered or put away (#219 holds it up to 300 s), and neither a
-// rejoin nor a restart brings light under a towel; they cut the hold and drop the dongle's other
-// devices. It is made to rejoin only once that longest hold is over (in case its radio did stall), and
-// never restarts the dongle.
+// That stuck state shows from the start of a link: no light since it (re)joined. With the covered hold
+// on (#219), a device whose light came on this link and then stopped is covered or put away, and
+// neither a rejoin nor a restart brings light under a towel; they cut the hold and drop the dongle's
+// other devices, held ones too. It is made to rejoin only once the hold time and 30 s are over (in case
+// its radio did stall), and never restarts the dongle. With the hold off, it rejoins as above.
 // Light mode commands and haptics don't hold this off (sent every few seconds to a dark device in a
 // room with both kinds of stations, they kept it off for good); a feature read does.
 void DoormanDongle::WatchLight(int i, double now) {
@@ -1600,9 +1600,10 @@ void DoormanDongle::WatchLight(int i, double now) {
   for (int k = 0; k < kSlots; ++k)
     if (k != i && slots_[k].active && now - slots_[k].lastLightT < 2) othersLit = true;
   if (!othersLit) return;
-  constexpr double kDarkRejoinS = 330;   // the longest covered hold (300 s), and a margin
-  const bool covered = s.lightOnLink || s.darkRejoined;
-  if (covered && (now - s.lastLightT < kDarkRejoinS || now - s.lightRejoinT < kDarkRejoinS)) return;
+  const double hold = sink_->CoveredHoldSeconds();   // any device's hold, not this one's: a restart drops them all
+  const double wait = hold + 30;                      // the hold, and a margin
+  const bool covered = hold > 0 && (s.lightOnLink || s.darkRejoined);
+  if (covered && (now - s.lastLightT < wait || now - s.lightRejoinT < wait)) return;
   const std::string who = "Doorman Dongle " + serial_ + " slot " + std::to_string(i) +
                           (s.serial.empty() ? std::string() : " (" + s.serial + ")");
   static std::mutex restartedMutex;

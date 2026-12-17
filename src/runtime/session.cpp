@@ -443,6 +443,8 @@ class SessionImpl final : public Session, public InputSinkBase {
   void SetOutputTuning(double positionSmoothing, double rotationSmoothing, bool reportAcceleration) override;
   void SetHoldCovered(bool trackers, bool controllers, double seconds, bool body, bool arms) override;
   void SetDeviceHoldCovered(const std::string& serial, bool hold) override;
+  // No mutex_: the USB reader asks on every pump while a device is dark, and waiting drops HID reports.
+  double CoveredHoldSeconds() const override { return coveredHoldSeconds_; }
   void SetBodyRoles(const std::map<std::string, BodyRole>& roles) override {
     std::lock_guard lock(mutex_);
     bodyRoles_ = roles;
@@ -503,6 +505,7 @@ class SessionImpl final : public Session, public InputSinkBase {
   bool holdCoveredTrackers_ = false, holdCoveredControllers_ = false;  // SetHoldCovered
   std::set<std::string> holdCoveredExcept_;  // settings.json: these aren't (SetDeviceHoldCovered)
   double holdCoveredSeconds_ = 10;
+  std::atomic<double> coveredHoldSeconds_{0};  // holdCoveredSeconds_ with any hold on, else 0 (CoveredHoldSeconds)
   std::set<std::string> slideCoveredDevices_;  // settings.json: these slide on the accelerometer while held (DeviceTracker)
   void ApplyHold(Device& d) const {
     const DeviceRole role = d.info.role;
@@ -2202,6 +2205,7 @@ void SessionImpl::SetHoldCovered(bool trackers, bool controllers, double seconds
   holdCoveredTrackers_ = trackers;
   holdCoveredControllers_ = controllers;
   holdCoveredSeconds_ = seconds;
+  coveredHoldSeconds_ = trackers || controllers ? seconds : 0;
   for (auto& [id, d] : devices_)
     if (d.tracker) ApplyHold(d);
 }

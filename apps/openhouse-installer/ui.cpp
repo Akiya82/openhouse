@@ -522,8 +522,8 @@ TileSpec DoneSpec(bool guided) {
   return {Icon::Check, TR("Done"), guided ? TR("Back to the setup") : TR("Back to the main menu"), Tint::Green};
 }
 
-int DoneTiles(TileSpec first) {
-  TileSpec again{Icon::Refresh, TR("Flash another device"), nullptr, Tint::None};
+int DoneTiles(TileSpec first, const char* again_label = nullptr) {
+  TileSpec again{Icon::Refresh, again_label ? again_label : TR("Flash another device"), nullptr, Tint::None};
   first.outlined = again.outlined = true;
   ImGui::Dummy(ImVec2(0, ImGui::GetFontSize() * 0.4f));
   switch (TileGrid({again, first}, 2, ImGui::GetFontSize() * 64)) {   // the way on at the right
@@ -950,7 +950,7 @@ std::vector<ValveDfuImage> ValveDfuImages(bool doorman, const fs::path& steamvr)
   std::vector<ValveDfuImage> out;
   for (const auto& b : lh::doorman_boards::kBoards) {
     if (std::strcmp(b.bootloader, "valve_serial") != 0) continue;
-    const char* note = b.indexRadio ? TR("For a Valve Index headset's radio. Its other radio stays with SteamVR")
+    const char* note = b.indexRadio ? TR("For a Valve Index headset's radios")
                      : b.tundra     ? TR("For a Tundra Labs SW receiver's radios")
                      : b.nekoSync   ? TR("For radios that came with Valve VR Radio firmware, like a synced NekoVR receiver or a custom Watchman dongle")
                                     : TR("For radios that came with Index HMD firmware, like an Index HMD NekoVR receiver");
@@ -1292,6 +1292,7 @@ void Ui::ShowForTest(const std::string& page) {
   else if (page == "valvedfu-kind") { Go(Page::ValveDfu); valveDfuStep_ = ValveDfuStep::Kind; }
   else if (page == "valvedfu-doorman") { Go(Page::ValveDfu); valveDfuStep_ = ValveDfuStep::Firmware; valveDfuDoorman_ = true; }
   else if (page == "valvedfu-stock") { Go(Page::ValveDfu); valveDfuStep_ = ValveDfuStep::Firmware; valveDfuDoorman_ = false; }
+  else if (page == "pairguide") { inSetupGuide_ = true; Go(Page::PairGuide); }
   else if (page == "wireddone") {    // devices just flashed (nothing written)
     inSetupGuide_ = true;
     Go(Page::RadioWired);
@@ -1428,6 +1429,7 @@ void Ui::Draw(float width, float height) {
     case Page::RadioMenu: RadioMenu(); break;
     case Page::DevicesGuide: DevicesGuidePage(); break;
     case Page::ValveDfu: ValveDfuPage(); break;
+    case Page::PairGuide: PairGuidePage(); break;
     case Page::RadioWired: RadioWiredPage(false); break;
     case Page::RadioWireless: RadioWirelessPage(false); break;
     case Page::RestoreRadioWireless: RadioWirelessPage(true); break;
@@ -2418,6 +2420,44 @@ void Ui::RestoreMenu() {
     case 4: Go(Page::Dongle); indexRestoreOnly_ = true; receiverTundra_ = true; WatchNekoVr(); break;
   }
   Back(Page::Advanced);
+}
+
+// The end of Doorman: how its devices are paired, and what to know from now on.
+void Ui::PairGuidePage() {
+  const float fs = ImGui::GetFontSize();
+  Title(TR("Pairing your devices"));
+  // Side by side: one below the other, the buttons ran off the page.
+  ImGui::BeginTable("##pair", 2, ImGuiTableFlags_SizingStretchSame);
+  ImGui::TableNextColumn();
+  Notice("##pair_how", {{TR("How to pair"), false, true},
+                        {TR("1. Close the installer and start SteamVR")},
+                        {TR("2. In SteamVR, go to Devices > Pair Controller")},
+                        {TR("3. Hold the system button on your tracker or controller until its light blinks blue")},
+                        {TR("4. Wait until it shows up in SteamVR, then pair the next one")},
+                        {TR("You can also pair from the Doorman Dongle Manager with Pair a device. One dongle takes up to 10 devices")}});
+  ImGui::TableNextColumn();
+  Notice("##pair_next", {{TR("What's next"), false, true},
+                         {TR("Your devices only pair with Doorman dongles now. To use them with your old dongles again, restore them from Advanced > Restore Stock Firmware")},
+                         {TR("When openhouse updates, it updates your dongle and devices too. Keep them turned on when it asks")},
+                         {TR("If a device doesn't connect, make sure both the dongle and the device were flashed with Doorman"), true}});
+  ImGui::EndTable();
+  ImGui::Dummy(ImVec2(0, fs * 0.6f));
+  static const fs::path manager = ExeDirectory() / "apps" /
+#ifdef _WIN32
+                                  "doorman-dongle-manager.exe";
+#else
+                                  "doorman-dongle-manager";
+#endif
+  std::error_code ec;
+  if (GreenButton(TR("Finish"), fs * 12)) FinishFlashing();
+  ImGui::SameLine();
+  ImGui::BeginDisabled(!fs::exists(manager, ec));
+  if (BigButton(TR("Open Dongle Manager"), fs * 16)) {
+    ReleaseAllDeviceHandles();
+    StartApp(manager);
+  }
+  ImGui::EndDisabled();
+  Back(Page::DevicesGuide);
 }
 
 // ---- Flash Valve DFU (Advanced) ----
@@ -3522,7 +3562,7 @@ void Ui::DonglePage() {
         const bool next = job_.Ok() && !indexRestore_;
         const TileSpec first = next ? TileSpec{Icon::Next, TR("Go to the next step"), TR("Flash your trackers and controllers"), Tint::Green}
                                     : DoneSpec(inSetupGuide_ && !indexRestore_);
-        switch (DoneTiles(first)) {
+        switch (DoneTiles(first, TR("Flash another dongle"))) {
           case 0:
             if (next) Go(Page::DevicesGuide);
             else if (indexRestore_) Go(Page::Home);
@@ -3569,8 +3609,9 @@ void Ui::RadioWiredPage(bool restore) {
     } else {
       ImGui::TextColored(kBad, TR("Failed: %s"), job_.Error().c_str());
     }
-    switch (DoneTiles(DoneSpec(inSetupGuide_ && !restore))) {
-      case 0: if (restore) Go(Page::Home); else FinishFlashing(); break;
+    // Doorman on the devices: how to pair them is next. A restore only ends here.
+    switch (DoneTiles(restore ? DoneSpec(false) : TileSpec{Icon::Check, TR("Finish installing Doorman"), TR("How to pair your devices"), Tint::Green})) {
+      case 0: Go(restore ? Page::Home : Page::PairGuide); break;
       case 1: Go(restore ? Page::RestoreRadio : Page::RadioWired); break;
     }
     return;
@@ -3676,8 +3717,9 @@ void Ui::RadioWirelessPage(bool restore) {
     } else {
       ImGui::TextColored(kBad, TR("Failed: %s"), job_.Error().c_str());
     }
-    switch (DoneTiles(DoneSpec(inSetupGuide_ && !restore))) {
-      case 0: if (restore) Go(Page::Home); else FinishFlashing(); break;
+    // Doorman on the devices: how to pair them is next. A restore only ends here.
+    switch (DoneTiles(restore ? DoneSpec(false) : TileSpec{Icon::Check, TR("Finish installing Doorman"), TR("How to pair your devices"), Tint::Green})) {
+      case 0: Go(restore ? Page::Home : Page::PairGuide); break;
       case 1: Go(restore ? Page::RestoreRadioWireless : Page::RadioWireless); break;
     }
     return;

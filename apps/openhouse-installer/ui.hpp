@@ -148,7 +148,7 @@ class Ui {
   enum class Page {
     Home, Install, Uninstall, FlashMenu, BaseStation, DoormanMenu, MultiDongleMenu, Dongle, RadioMenu, RadioWired, RadioWireless,
     RestoreMenu, RestoreBase, RestoreRadioMenu, RestoreRadio, RestoreRadioWireless, DeviceType,
-    DongleUpdatePick, DongleUpdate, Advanced, SetupGuide, SelfUpdate, DevicesGuide, ValveDfu
+    DongleUpdatePick, DongleUpdate, Advanced, SetupGuide, SelfUpdate, DevicesGuide, ValveDfu, PairGuide
   };
   void Go(Page page);
   void Header();
@@ -176,6 +176,7 @@ class Ui {
   void MultiDongleMenu();
   void RadioMenu();
   void DevicesGuidePage();   // how to flash the devices, after the dongle: then the wired list
+  void PairGuidePage();      // after the devices: how to pair them, and what comes next
   void ValveDfuPage();       // Advanced: any device in (or with) Valve's bootloader, Doorman or stock firmware on it
   void RestoreMenu();
   void BaseStationPage(bool restore);

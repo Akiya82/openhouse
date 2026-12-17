@@ -1347,3 +1347,41 @@ TEST(LostHold, SteamVrHidesOnlyAfterTheGrace) {
   EXPECT_TRUE(LostPoseValid(true, true, 5.0, 0.0));   // the headset
   EXPECT_TRUE(LostPoseValid(false, false, 5.0, 0.0));  // Monado, WiVRn, or hideLostDevices off
 }
+
+// Wired headsets are found from what the system knows of the USB devices, not by asking them.
+TEST(StockHmd, FindsTheHeadsetAmongUsbDevices) {
+  using lh::openvr::HeadsetIn;
+  using Presence = lh::openvr::StockHmd::Presence;
+  const auto device = [](uint16_t pid, const wchar_t* serial, const wchar_t* product) {
+    lh::usb::HidEntry e;
+    e.vid = 0x28de;
+    e.pid = pid;
+    e.serial = serial;
+    e.product = product;
+    return e;
+  };
+  std::string which;
+  std::vector<std::string> maybe;
+  EXPECT_EQ(HeadsetIn({}, &which, &maybe), Presence::No);
+  // Dongles and a controller on a cable: no headset, nothing to ask.
+  std::vector<lh::usb::HidEntry> devices = {device(0x2101, L"D0NGLE0001", L"Watchman Dongle"), device(0x2102, L"D0NGLE0002-1YX", L"Valve VR Radio"),
+                                            device(0x2300, L"LHR-00000001", L"Valve Index Controller")};
+  EXPECT_EQ(HeadsetIn(devices, &which, &maybe), Presence::No);
+  EXPECT_TRUE(which.empty());
+  EXPECT_TRUE(maybe.empty());
+  // A Beyond calls itself a Tundra Tracker: its config tells. Listed once, however many interfaces it has.
+  devices.push_back(device(0x2300, L"LHR-00000002", L"Tundra Tracker"));
+  devices.push_back(device(0x2300, L"LHR-00000002", L"Tundra Tracker"));
+  EXPECT_EQ(HeadsetIn(devices, &which, &maybe), Presence::Maybe);
+  EXPECT_EQ(which, "28de:2300 Tundra Tracker");
+  EXPECT_EQ(maybe, std::vector<std::string>{"LHR-00000002"});
+  // No name or serial known: still a maybe, with nothing to look up.
+  maybe.clear();
+  EXPECT_EQ(HeadsetIn({device(0x2300, L"", L"")}, nullptr, &maybe), Presence::Maybe);
+  EXPECT_TRUE(maybe.empty());
+  devices.push_back(device(0x2000, L"LHR-00000003", L"Index HMD"));
+  EXPECT_EQ(HeadsetIn(devices, &which, &maybe), Presence::Yes);
+  EXPECT_EQ(which, "28de:2000 Index HMD");
+  EXPECT_EQ(maybe, std::vector<std::string>{"LHR-00000002"});
+  EXPECT_EQ(HeadsetIn(devices, nullptr, nullptr), Presence::Yes);
+}

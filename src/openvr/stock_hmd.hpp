@@ -32,6 +32,8 @@
 
 #include <openvr_driver.h>
 
+#include "headset_usb.hpp"
+
 namespace lh::openvr {
 
 // The same pose with the head offset folded in: qRotation is the head's rotation and vecPosition
@@ -169,7 +171,7 @@ class StockHmd {
   //  * Maybe: a 28de:2300 that isn't a controller. Wired 0x2300 devices name themselves
   //    by hardware family: a Bigscreen Beyond says "Tundra Tracker". Its device config
   //    decides (the session's role from device_class); `maybe` gets their serials.
-  enum class Presence { No, Maybe, Yes };
+  using Presence = HeadsetPresence;
   static Presence HeadsetPresent(std::string* which = nullptr, std::vector<std::string>* maybe = nullptr);
   // A wired 28de:2300 headset (Bigscreen Beyond) the stock driver may open; call before
   // Load. On Linux the stock driver never sees any other lighthouse device: dongles and

@@ -116,6 +116,7 @@ static void reset_now(void)
   wdt_feed();
   NVIC_SystemReset();
 }
+static uint32_t boot_resetreas;        /* RESETREAS at this boot (boot_count clears it) */
 static void boot_count(void)
 {
   if (boot_rec.magic != BOOT_MAGIC || boot_rec.sum != (boot_rec.magic ^ boot_rec.quick_boots)) boot_rec.quick_boots = 0;
@@ -128,6 +129,7 @@ static void boot_count(void)
 #endif
   boot_rec.quick_boots++;
   boot_rec.magic = BOOT_MAGIC; boot_rec.sum = boot_rec.magic ^ boot_rec.quick_boots;
+  boot_resetreas = NRF_POWER->RESETREAS;
   NRF_POWER->RESETREAS = 0xFFFFFFFF;
   if (boot_rec.quick_boots >= 3) safe_mode = 1;
 }
@@ -254,6 +256,26 @@ static uint16_t rq_head, rq_tail;      /* byte ring */
 static uint8_t tx_loaded, tx_used;     /* reply in spi_tx: bytes to clock / ring bytes (0 = none) */
 
 static uint8_t lead0;                  /* Index: 'l' 1 = every reply starts with a 0x00 byte */
+#ifdef DML_IDX
+/* The main MCU (Valve's Index firmware) sets up the radio once, when it starts: '\RESET', 'X', 'l' 1, 'f', 'c', 0x81,
+   and on our 0x82 01 its 0x83 pin setup (the pairing buttons are wired to the radio). It never notices the radio
+   restarting alone (air 'R', a watchdog or lockup): it stayed in 'l' 1 mode, dropped the first byte of every
+   reply and read the op as the length, so no feature read was answered (a config read, the board check), and
+   the 0x83 setup never came again, until the device was turned off. So: lead0 is kept across those restarts,
+   and the radio says 0x82 01 by itself after one, which makes the main MCU send its 0x83 setup again. Its own
+   '\RESET' ends its 'l' 1 mode and it runs the setup itself: then lead0 starts at 0, with nothing said. */
+#define LEAD_MAGIC 0x4C454100u         /* | 1: 'l' 1 | 2: after the main MCU's '\RESET' (quiet) */
+static uint32_t lead_keep __attribute__((section(".noinit")));
+static void reply2(uint8_t op, uint8_t v);
+static void lead_restore(void)
+{
+  const uint32_t soft = POWER_RESETREAS_SREQ_Msk | POWER_RESETREAS_DOG_Msk | POWER_RESETREAS_LOCKUP_Msk;
+  if ((boot_resetreas & soft) && !(boot_resetreas & POWER_RESETREAS_RESETPIN_Msk) && (lead_keep & ~3u) == LEAD_MAGIC) {
+    lead0 = (uint8_t)(lead_keep & 1u);
+    if (!(lead_keep & 2u)) reply2(0x82, 0x01);             /* (queued after lead0: framed as it expects) */
+  } else lead_keep = 0;
+}
+#endif
 static uint16_t rq_used(void) { return (uint16_t)((rq_tail - rq_head) & (RQ_BYTES - 1)); }
 static int reply_push(const uint8_t *f, uint8_t n)          /* f = op + payload */
 {
@@ -581,6 +603,9 @@ static void handle_lpc_frame(const uint8_t *f, uint32_t n)
     reply2(0x20, 2); return;
   }
   case '\\':
+#ifdef DML_IDX
+    if (n >= 6 && memcmp(f, "\\RESET", 6) == 0) lead_keep = LEAD_MAGIC | 2u;   /* its own: out of 'l' 1, it sets up again */
+#endif
     if (n >= 6 && memcmp(f, "\\RESET", 6) == 0) reset_now();
     return;
   case 'O':                                                /* ours: 'O' 'S' = stay in safe mode */
@@ -588,7 +613,7 @@ static void handle_lpc_frame(const uint8_t *f, uint32_t n)
     reply2('O', (uint8_t)(safe_mode | link_safe_request << 1));
     return;
 #ifdef DML_IDX
-  case 'l': reply2('l', n >= 2 ? f[1] : 0); lead0 = n >= 2 && f[1] != 0; return;   /* reply, then switch */
+  case 'l': reply2('l', n >= 2 ? f[1] : 0); lead0 = n >= 2 && f[1] != 0; lead_keep = LEAD_MAGIC | lead0; return;   /* reply, then switch */
   case 0x81: reply2(0x82, 0x01); return;                   /* stock constant (0x9434) */
   case 'u': reply2('u', 0x03); return;                     /* stock constant (radio 1632527453, 0x8ae8): Shiftall's
                                                               FlipVR and EOZ gloves' (Tundra-based) main firmware ask
@@ -2315,6 +2340,9 @@ int main(void)
 #endif
   DG(dg_boot());
   boot_count();
+#ifdef DML_IDX
+  lead_restore();
+#endif
   wdt_start();
   timer_init();
 #ifdef DML_FAKE

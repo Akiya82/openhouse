@@ -319,6 +319,23 @@ def main():
     check('\\RESET -> system reset', r.reset)
     print(f'flash ops: {sum(1 for o in r.flash_ops if o[0] == "e")} erases, {sum(1 for o in r.flash_ops if o[0] == "w")} writes, all inside staging')
     print(f'stack used: {r.max_sp_used} B')
+    if IDX:
+        print("'l' 1 kept across a restart the main MCU didn't hear of; then 0x82 01, so it sends its 0x83 setup again")
+        sy = syms(os.path.join(HERE, '..', 'radio-fw', 'build-idx', 'radio.elf'))
+        for rr, kept, name, lead, says in ((1 << 2, 0x4C454101, 'air R / software reset', True, True),
+                                           (1 << 1, 0x4C454101, 'watchdog', True, True),
+                                           (1 << 2, 0x4C454102, "after the main MCU's own \\RESET", False, False),
+                                           (0, 0x4C454101, 'power-on', False, False), (1 << 0, 0x4C454101, 'reset pin', False, False)):
+            k = Radio(fw); k.w32(sy['lead_keep'], kept); k.w32(0x40000400, rr)
+            k.run(); k.xfer(b'X'); k.run()
+            got = []
+            for _ in range(4):
+                raw = k.xfer_raw(b'\x00'); k.run()
+                o = 1 if raw[0] == 0 else 0
+                if len(raw) <= o or raw[o] in (0, 0xFF): break
+                got.append((o == 1, bytes(raw[o + 1:o + raw[o]])))
+            ok = got and all(g[0] == lead for g in got) and (any(g[1] == b'\x82\x01' for g in got) == says) and any(g[1][:1] == b'X' for g in got)
+            check(f"  {name}: {'in' if lead else 'not in'} 'l' mode, {'says' if says else 'no'} 0x82 01 ({[g[1][:2].hex() for g in got]})", ok)
     print('ALL OK')
 
 if __name__ == '__main__':

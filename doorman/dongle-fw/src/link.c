@@ -71,6 +71,7 @@ typedef struct {
 #define ROLE_F_DEFAULTED 0x02u               /* a NekoVR radio's default (repeater mode off) was applied once */
 #define ROLE_F_LAT_SHIFT 2                   /* bits 2-3: low latency on (nonzero; cmd 0x4A, air 'Q'); 0 as ever */
 #define ROLE_F_LAT_MASK  0x0Cu
+#define ROLE_F_LED_ALWAYS 0x10u              /* keep LED always on (cmd 0x4D): disables 60 s auto-dim */
 typedef struct {
   uint32_t magic, used; uint8_t id[DML_SLOTS][8]; uint32_t names_magic; char name[DML_SLOTS][64];
   uint32_t radios_magic; uint32_t radio[DML_SLOTS];
@@ -176,7 +177,7 @@ static void pairs_load(void)
     if (listed) pairs_dirty = 1;                            /* (an unlisted page is saved below) */
   }
   kx_issued = plist.kx_reserved;                            /* (epochs reserved before a reset are skipped) */
-  r->flags &= ROLE_F_NO_AUTO | ROLE_F_DEFAULTED | ROLE_F_LAT_MASK;
+  r->flags &= ROLE_F_NO_AUTO | ROLE_F_DEFAULTED | ROLE_F_LAT_MASK | ROLE_F_LED_ALWAYS;
   role_defaults(BOARD_NEKO_RADIO);
   /* a repeater without a main (main_base 0) picks one itself */
   for (int k = 0; k < DML_SLOTS; k++) slot_ent[k] = -1;
@@ -2450,6 +2451,10 @@ static void sat_poll(void)
   }
   __enable_irq();
 }
+int link_led_always(void)
+{
+  return (pairs.r.flags & ROLE_F_LED_ALWAYS) != 0;
+}
 int link_led(void)                                          /* for main.c's LED, see link.h */
 {
   if (!role_run) return -1;
@@ -3160,6 +3165,7 @@ int link_cmd(const uint8_t *in, uint8_t *d, uint8_t *st)    /* 0x20..0x3F, 0x43,
     d[0] = pairs.r.role; d[1] = pairs.r.sat_id; put32(d + 2, pairs.r.main_base); put32(d + 6, net_base);
     d[10] = sat_on; d[11] = role_run;
     d[12] = (pairs.r.flags & ROLE_F_NO_AUTO) ? 0 : 1;      /* repeater mode enabled (0x0035+; 0 before: read 0x31) */
+    d[13] = (pairs.r.flags & ROLE_F_LED_ALWAYS) ? 1 : 0;   /* keep LED always on (0x0059+; 0 before) */
     return 1;
   /* a command for repeater [id] (fw 0x0035+): [id][n][n bytes: [cmd][seq][args]] -> [state]; [0xFF] reads:
      [state 0 none / 1 waiting / 2 replied][seq][n][n bytes: the repeater's reply]; [0xFF][offset]: from that byte
@@ -3220,6 +3226,17 @@ int link_cmd(const uint8_t *in, uint8_t *d, uint8_t *st)    /* 0x20..0x3F, 0x43,
       if (in[3] != 0xFF) { tst_dcdc[in[2]] = in[3]; sl[in[2]].tst_ask_ms = 0; }
     }
     memcpy(d, tst_dcdc, DML_SLOTS);
+    return 1;
+  case 0x4D:                                                /* (0x0059+) keep LED always on: [0 auto-dim / 1 always on / 0xFF read] -> [state] */
+    if (in[2] != 0xFF) {
+      if (in[2] > 1) { *st = 2; return 1; }
+      const uint8_t f = in[2] ? (uint8_t)(pairs.r.flags | ROLE_F_LED_ALWAYS) : (uint8_t)(pairs.r.flags & ~ROLE_F_LED_ALWAYS);
+      if (f != pairs.r.flags) {
+        pairs.r.flags = f;
+        pairs_dirty = 1;
+      }
+    }
+    d[0] = (pairs.r.flags & ROLE_F_LED_ALWAYS) ? 1 : 0;
     return 1;
   case 0x4A:                                                /* low latency: [0 off / 1 on, 0xFF keeps] -> state, per slot state */
     if (in[2] != 0xFF) {

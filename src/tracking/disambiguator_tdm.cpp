@@ -1,5 +1,7 @@
 #include "disambiguator_tdm.hpp"
 
+#include "lh/angles.hpp"
+
 #include <algorithm>
 #include <bit>
 #include <cmath>
@@ -35,7 +37,6 @@ constexpr double kSlotRate = 2400.0;                    // 0x1a96d8
 constexpr double kSlot = 0.0004166666666666667;         // 0x1a9b50
 constexpr double kSampleStart = 0.08333333333333333;    // 0x1a9760 (1/12)
 constexpr double kSampleEnd = 0.4166666666666667;       // 0x1a97a0 (5/12)
-constexpr double kTwoPi = 6.283185307179586;            // 0x1a9600
 
 // float round-half-away-from-zero as compiled: (int)(f + copysign(0.49999997f, f))
 int RoundF(float f) { return int(f + std::copysign(0.49999997f, f)); }

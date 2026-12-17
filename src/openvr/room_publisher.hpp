@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "lh/angles.hpp"
 #include "lh/room_shm.h"
 #include <set>
 
@@ -18,9 +19,9 @@ class RoomSettle {
  public:
   static constexpr double kSettleTime = 3.0;     // s without a base moving
   static constexpr double kStill = 0.005;        // m a base may wander meanwhile (a solver glide is slower)
-  static constexpr double kStillRad = 0.15 * 0.017453292519943295;
+  static constexpr double kStillRad = 0.15 * kRadiansPerDegree;
   static constexpr double kNewEpoch = 0.01;      // m: a settled room this different is new
-  static constexpr double kNewEpochRad = 0.3 * 0.017453292519943295;
+  static constexpr double kNewEpochRad = 0.3 * kRadiansPerDegree;
   static constexpr double kMaxSigma = 0.005;     // m
   // A locked base (placed from enough evidence; only its own accelerometer moves it) is
   // as placed as it gets: it counts up to this.

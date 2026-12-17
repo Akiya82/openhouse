@@ -25,6 +25,7 @@
 #include "device_role.hpp"
 #include "device_tracker.hpp"
 #include "index_input.hpp"
+#include "lh/angles.hpp"
 #include "lh/input_sink.hpp"
 #include "runtime/air_experiment.hpp"
 #include "mixed_light.hpp"
@@ -1489,7 +1490,7 @@ void SessionImpl::ApplySolve(const RoomSolveOutput& out) {
     worstMove = std::max(worstMove, (b.worldFromBase.translation() - previous->second.translation()).norm());
     worstTurn = std::max(worstTurn, Eigen::AngleAxisd(previous->second.rotation().transpose() * b.worldFromBase.rotation()).angle());
   }
-  settled = settled && worstMove < 0.003 && worstTurn < 0.15 * M_PI / 180;
+  settled = settled && worstMove < 0.003 && worstTurn < 0.15 * kRadiansPerDegree;
   lastSolved_.clear();
   for (const auto& [serial, b] : out.bases) lastSolved_[serial] = b.worldFromBase;
   solveInterval_ = settled ? std::min(2 * solveInterval_, 4.0) : 1.0;
@@ -1563,9 +1564,9 @@ bool SessionImpl::LightMovedLockedBase(const RoomSolveOutput& out) {
   // Floors: 15 mm, or 1 % of the base's distance (a base 5 m away wanders 3-5 cm between
   // solves: vrchat-01), and 0.75 deg. One relearn from the light per base a minute, so a
   // base it relocks too soon can't cycle.
-  constexpr double kFloor = 0.015, kFloorPerMetre = 0.01, kRotFloor = 0.75 * M_PI / 180, kSigmas = 4;
+  constexpr double kFloor = 0.015, kFloorPerMetre = 0.01, kRotFloor = 0.75 * kRadiansPerDegree, kSigmas = 4;
   constexpr double kCooldown = 60;
-  constexpr double kBigTurn = 3 * M_PI / 180, kGoodFit = 2e-3;  // rad: see the second rule below
+  constexpr double kBigTurn = 3 * kRadiansPerDegree, kGoodFit = 2e-3;  // rad: see the second rule below
   constexpr int kStrikes = 3, kStrikesOneDevice = 5;  // solves in a row (1-4 s apart)
   constexpr double kOneDeviceSpan = 10;              // s of one device's keyframes of the base
   const uint32_t origin = room_.Origin();
@@ -1616,12 +1617,12 @@ bool SessionImpl::LightMovedLockedBase(const RoomSolveOutput& out) {
     // rejected). A base that moved also has its keyframes rejected.
     if ((dp > std::max(floor, kSigmas * sigma) || dr > std::max(kRotFloor, kSigmas * rsigma)) &&
         b.supportingDevices >= needDevices && b.rejected >= 8 && b.rejected * 8 >= b.seen)
-      moved[serial] = {dp * 1e3, dr * 180 / M_PI, b.devices >= 2 ? kStrikes : kStrikesOneDevice};
+      moved[serial] = {dp * 1e3, dr * kDegreesPerRadian, b.devices >= 2 ? kStrikes : kStrikesOneDevice};
     // Turned far more than a solve ever wanders, and fitting well there: moved, rejections or
     // not. With two bases every keyframe sees both, so a wrong one misfits them all alike and
     // none stands out to be rejected (Taco 2026-11-15: 5 deg off, rms 35 mrad, 0 rejected).
     else if (dr > kBigTurn && b.rms < kGoodFit && b.supportingDevices >= needDevices)
-      moved[serial] = {dp * 1e3, dr * 180 / M_PI, b.devices >= 2 ? kStrikes : kStrikesOneDevice};
+      moved[serial] = {dp * 1e3, dr * kDegreesPerRadian, b.devices >= 2 ? kStrikes : kStrikesOneDevice};
   }
   // Every other base off at once (3+ bases): the origin moved, not all of them.
   int farOff = 0;

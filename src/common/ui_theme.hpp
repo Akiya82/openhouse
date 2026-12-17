@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 #include <vector>
 
 namespace lh::ui {
@@ -83,7 +84,7 @@ inline void Arc(ImDrawList* dl, ImVec2 c, float r, float a0, float a1, ImU32 col
 // The ring ends at the top with a gap beside it; the arrowhead's base sits across the ring's end
 // and its tip points sideways into the gap.
 inline void RingArrow(ImDrawList* dl, ImVec2 c, float r, float th, bool clockwise, ImU32 col) {
-  const float pi = 3.14159265f;
+  constexpr float pi = std::numbers::pi_v<float>;
   // clockwise in screen space (y down) = increasing angle
   const float end = 1.5f * pi, start = end - 1.6f * pi;  // ends at the top
   const auto mirror = [&](float a) { return clockwise ? a : pi - a; };
@@ -104,7 +105,7 @@ inline void RingArrow(ImDrawList* dl, ImVec2 c, float r, float th, bool clockwis
 inline void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 c, float s, ImU32 col) {
   const float th = std::max(1.5f, s * 0.08f), h = s / 2;
   const auto P = [&](float x, float y) { return ImVec2(c.x + x * h, c.y + y * h); };
-  const float pi = 3.14159265f;
+  constexpr float pi = std::numbers::pi_v<float>;
   switch (icon) {
     case Icon::Download:
       dl->AddLine(P(0, -0.85f), P(0, 0.0f), col, th);
@@ -118,7 +119,7 @@ inline void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 c, float s, ImU32 col) {
     case Icon::Wrench:
       // A handle down to the lower left, an open jaw up to the upper right.
       dl->AddLine(P(-0.72f, 0.72f), P(0.12f, -0.12f), col, th * 1.7f);
-      dl->PathArcTo(P(0.38f, -0.38f), h * 0.34f, 0.0f, 3.14159265f * 1.5f, 16);
+      dl->PathArcTo(P(0.38f, -0.38f), h * 0.34f, 0.0f, pi * 1.5f, 16);
       dl->PathStroke(col, ImDrawFlags_None, th * 1.5f);
       break;
     case Icon::Restore:

@@ -2,13 +2,13 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 #include <vector>
 
 #include "tracking/disambiguator_sob.hpp"
 
 namespace {
 
-constexpr double kPi = 3.141592653589793;
 
 // One base on channel 1, known up front so its frames flow without OOTX. Revolution k
 // starts at t0 + k * period; each one lights sensor 2k early in the turn (plane 0) and
@@ -106,6 +106,6 @@ TEST(SobDisambiguator, MissedBeamWordDropsTheUnseenRevolutionsHits) {
   for (const auto& f : frames)
     for (const auto& s : f.samples) {
       EXPECT_GE(s.angle, 0.0) << "sensor " << s.sensor << " in the frame at " << f.syncTime;
-      EXPECT_LT(s.angle, 2 * kPi) << "sensor " << s.sensor << " in the frame at " << f.syncTime;
+      EXPECT_LT(s.angle, 2 * std::numbers::pi) << "sensor " << s.sensor << " in the frame at " << f.syncTime;
     }
 }

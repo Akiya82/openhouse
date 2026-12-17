@@ -2,6 +2,8 @@
 #include <cstdlib>
 #include "report_parser.hpp"
 
+#include "lh/angles.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -17,8 +19,8 @@ constexpr double kHalfTick = 1.0 / 96e6;   // 0x1a97b8
 constexpr double kAccelScale[4] = {
     2.0 * 9.80665 / 32768.0, 4.0 * 9.80665 / 32768.0, 8.0 * 9.80665 / 32768.0, 16.0 * 9.80665 / 32768.0};
 constexpr double kGyroScale[4] = {
-    250.0 * M_PI / 180.0 / 32768.0, 500.0 * M_PI / 180.0 / 32768.0, 1000.0 * M_PI / 180.0 / 32768.0,
-    2000.0 * M_PI / 180.0 / 32768.0};
+    250.0 * kRadiansPerDegree / 32768.0, 500.0 * kRadiansPerDegree / 32768.0, 1000.0 * kRadiansPerDegree / 32768.0,
+    2000.0 * kRadiansPerDegree / 32768.0};
 
 // LH1 sync-like pulse window and rate limit (0x1a9bb8, 0x1a97f0, 0x1a9768).
 constexpr double kSyncWidthMin = 23.0 / 48000.0;

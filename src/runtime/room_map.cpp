@@ -1,4 +1,5 @@
 #include "room_map.hpp"
+#include "lh/angles.hpp"
 #include "platform/platform.hpp"
 
 #include <cstdlib>
@@ -460,7 +461,7 @@ bool RoomMap::LevelOrigin(Room& room, RoomBase& origin, const BaseDynamicState& 
   // Below this the base's accelerometer is not better than the stored level: Valve's
   // accelerometers are off by a few degrees (live: 2.6 deg, undone by the devices'
   // own gravity a second later, a 17 cm jump of every device). Gross moves only.
-  constexpr double kStaleRad = 8.0 * 0.017453292519943295;
+  constexpr double kStaleRad = 8.0 * kRadiansPerDegree;
   const int resetCount = dynamic.sysUnlockCount;
   if (origin.resetCount && *origin.resetCount != resetCount) {  // power cycled: see OnBaseSeen
     for (auto& [s, b] : room.bases)
@@ -478,7 +479,7 @@ bool RoomMap::LevelOrigin(Room& room, RoomBase& origin, const BaseDynamicState& 
   // flew between bases). The stored room is kept, unused.
   char text[200];
   std::snprintf(text, sizeof text, "Room %s is stale: origin %08X turned %.1f deg since it was saved; learning a new room",
-                room.id.c_str(), origin.serial, off * 57.29577951308232);
+                room.id.c_str(), origin.serial, off * kDegreesPerRadian);
   Log(text);
   return true;
 }
@@ -548,7 +549,7 @@ bool RoomMap::EstablishOrigin(uint32_t serial, const std::array<double, 2>& tilt
   room->bases[serial] = base;
   char text[160];
   std::snprintf(text, sizeof text, "Setting %08X as the origin of room %s (pitch %.2f deg roll %.2f deg)", serial,
-                room->id.c_str(), tilt[0] * 57.29577951308232, tilt[1] * 57.29577951308232);
+                room->id.c_str(), tilt[0] * kDegreesPerRadian, tilt[1] * kDegreesPerRadian);
   Log(text);
   Changed();
   return true;
@@ -621,7 +622,7 @@ void RoomMap::Observe(const std::string& device, uint32_t primary, uint32_t alt,
     if (++target->inconsistent >= 10) {
       char text[200];
       std::snprintf(text, sizeof text, "Base %08X disagrees with the room map by %.0fmm / %.1f deg; relearning it (solver re-solves it)",
-                    target->serial, dp * 1000, dr * 57.29577951308232);
+                    target->serial, dp * 1000, dr * kDegreesPerRadian);
       Log(text);
       // One device's filter (a drifting or occluded one: live, a headset 4-5 deg off)
       // must not rewrite the room on its own: the base stays, uncertain, and the
@@ -673,15 +674,15 @@ uint32_t RoomMap::Origin() const {
 
 namespace {
 constexpr double kMoveFloor = 0.05;                     // m: closer than this is never a move
-constexpr double kMoveRotFloor = 0.5 * 0.017453292519943295;
+constexpr double kMoveRotFloor = 0.5 * kRadiansPerDegree;
 constexpr double kMoveSigmas = 5.0;
 constexpr double kRelearnVariance = 3 * 0.02 * 0.02;    // a solve this confident re-places a bumped base
-constexpr double kBumpRad = 1.2 * 0.017453292519943295; // accelerometer turn: 2-3 counts of its 1/127
+constexpr double kBumpRad = 1.2 * kRadiansPerDegree; // accelerometer turn: 2-3 counts of its 1/127
 // Against the gravity saved by an earlier session: the reference followed the base's thermal drift
 // while it ran warm, and a base just woken from standby reads cold. A 1.3 deg difference on the first
 // frames re-learned a base at every first start (back after a SteamVR restart); a base moved while
 // nothing ran turns far more.
-constexpr double kBumpSavedRad = 2.5 * 0.017453292519943295;
+constexpr double kBumpSavedRad = 2.5 * kRadiansPerDegree;
 }  // namespace
 
 bool RoomMap::FarOff(uint32_t serial, const Eigen::Isometry3d& pose, double pv, double rv) const {
@@ -703,7 +704,7 @@ void RoomMap::CheckAccel(uint32_t serial, const BaseDynamicState& dynamic, const
   if (dynamic.cached || up.norm() < 0.5) return;  // a recalled frame: an earlier session's gravity
   AccelTrack& a = accel_[serial];
   const Eigen::Vector3d u = up.normalized();
-  auto deg = [](double rad) { return rad * 57.29577951308232; };
+  auto deg = [](double rad) { return rad * kDegreesPerRadian; };
   if (!a.has) {
     // Against the saved gravity first: a base moved while nothing ran is bumped on its
     // first live frames (twice running, as any bump).
@@ -808,7 +809,7 @@ void RoomMap::ApplyOriginSolved(const Eigen::Isometry3d& pose, double pv, int ke
     const double dr = Eigen::AngleAxisd(b.worldFromBase.rotation().transpose() * pose.rotation()).angle();
     char text[200];
     std::snprintf(text, sizeof text, "Room solver: origin base %08X re-placed after a bump: %.1f mm, %.2f deg (%d keyframes, sigma %.1f mm)",
-                  serial, dp * 1000, dr * 57.29577951308232, keyframes, std::sqrt(pv / 3) * 1000);
+                  serial, dp * 1000, dr * kDegreesPerRadian, keyframes, std::sqrt(pv / 3) * 1000);
     Log(text);
     b.worldFromBase = pose;
     keptGravity_.erase(serial);
@@ -895,7 +896,7 @@ void RoomMap::ApplySolved(uint32_t serial, const Eigen::Isometry3d& pose, double
   // again at once and the next knock followed.
   if (b.relearn && pv < kRelearnVariance && keyframes >= 40 && (devices >= 2 || keyframes >= 80)) {
     std::snprintf(text, sizeof text, "Room solver: base %08X re-placed after a bump: %.1f mm, %.2f deg (%d keyframes, sigma %.1f mm)",
-                  serial, dp * 1000, dr * 57.29577951308232, keyframes, std::sqrt(pv / 3) * 1000);
+                  serial, dp * 1000, dr * kDegreesPerRadian, keyframes, std::sqrt(pv / 3) * 1000);
     Log(text);
     b.worldFromBase = pose;
     solvedTarget_.erase(serial);
@@ -919,7 +920,7 @@ void RoomMap::ApplySolved(uint32_t serial, const Eigen::Isometry3d& pose, double
     // a step moves every device on this base at once (live: a 10 cm head shift).
     const bool knock = dp > 0.20 || dr > 0.0523599;
     std::snprintf(text, sizeof text, "Room solver: base %08X moved by %.1f mm, %.2f deg (%d keyframes, rms %.0f urad, sigma %.1f mm)%s",
-                  serial, dp * 1000, dr * 57.29577951308232, keyframes, rms * 1e6, std::sqrt(pv / 3) * 1000,
+                  serial, dp * 1000, dr * kDegreesPerRadian, keyframes, rms * 1e6, std::sqrt(pv / 3) * 1000,
                   knock ? "" : "; gliding there");
     Log(text);
     keptGravity_.erase(serial);
@@ -975,7 +976,7 @@ void RoomMap::ApplySolved(uint32_t serial, const Eigen::Isometry3d& pose, double
 // correction is never a step. A 1 deg step of the whole room moves a hand 5 m from
 // the origin by 9 cm in one frame; the live session did that mid-game.
 void RoomMap::Advance(double time) {
-  constexpr double kMetersPerSecond = 0.02, kRadiansPerSecond = 0.5 * 0.017453292519943295;
+  constexpr double kMetersPerSecond = 0.02, kRadiansPerSecond = 0.5 * kRadiansPerDegree;
   const double dt = std::isfinite(time - advanceTime_) ? std::clamp(time - advanceTime_, 0.0, 0.1) : 0.0;  // first call: NaN
   advanceTime_ = time;
   Room* room = ActiveRoom();
@@ -999,7 +1000,7 @@ void RoomMap::Advance(double time) {
 // the next estimate differed by 0.4-2.8 deg. Settled: no new level for kQuiet seconds, and none
 // still gliding in. A stored room that isn't re-levelled when it loads is settled at once.
 bool RoomMap::LevelSettled() const {
-  constexpr double kApplied = 0.05 * 0.017453292519943295;
+  constexpr double kApplied = 0.05 * kRadiansPerDegree;
   const Room* room = Active();
   if (!room) return false;
   for (const auto& [serial, b] : room->bases) {
@@ -1011,7 +1012,7 @@ bool RoomMap::LevelSettled() const {
 }
 
 bool RoomMap::RefineOriginTilt(uint32_t serial, const std::array<double, 2>& tilt, double tiltVariance, double time) {
-  constexpr double kLevelSlew = 0.05 * 0.017453292519943295, kFirstLevelSlew = 2.0 * 0.017453292519943295;  // rad/s
+  constexpr double kLevelSlew = 0.05 * kRadiansPerDegree, kFirstLevelSlew = 2.0 * kRadiansPerDegree;  // rad/s
   Room* room = ActiveRoom();
   if (!room || frozen_ || Conflicted(serial)) return false;
   auto found = room->bases.find(serial);
@@ -1030,12 +1031,12 @@ bool RoomMap::RefineOriginTilt(uint32_t serial, const std::array<double, 2>& til
   // estimate, as a device's first level was given before, and smaller with more.
   constexpr double kSampleVariance = 0.25 * 0.25 * 3.046174197867086e-4;
   constexpr int kMaxSamples = 200;
-  constexpr double kNewLevel = 0.2 * 0.017453292519943295;
+  constexpr double kNewLevel = 0.2 * kRadiansPerDegree;
   // Far from the level, an estimate is wrong, whatever it claims: in fast swings and spins estimates 15-25
   // deg off passed as converged, and even at 1/31 weight each tilted a stored room by 0.5-0.8 deg. Devices
   // that are fine disagree by 2-3 deg at most; a level from the origin's accelerometer alone can be 4-5 deg
   // off, so a level still being learned takes more.
-  constexpr double kOutlierSettled = 3.0 * 0.017453292519943295, kOutlierLearning = 8.0 * 0.017453292519943295;
+  constexpr double kOutlierSettled = 3.0 * kRadiansPerDegree, kOutlierLearning = 8.0 * kRadiansPerDegree;
   const Eigen::Vector3d upNow = origin.worldFromBase.rotation().transpose() * Eigen::Vector3d::UnitY();
   const Eigen::Vector3d upEstimate = Leveling(tilt[0], tilt[1], 0).transpose() * Eigen::Vector3d::UnitY();
   const double off = std::acos(std::clamp((levelUp_ ? *levelUp_ : upNow).dot(upEstimate), -1.0, 1.0));
@@ -1063,13 +1064,13 @@ bool RoomMap::RefineOriginTilt(uint32_t serial, const std::array<double, 2>& til
                                       : Eigen::AngleAxisd(next * origin.worldFromBase.rotation().transpose()).angle();
     // Under kApplyMin from the room's level, nothing to turn: the average goes on in levelUp_, and the bases
     // aren't touched (turning them by thousandths of a degree changed tracking in replays).
-    constexpr double kApplyMin = 0.05 * 0.017453292519943295;
+    constexpr double kApplyMin = 0.05 * kRadiansPerDegree;
     if (levelTarget_ || moved >= kApplyMin || origin.levelSamples < kSettledSamples) levelTarget_ = next;
     if (moved > kNewLevel) {
       levelTargetAt_ = advanceTime_;
       char text[200];
       std::snprintf(text, sizeof text, "Re-levelling room %s from %08X tilt by %.2f deg (%d estimates)%s", room->id.c_str(), serial,
-                    moved * 57.29577951308232, n, levelled_ ? " (gradually)" : "");
+                    moved * kDegreesPerRadian, n, levelled_ ? " (gradually)" : "");
       Log(text);
     }
   }

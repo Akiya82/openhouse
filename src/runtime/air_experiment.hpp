@@ -21,6 +21,7 @@
 #include <string>
 #include <vector>
 
+#include "lh/angles.hpp"
 #include "lh/types.hpp"
 #include "tracking/disambiguator_sob.hpp"
 
@@ -64,7 +65,7 @@ class AirExperiment {
     Dev& d = At(id);
     ImuSample s = in;
     if (imuQ_ > 0) {   // keep the raw integers' top bits only (at the accounting range)
-      const double qa = (8 * 9.80665 / 32768) * (1 << imuQ_), qg = (2000 * M_PI / 180 / 32768) * (1 << imuQ_);
+      const double qa = (8 * 9.80665 / 32768) * (1 << imuQ_), qg = (2000 * kRadiansPerDegree / 32768) * (1 << imuQ_);
       for (int k = 0; k < 3; ++k) { s.accel[k] = std::round(s.accel[k] / qa) * qa; s.gyro[k] = std::round(s.gyro[k] / qg) * qg; }
     }
     Seen(d, s.time);
@@ -190,7 +191,7 @@ class AirExperiment {
     f[0] = 'p';
     for (int k = 0; k < 3; ++k) {
       const int a = std::clamp(int(std::lround(s.accel[k] / (8 * 9.80665 / 32768))), -32768, 32767);
-      const int g = std::clamp(int(std::lround(s.gyro[k] / (2000 * M_PI / 180 / 32768))), -32768, 32767);
+      const int g = std::clamp(int(std::lround(s.gyro[k] / (2000 * kRadiansPerDegree / 32768))), -32768, 32767);
       dmc_w16(f + 1 + 2 * k, uint16_t(int16_t(a)));
       dmc_w16(f + 7 + 2 * k, uint16_t(int16_t(g)));
     }

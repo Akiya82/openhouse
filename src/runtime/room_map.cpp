@@ -435,7 +435,9 @@ void RoomMap::OnBaseSeen(const BaseConfig& config, const BaseDynamicState& dynam
 void RoomMap::OnBaseLight(uint32_t serial) {
   const double now = HostNow();
   lastLight_[serial] = now;
-  if (active_ < 0 || Conflicted(serial) || rooms_[size_t(active_)].bases.contains(serial)) return;
+  // A room with no bases yet was just made in place of a stale one, whose bases these are: switching would go
+  // straight back to the stale room.
+  if (active_ < 0 || Conflicted(serial) || rooms_[size_t(active_)].bases.empty() || rooms_[size_t(active_)].bases.contains(serial)) return;
   if (now - lightChoiceAt_ < kLightChoiceEvery) return;
   lightChoiceAt_ = now;
   SwitchRoomFor(serial, now);

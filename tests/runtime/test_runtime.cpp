@@ -1470,6 +1470,29 @@ TEST(RoomMap, MovesToTheOtherRoomOnceTheFirstRoomsLightIsGone) {
   std::filesystem::remove(a);
 }
 
+// A stored room whose origin was turned is replaced by a new one, empty until its origin is placed. The next light
+// of the same base went straight back to the stale room.
+TEST(RoomMap, LightDoesNotGoBackToAStaleRoom) {
+  RoomMap::SetClockForTest(&TestClock);
+  const auto a = WriteTwoRooms();
+  testNow += 10;  // rooms are named by the time they were made
+  RoomMap room;
+  ASSERT_TRUE(room.Load(a));
+  BaseDynamicState turned;
+  turned.accelDir = {1, 0, 0};  // on its side: the stored room has it upright
+  room.OnBaseSeen(Config(0x11), turned);
+  ASSERT_NE(room.Active(), nullptr);
+  const std::string fresh = room.Active()->id;
+  ASSERT_TRUE(room.Active()->bases.empty()) << "the stored room was kept";
+  room.OnBaseLight(0x11);
+  EXPECT_EQ(room.Active()->id, fresh);
+  room.EstablishOrigin(0x11, {0.0, 0.0}, 1e-6);
+  room.OnBaseLight(0x11);
+  EXPECT_EQ(room.Active()->id, fresh);
+  RoomMap::SetClockForTest(nullptr);
+  std::filesystem::remove(a);
+}
+
 struct ReplayResult {
   std::vector<SessionEvent> events;
   std::map<std::string, int> valid, total;

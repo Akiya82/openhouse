@@ -150,7 +150,12 @@ controller rebooted.
   Then `[dc/dc 0/1]`, the same as testing switch `DML_TST_DCDC` (0x10, air `q`); the reply's [12] says whether DC/DC
   is on. The dongle's setting wins: it puts back its own (the 0x10 switch, or the slot's from dongle cmd 0x4C) when a
   radio changes it, and at every rejoin. DC/DC starts off at every boot and is refused for the boot after a watchdog
-  or lockup reset (`crash_boot`); a reset of any kind is back on the LDO.
+  or lockup reset (`crash_boot`); a reset of any kind is back on the LDO. Only a board known to have its inductors
+  takes it (`board_dcdc`: Index controllers 0x11xxxx09, VIVE Tracker 3.0 0x84020109; others with this image, e.g.
+  the VIVE Tracker 2018 or a Tundra, aren't known to): the radio asks its main MCU for feature 0x05 (hardware id at
+  [41]) every second until it answers (every 10 s after 5 minutes), keeps that answer to itself, and once joined sends the
+  dongle an unasked air `q` so it sends the switch again (one sent before the join is dropped when the link starts). Feature reads go unanswered after a radio-only restart
+  (air `R`) while the radio has lost the main MCU's `l` 1 (lead0 0): then the converter stays off.
 * On by default from 0x6A00003C (rx sleep 1, cpu sleep 3; nRF51 build off): 0x6A00003B ran 2 h 21 m with four dongles
   in step and ten radios, no drops (loss 6.1 % median vs 4.6 % sleep-off on another day, mostly one Wi-Fi channel).
   It was off by default in 0x6A00003A/3B (0x6A00003B: the CPU sleep fixes; a new number so radios on an earlier

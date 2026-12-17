@@ -24,6 +24,19 @@ are trackers (including an Index controller used on your hip). Either hand may
 be omitted; an empty object makes all controllers trackers. Remove `controllers`
 to restore automatic device-config roles. Other settings in this file are preserved.
 
+`ignoreUpdates` (bool, default false): the master switch over update machinery. On:
+
+- leave Doorman dongle and device radio firmware as it is. The driver stops treating a dongle/radio on a
+  different firmware version as outdated (`DongleOutdated` / `RadioOutdated` in `transport/usb/doorman_dongle.cpp`
+  return false), so no "not this openhouse's" warnings are logged, no automatic update or updater window starts,
+  and openhouse-overlay's firmware check (which reads the same `firmwareOld`/`radioOld` state) has nothing to
+  prompt about;
+- no release update check: openhouse-overlay's `UpdateCheck` (About page) and `driver_check.cpp`'s
+  `NewerRelease()` both skip (their `IgnoreUpdates()` in `update_check.cpp` reads this same settings.json key).
+
+openhouse-overlay's Settings page has the toggle ("Ignore update warnings"); the driver's `set` command accepts
+the key like the others and exposes it in the applied settings (`applied_`).
+
 ```
 cmake --build build -j16
 scripts/build-linux.sh                # release build + package (dist/openhouse-driver/)

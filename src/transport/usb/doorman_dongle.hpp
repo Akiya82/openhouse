@@ -61,6 +61,10 @@ int DoormanInterfaceCount(unsigned short firmware);   // from the USB bcdDevice
 // Older than the firmware this driver was built with (doorman/common/doorman_versions.h).
 bool DongleOutdated(int firmware);
 bool RadioOutdated(uint32_t radio);
+// settings.json "ignoreUpdates": firmware that isn't this build's is not treated as outdated — no warnings
+// and no automatic update. Any thread; driver_lighthouse.cpp ApplyTuning sets it.
+void SetIgnoreUpdates(bool on);
+bool IgnoreUpdates();
 // Where the radio images for over-the-air updates are (a package's firmwares/radio); "" none. Any thread.
 void SetRadioImageDirectory(const std::string& dir);
 // The image for a radio's family from there (nullptr: none, *error why).

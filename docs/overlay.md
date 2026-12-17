@@ -31,7 +31,9 @@ Details for each device: its state, battery, position and speed, and which base 
 
 Trackers can also be **named** here (for example _Waist_, _Left foot_): **Rename tracker** asks for a name, which openhouse keeps by the tracker's hardware serial so it follows that tracker across reconnects and restarts, and **Clear name** goes back to the default label. In the SteamVR dashboard the name is typed on SteamVR's own keyboard; in the desktop window it's an ordinary text box. SteamVR itself keeps identifying the tracker by its serial.
 
-**Body role** picks what a tracker is worn on (chest, waist, an elbow, hand, knee or foot) for **Move covered body** and **Move covered arms**. It's saved by the tracker's serial in `tracker_roles.json`, so it works without SteamVR (Monado, WiVRn) and follows the tracker when you swap one. **Auto** takes SteamVR's tracker role, else Standable's. A role set here for another connected tracker is greyed out; if two have the same role from before, the one connected first keeps it and the other says _Not used_.
+**Keep when covered** turns the covered hold off for one device (it's greyed out while its group's **Keep covered** setting is off); a device being held shows _Held (covered), N s_ with the seconds it has left. See [Configuration](configuration.md#settingsjson).
+
+**Body role** picks what a tracker is worn on (chest, waist, an elbow, hand, knee or foot) for **Move covered body** and **Move covered arms**. It's saved by the tracker's serial in `tracker_roles.json`, so it works without SteamVR (Monado, WiVRn) and follows the tracker when you swap one. **Auto** takes SteamVR's tracker role, else Standable's. A role set here for another connected tracker is greyed out; if two have the same role from before, the one connected first keeps it (both at once: the lower serial) and the other says _Not used_.
 
 <img src="../images/overlay-devices.png" alt="Devices" width="720">
 
@@ -71,6 +73,12 @@ When the view follows SteamVR's Room Setup (under SteamVR, or Monado/WiVRn with 
 
 - **Position / Rotation smoothing**: how long a tracking correction takes to show up, 60 ms by default. Lower means less delay, but small corrections can show up as tiny jumps. 0 turns it off
 - **Acceleration prediction**: helps SteamVR predict where your controllers will be during fast motion. On by default
+- **Keep covered trackers**: a tracker under a blanket stays in place and keeps turning instead of dropping out. Off by default, see [Configuration](configuration.md#settingsjson)
+- **Keep covered controllers**: the same for controllers. Off by default
+- **Keep them for**: how long a covered device is kept, 10 s by default. Longer covers drift more
+- **Move covered body**: a covered chest, waist, knee or foot tracker swings around the joint above it. Needs body roles (Devices page). Off by default
+- **Move covered arms**: a covered elbow, wrist tracker or controller swings around the joint above it. Off by default
+- **Your height**: sizes a covered body's neck, shoulders and arms. Measured when you stand up straight in VR, or taken from Standable
 - **Mixed basestations**: using 1.0 and 2.0 base stations in one room. Experimental and off by default, see [Base stations](basestations.md#mixed-10-and-20-base-stations-experimental)
 - **Use SteamVR's rooms**: keeps openhouse in step with SteamVR's own room files, so Room Setup isn't asked for on every start. See [Configuration](configuration.md#use-steamvrs-rooms)
 

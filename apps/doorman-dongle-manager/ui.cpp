@@ -699,12 +699,16 @@ void Ui::StatusBar() {
 
   {
     const float gap = ImGui::GetStyle().ItemSpacing.x;
-    const char* instLabel = TR("Open Installer");
+    const char* instLabel = TR("Open openhouse installer");
     const float instW = installer.empty() ? 0 : (ImGui::CalcTextSize(instLabel).x + ImGui::GetStyle().FramePadding.x * 2 + gap);
     const float w = instW + lh::ui::LanguageComboWidth() + (drawScale_ ? gap + lh::ui::ScaleComboWidth() : 0);
     ImGui::SameLine(std::max(ImGui::GetCursorPosX(), ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x - w));
     if (!installer.empty()) {
-      if (ImGui::Button(instLabel)) {
+      ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.18f, 0.36f, 0.62f, 1));
+      ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.24f, 0.44f, 0.74f, 1));
+      const bool open = ImGui::Button(instLabel);
+      ImGui::PopStyleColor(2);
+      if (open) {
 #ifdef _WIN32
         const fs::path exe = installer;
         std::thread([exe] {

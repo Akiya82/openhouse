@@ -59,6 +59,16 @@ inline std::mutex g_deviceMutex;
 
 // Runs `look` every `seconds` on a thread, keeping the latest result. Stop() doesn't wait for a
 // look in progress (a wireless scan can take seconds): it finishes on its own, under g_deviceMutex.
+// A device Flash Valve DFU can flash: a radio on Valve's firmware, one in Valve's bootloader, or a Doorman build
+// for that bootloader (it goes in by itself).
+struct ValveDfuDevice {
+  std::string serial;
+  std::string what;         // what runs on it now
+  std::string where;        // a NekoVR or Tundra receiver's radio: which ("" none)
+  bool doorman = false;
+  DoormanDongleInfo dongle; // doorman: how it goes into the bootloader
+};
+
 template <class T>
 class Watcher {
  public:
@@ -138,7 +148,7 @@ class Ui {
   enum class Page {
     Home, Install, Uninstall, FlashMenu, BaseStation, DoormanMenu, MultiDongleMenu, Dongle, RadioMenu, RadioWired, RadioWireless,
     RestoreMenu, RestoreBase, RestoreRadioMenu, RestoreRadio, RestoreRadioWireless, DeviceType,
-    DongleUpdatePick, DongleUpdate, Advanced, SetupGuide, SelfUpdate
+    DongleUpdatePick, DongleUpdate, Advanced, SetupGuide, SelfUpdate, DevicesGuide, ValveDfu
   };
   void Go(Page page);
   void Header();
@@ -165,6 +175,8 @@ class Ui {
   void DoormanMenu();
   void MultiDongleMenu();
   void RadioMenu();
+  void DevicesGuidePage();   // how to flash the devices, after the dongle: then the wired list
+  void ValveDfuPage();       // Advanced: any device in (or with) Valve's bootloader, Doorman or stock firmware on it
   void RestoreMenu();
   void BaseStationPage(bool restore);
   void DonglePage();
@@ -175,10 +187,11 @@ class Ui {
   void DongleUpdatePick();
   void AdvancedPage();
   void SetupGuidePage();
+  void FinishFlashing();   // done: back to the guided setup's choice, or Home
   void StartGuide();   // the guided setup from its first page (Home's button; first run opens it by itself)
-  // A confirmation tick. In the guided setup it can be ticked only after 5 s on the page, with the seconds left
-  // beside it, so the warning above it gets read.
-  bool Accept(const char* label, bool* value);
+  // A confirmation tick. In the guided setup (or with wait) it can be ticked only after 5 s on the page, with the
+  // seconds left beside it, so the warning above it gets read.
+  bool Accept(const char* label, bool* value, bool wait = false);
   std::map<std::string, double> acceptShown_;   // label -> when it was first drawn on this page (Go clears it)
   void DongleUpdatePage();
   void StartDongleUpdate(const std::vector<DongleSlot>& slots);
@@ -259,6 +272,13 @@ class Ui {
   void StartDongleFlash(std::function<bool(Job&)> work);
   Watcher<DongleSeen> dongleSeen_;
   std::string dongleResult_;
+
+  // Flash Valve DFU (Advanced): warning, the devices, Doorman or stock, which firmware, flashing.
+  enum class ValveDfuStep { Warning, Pick, Kind, Firmware, Flashing } valveDfuStep_ = ValveDfuStep::Warning;
+  bool valveDfuDoorman_ = true;            // Flash Doorman (else the stock firmwares)
+  Watcher<std::vector<ValveDfuDevice>> valveDfu_;
+  std::vector<ValveDfuDevice> valveDfuPicked_;
+  int valveDfuImage_ = -1;                 // the firmware asked about (its confirm popup)
 
   // Radio flows
   enum class RadioStep { Choose, Flashing, Done } radioStep_ = RadioStep::Choose;

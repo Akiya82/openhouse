@@ -20,6 +20,7 @@
 #include "common/crash_log.hpp"
 #include "common/desktop_identity.hpp"
 #include "common/ui_fonts.hpp"
+#include "common/ui_sharp_text.hpp"
 #include "common/ui_scale.hpp"
 #include "logo_rgba.h"
 #include "system.hpp"
@@ -89,6 +90,7 @@ int Run(const std::string& mode) {
   GLFWimage icon{openhouse::overlay::kLogoSize, openhouse::overlay::kLogoSize, iconPixels.data()};
   glfwSetWindowIcon(window, 1, &icon);
   ImGui::CreateContext();
+  lh::ui::SharpTextSetUp();
   lh::ui::AppFonts fonts;
   Ui::SetUpImGui(activeScale);
   ImGui_ImplGlfw_InitForOpenGL(window, true);
@@ -143,6 +145,7 @@ int Run(const std::string& mode) {
       glClearColor(0.067f, 0.075f, 0.098f, 1);
       glClear(GL_COLOR_BUFFER_BIT);
       ImGui_ImplOpenGL2_RenderDrawData(ImGui::GetDrawData());
+      lh::ui::SharpText();
       static const int kSnapFrame = std::getenv("OPENHOUSE_INSTALLER_SNAPSHOT_FRAMES") ? std::atoi(std::getenv("OPENHOUSE_INSTALLER_SNAPSHOT_FRAMES")) : 60;
       if (snapshot && ++frame == kSnapFrame) {
         std::vector<unsigned char> rgb(size_t(w) * h * 3);

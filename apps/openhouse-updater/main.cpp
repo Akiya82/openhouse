@@ -33,6 +33,7 @@
 #include "common/crash_log.hpp"
 #include "common/desktop_identity.hpp"
 #include "common/ui_fonts.hpp"
+#include "common/ui_sharp_text.hpp"
 #include "common/ui_scale.hpp"
 #include "logo_rgba.h"
 #include "platform/platform.hpp"
@@ -145,6 +146,7 @@ int main(int argc, char** argv) {
   GLFWimage icon{openhouse::overlay::kLogoSize, openhouse::overlay::kLogoSize, iconPixels.data()};
   glfwSetWindowIcon(window, 1, &icon);
   ImGui::CreateContext();
+  lh::ui::SharpTextSetUp();
   lh::ui::AppFonts fonts;
   openhouse::updater::Ui::SetUpImGui(activeScale);
   ImGui_ImplGlfw_InitForOpenGL(window, true);
@@ -214,6 +216,7 @@ int main(int argc, char** argv) {
       glClearColor(0.067f, 0.075f, 0.098f, 1);
       glClear(GL_COLOR_BUFFER_BIT);
       ImGui_ImplOpenGL2_RenderDrawData(ImGui::GetDrawData());
+      lh::ui::SharpText();
       if (SnapshotDue(++frame, w, h)) break;
       glfwSwapBuffers(window);
     }

@@ -24,27 +24,27 @@ msgstr "新固件校验失败"
 
 #: apps/doorman-dongle-manager/ui.cpp:149
 #: apps/openhouse-overlay/ui.cpp:170
-#: apps/openhouse-overlay/ui.cpp:1144
+#: apps/openhouse-overlay/ui.cpp:1155
 msgid "Yes"
 msgstr "是"
 
 #: apps/doorman-dongle-manager/ui.cpp:163
-#: apps/doorman-dongle-manager/ui.cpp:815
-#: apps/openhouse-installer/ui.cpp:1434
-#: apps/openhouse-installer/ui.cpp:2943
+#: apps/doorman-dongle-manager/ui.cpp:819
+#: apps/openhouse-installer/ui.cpp:1565
+#: apps/openhouse-installer/ui.cpp:2567
 msgid "Cancel"
 msgstr "取消"
 
 #: apps/doorman-dongle-manager/ui.cpp:374
 #: apps/doorman-dongle-manager/ui.cpp:548
-#: apps/doorman-dongle-manager/ui.cpp:900
-#: apps/doorman-dongle-manager/ui.cpp:969
+#: apps/doorman-dongle-manager/ui.cpp:904
+#: apps/doorman-dongle-manager/ui.cpp:973
 msgid "Empty"
 msgstr "空"
 
 #: apps/doorman-dongle-manager/ui.cpp:448
-#: apps/openhouse-installer/ui.cpp:763
-#: apps/openhouse-installer/ui.cpp:3689
+#: apps/openhouse-installer/ui.cpp:809
+#: apps/openhouse-installer/ui.cpp:4025
 #: apps/openhouse-updater/ui.cpp:216
 msgid "Doorman Dongle"
 msgstr "Doorman接收器"
@@ -52,14 +52,14 @@ msgstr "Doorman接收器"
 #: apps/doorman-dongle-manager/ui.cpp:578
 #: apps/doorman-dongle-manager/ui.cpp:585
 #: apps/doorman-dongle-manager/ui.cpp:606
-#: apps/doorman-dongle-manager/ui.cpp:761
+#: apps/doorman-dongle-manager/ui.cpp:765
 #, c-format
 msgid "Radio %d"
 msgstr "射频模块 %d"
 
 #: apps/doorman-dongle-manager/ui.cpp:583
 #: apps/doorman-dongle-manager/ui.cpp:602
-#: apps/openhouse-installer/ui.cpp:3438
+#: apps/openhouse-installer/ui.cpp:3774
 #: apps/openhouse-updater/ui.cpp:693
 #, c-format
 msgid "%d radio"
@@ -68,340 +68,345 @@ msgstr[0] "%d 个无线模块"
 msgstr[1] "%d 个无线模块"
 
 #: apps/doorman-dongle-manager/ui.cpp:626
-#: apps/doorman-dongle-manager/ui.cpp:835
+#: apps/doorman-dongle-manager/ui.cpp:839
 #: apps/openhouse-overlay/ui.cpp:320
-#: apps/openhouse-overlay/ui.cpp:566
+#: apps/openhouse-overlay/ui.cpp:577
 msgid "Overview"
 msgstr "概览"
 
 #: apps/doorman-dongle-manager/ui.cpp:628
-#: apps/doorman-dongle-manager/ui.cpp:1134
-#: apps/doorman-dongle-manager/ui.cpp:1313
-#: apps/doorman-dongle-manager/ui.cpp:1313
+#: apps/doorman-dongle-manager/ui.cpp:1138
+#: apps/doorman-dongle-manager/ui.cpp:1317
+#: apps/doorman-dongle-manager/ui.cpp:1317
 msgid "Radio"
 msgstr "射频"
 
 #: apps/doorman-dongle-manager/ui.cpp:629
-#: apps/doorman-dongle-manager/ui.cpp:2929
-#: apps/openhouse-overlay/ui.cpp:1390
+#: apps/doorman-dongle-manager/ui.cpp:2933
+#: apps/openhouse-overlay/ui.cpp:1401
 msgid "Repeater"
 msgstr "中继器"
 
 #: apps/doorman-dongle-manager/ui.cpp:631
-#: apps/doorman-dongle-manager/ui.cpp:4260
+#: apps/doorman-dongle-manager/ui.cpp:4264
 #: apps/openhouse-overlay/ui.cpp:323
-#: apps/openhouse-overlay/ui.cpp:1763
+#: apps/openhouse-overlay/ui.cpp:1774
 msgid "About"
 msgstr "关于"
 
-#: apps/doorman-dongle-manager/ui.cpp:884
-#: apps/doorman-dongle-manager/ui.cpp:1130
-#: apps/doorman-dongle-manager/ui.cpp:1471
-#: apps/openhouse-installer/ui.cpp:3631
+#: apps/doorman-dongle-manager/ui.cpp:701
+#: apps/openhouse-overlay/ui.cpp:553
+msgid "Open openhouse installer"
+msgstr "打开 openhouse 安装程序"
+
+#: apps/doorman-dongle-manager/ui.cpp:888
+#: apps/doorman-dongle-manager/ui.cpp:1134
+#: apps/doorman-dongle-manager/ui.cpp:1475
+#: apps/openhouse-installer/ui.cpp:3967
 msgid "Slot"
 msgstr "插槽"
 
-#: apps/doorman-dongle-manager/ui.cpp:885
-#: apps/doorman-dongle-manager/ui.cpp:1125
-#: apps/doorman-dongle-manager/ui.cpp:1312
-#: apps/doorman-dongle-manager/ui.cpp:1473
+#: apps/doorman-dongle-manager/ui.cpp:889
+#: apps/doorman-dongle-manager/ui.cpp:1129
+#: apps/doorman-dongle-manager/ui.cpp:1316
+#: apps/doorman-dongle-manager/ui.cpp:1477
 msgid "Device"
 msgstr "设备"
 
-#: apps/doorman-dongle-manager/ui.cpp:886
-#: apps/doorman-dongle-manager/ui.cpp:1314
-#: apps/openhouse-overlay/ui.cpp:645
-#: apps/openhouse-overlay/ui.cpp:1392
+#: apps/doorman-dongle-manager/ui.cpp:890
+#: apps/doorman-dongle-manager/ui.cpp:1318
+#: apps/openhouse-overlay/ui.cpp:656
+#: apps/openhouse-overlay/ui.cpp:1403
 msgid "Status"
 msgstr "状态"
 
-#: apps/doorman-dongle-manager/ui.cpp:887
-#: apps/doorman-dongle-manager/ui.cpp:1315
-#: apps/openhouse-overlay/ui.cpp:1393
-#: apps/openhouse-overlay/ui.cpp:1461
+#: apps/doorman-dongle-manager/ui.cpp:891
+#: apps/doorman-dongle-manager/ui.cpp:1319
+#: apps/openhouse-overlay/ui.cpp:1404
+#: apps/openhouse-overlay/ui.cpp:1472
 msgid "Signal"
 msgstr "信号"
 
-#: apps/doorman-dongle-manager/ui.cpp:888
-#: apps/doorman-dongle-manager/ui.cpp:1316
-#: apps/doorman-dongle-manager/ui.cpp:1474
-#: apps/doorman-dongle-manager/ui.cpp:2906
+#: apps/doorman-dongle-manager/ui.cpp:892
+#: apps/doorman-dongle-manager/ui.cpp:1320
+#: apps/doorman-dongle-manager/ui.cpp:1478
+#: apps/doorman-dongle-manager/ui.cpp:2910
 msgid "Loss"
 msgstr "丢包"
 
-#: apps/doorman-dongle-manager/ui.cpp:904
-#: apps/doorman-dongle-manager/ui.cpp:969
-#: apps/doorman-dongle-manager/ui.cpp:1161
-#: apps/doorman-dongle-manager/ui.cpp:1314
+#: apps/doorman-dongle-manager/ui.cpp:908
+#: apps/doorman-dongle-manager/ui.cpp:973
+#: apps/doorman-dongle-manager/ui.cpp:1165
+#: apps/doorman-dongle-manager/ui.cpp:1318
 msgid "Connected"
 msgstr "已连接"
 
-#: apps/doorman-dongle-manager/ui.cpp:904
-#: apps/doorman-dongle-manager/ui.cpp:969
-#: apps/doorman-dongle-manager/ui.cpp:1162
-#: apps/doorman-dongle-manager/ui.cpp:1335
+#: apps/doorman-dongle-manager/ui.cpp:908
+#: apps/doorman-dongle-manager/ui.cpp:973
+#: apps/doorman-dongle-manager/ui.cpp:1166
+#: apps/doorman-dongle-manager/ui.cpp:1339
 msgid "Off"
 msgstr "关闭"
 
-#: apps/doorman-dongle-manager/ui.cpp:962
-#: apps/doorman-dongle-manager/ui.cpp:3481
-#: apps/openhouse-installer/ui.cpp:3629
-#: apps/openhouse-installer/ui.cpp:3653
+#: apps/doorman-dongle-manager/ui.cpp:966
+#: apps/doorman-dongle-manager/ui.cpp:3485
+#: apps/openhouse-installer/ui.cpp:3965
+#: apps/openhouse-installer/ui.cpp:3989
 #, c-format
 msgid "Slot %d"
 msgstr "槽位 %d"
 
-#: apps/doorman-dongle-manager/ui.cpp:976
-#: apps/doorman-dongle-manager/ui.cpp:1199
-#: apps/doorman-dongle-manager/ui.cpp:1309
-#: apps/doorman-dongle-manager/ui.cpp:1510
+#: apps/doorman-dongle-manager/ui.cpp:980
+#: apps/doorman-dongle-manager/ui.cpp:1203
+#: apps/doorman-dongle-manager/ui.cpp:1313
+#: apps/doorman-dongle-manager/ui.cpp:1514
 msgid "Nothing paired"
 msgstr "未配对任何设备"
 
-#: apps/doorman-dongle-manager/ui.cpp:1035
-#: apps/doorman-dongle-manager/ui.cpp:1175
-#: apps/openhouse-installer/ui.cpp:2685
-#: apps/openhouse-overlay/ui.cpp:766
+#: apps/doorman-dongle-manager/ui.cpp:1039
+#: apps/doorman-dongle-manager/ui.cpp:1179
+#: apps/openhouse-installer/ui.cpp:3025
+#: apps/openhouse-overlay/ui.cpp:777
 msgid "Name"
 msgstr "名称"
 
-#: apps/doorman-dongle-manager/ui.cpp:1113
-#: apps/doorman-dongle-manager/ui.cpp:1383
-#: apps/openhouse-installer/ui.cpp:2098
+#: apps/doorman-dongle-manager/ui.cpp:1117
+#: apps/doorman-dongle-manager/ui.cpp:1387
+#: apps/openhouse-installer/ui.cpp:2232
 msgid "Reading..."
 msgstr "正在读取..."
 
-#: apps/doorman-dongle-manager/ui.cpp:1132
-#: apps/openhouse-installer/ui.cpp:3633
-#: apps/openhouse-overlay/ui.cpp:601
-#: apps/openhouse-overlay/ui.cpp:729
+#: apps/doorman-dongle-manager/ui.cpp:1136
+#: apps/openhouse-installer/ui.cpp:3969
+#: apps/openhouse-overlay/ui.cpp:612
+#: apps/openhouse-overlay/ui.cpp:740
 msgid "State"
 msgstr "状态"
 
-#: apps/doorman-dongle-manager/ui.cpp:1237
-#: apps/openhouse-installer/ui.cpp:2202
-#: apps/openhouse-installer/ui.cpp:2242
-#: apps/openhouse-installer/ui.cpp:3437
+#: apps/doorman-dongle-manager/ui.cpp:1241
+#: apps/openhouse-installer/ui.cpp:2372
+#: apps/openhouse-installer/ui.cpp:2412
+#: apps/openhouse-installer/ui.cpp:3773
 msgid "NekoVR Receiver"
 msgstr "NekoVR Receiver"
 
-#: apps/doorman-dongle-manager/ui.cpp:1280
+#: apps/doorman-dongle-manager/ui.cpp:1284
 #: apps/openhouse-updater/ui.cpp:813
 msgid "Radios"
 msgstr "无线模块"
 
-#: apps/doorman-dongle-manager/ui.cpp:1308
+#: apps/doorman-dongle-manager/ui.cpp:1312
 #: apps/openhouse-overlay/ui.cpp:320
-#: apps/openhouse-overlay/ui.cpp:592
-#: apps/openhouse-overlay/ui.cpp:701
+#: apps/openhouse-overlay/ui.cpp:603
+#: apps/openhouse-overlay/ui.cpp:712
 msgid "Devices"
 msgstr "设备"
 
-#: apps/doorman-dongle-manager/ui.cpp:1414
-#: apps/doorman-dongle-manager/ui.cpp:2642
-#: apps/doorman-dongle-manager/ui.cpp:2645
-#: apps/doorman-dongle-manager/ui.cpp:4114
+#: apps/doorman-dongle-manager/ui.cpp:1418
+#: apps/doorman-dongle-manager/ui.cpp:2646
+#: apps/doorman-dongle-manager/ui.cpp:2649
+#: apps/doorman-dongle-manager/ui.cpp:4118
 msgid "Update"
 msgstr "更新"
 
-#: apps/doorman-dongle-manager/ui.cpp:1421
-#: apps/doorman-dongle-manager/ui.cpp:4129
-#: apps/doorman-dongle-manager/ui.cpp:4142
+#: apps/doorman-dongle-manager/ui.cpp:1425
+#: apps/doorman-dongle-manager/ui.cpp:4133
+#: apps/doorman-dongle-manager/ui.cpp:4146
 #: apps/openhouse-updater/ui.cpp:782
 msgid "Updating..."
 msgstr "正在更新..."
 
-#: apps/doorman-dongle-manager/ui.cpp:1444
-#: apps/openhouse-installer/ui.cpp:3552
-#: apps/openhouse-installer/ui.cpp:3575
-#: apps/openhouse-installer/ui.cpp:3582
+#: apps/doorman-dongle-manager/ui.cpp:1448
+#: apps/openhouse-installer/ui.cpp:3888
+#: apps/openhouse-installer/ui.cpp:3911
+#: apps/openhouse-installer/ui.cpp:3918
 msgid "Updated"
 msgstr "已更新"
 
-#: apps/doorman-dongle-manager/ui.cpp:1458
-#: apps/doorman-dongle-manager/ui.cpp:4189
-#: apps/doorman-dongle-manager/ui.cpp:4226
+#: apps/doorman-dongle-manager/ui.cpp:1462
+#: apps/doorman-dongle-manager/ui.cpp:4193
+#: apps/doorman-dongle-manager/ui.cpp:4230
 #: apps/openhouse-updater/ui.cpp:823
 #, c-format
 msgid "Update failed: %s"
 msgstr "更新失败：%s"
 
-#: apps/doorman-dongle-manager/ui.cpp:1510
+#: apps/doorman-dongle-manager/ui.cpp:1514
 #: apps/openhouse-overlay/ui.cpp:241
 #: apps/openhouse-overlay/ui.cpp:341
-#: apps/openhouse-overlay/ui.cpp:1644
+#: apps/openhouse-overlay/ui.cpp:1655
 msgid "Not connected"
 msgstr "未连接"
 
-#: apps/doorman-dongle-manager/ui.cpp:2008
-#: apps/doorman-dongle-manager/ui.cpp:2034
-#: apps/openhouse-overlay/ui.cpp:1089
+#: apps/doorman-dongle-manager/ui.cpp:2012
+#: apps/doorman-dongle-manager/ui.cpp:2038
+#: apps/openhouse-overlay/ui.cpp:1100
 msgid "Channel"
 msgstr "信道"
 
-#: apps/doorman-dongle-manager/ui.cpp:2194
-#: apps/doorman-dongle-manager/ui.cpp:2894
-#: apps/doorman-dongle-manager/ui.cpp:2952
-#: apps/openhouse-installer/ui.cpp:1457
+#: apps/doorman-dongle-manager/ui.cpp:2198
+#: apps/doorman-dongle-manager/ui.cpp:2898
+#: apps/doorman-dongle-manager/ui.cpp:2956
+#: apps/openhouse-installer/ui.cpp:1588
 #, c-format
 msgid "Failed: %s"
 msgstr "失败：%s"
 
-#: apps/doorman-dongle-manager/ui.cpp:3215
+#: apps/doorman-dongle-manager/ui.cpp:3219
 #: apps/openhouse-installer/ui.cpp:98
 msgid "USB"
 msgstr "USB"
 
-#: apps/doorman-dongle-manager/ui.cpp:3378
-#: apps/doorman-dongle-manager/ui.cpp:3514
-#: apps/openhouse-overlay/ui.cpp:1141
+#: apps/doorman-dongle-manager/ui.cpp:3382
+#: apps/doorman-dongle-manager/ui.cpp:3518
+#: apps/openhouse-overlay/ui.cpp:1152
 msgid "Placement"
 msgstr "摆放位置"
 
-#: apps/doorman-dongle-manager/ui.cpp:3817
+#: apps/doorman-dongle-manager/ui.cpp:3821
 #: src/common/i18n.hpp:29
 #, c-format
 msgid "Mode %d pinned"
 msgstr "已固定模式 %d"
 
-#: apps/doorman-dongle-manager/ui.cpp:3847
+#: apps/doorman-dongle-manager/ui.cpp:3851
 #: apps/openhouse-overlay/ui.cpp:256
-#: apps/openhouse-overlay/ui.cpp:1070
+#: apps/openhouse-overlay/ui.cpp:1081
 #, c-format
 msgid "%s failed: %s"
 msgstr "%s 失败：%s"
 
-#: apps/doorman-dongle-manager/ui.cpp:4087
-#: apps/openhouse-installer/ui.cpp:2181
-#: apps/openhouse-installer/ui.cpp:3629
-#: apps/openhouse-installer/ui.cpp:3689
+#: apps/doorman-dongle-manager/ui.cpp:4091
+#: apps/openhouse-installer/ui.cpp:3965
+#: apps/openhouse-installer/ui.cpp:4025
+#: apps/openhouse-overlay/ui.cpp:1219
 msgid "Dongle"
 msgstr "接收器"
 
-#: apps/openhouse-installer/ui.cpp:763
+#: apps/openhouse-installer/ui.cpp:809
 #: apps/openhouse-updater/ui.cpp:216
 msgid "Valve Index Radio"
 msgstr "Valve Index 接收器"
 
-#: apps/openhouse-installer/ui.cpp:877
+#: apps/openhouse-installer/ui.cpp:982
 #: apps/openhouse-updater/ui.cpp:492
 msgid "the radio didn't come up in its bootloader: unplug the receiver, plug it back in and try again"
 msgstr "射频模块没有进入 bootloader，请拔下接收器后重新插入，然后重试"
 
-#: apps/openhouse-installer/ui.cpp:966
-#: apps/openhouse-installer/ui.cpp:2509
-#: apps/openhouse-installer/ui.cpp:2824
-#: apps/openhouse-installer/ui.cpp:2976
+#: apps/openhouse-installer/ui.cpp:1071
+#: apps/openhouse-installer/ui.cpp:2849
+#: apps/openhouse-installer/ui.cpp:3164
+#: apps/openhouse-installer/ui.cpp:3316
 msgid "firmware not found in the firmwares folder"
 msgstr "在 firmwares 文件夹中未找到固件"
 
-#: apps/openhouse-installer/ui.cpp:1779
-#: apps/openhouse-installer/ui.cpp:1839
-#: apps/openhouse-overlay/ui.cpp:1782
+#: apps/openhouse-installer/ui.cpp:1910
+#: apps/openhouse-installer/ui.cpp:1970
+#: apps/openhouse-overlay/ui.cpp:1793
 msgid "Reinstall"
 msgstr "重新安装"
 
-#: apps/openhouse-installer/ui.cpp:1789
+#: apps/openhouse-installer/ui.cpp:1920
 #: apps/openhouse-overlay/driver_check.cpp:315
 #: apps/openhouse-overlay/ui.cpp:469
 #: apps/openhouse-overlay/ui.cpp:473
 msgid "Uninstall openhouse"
 msgstr "卸载 openhouse"
 
-#: apps/openhouse-installer/ui.cpp:1881
+#: apps/openhouse-installer/ui.cpp:2012
 #: apps/openhouse-overlay/driver_check.cpp:319
 #: apps/openhouse-overlay/ui.cpp:523
 msgid "Uninstall"
 msgstr "卸载"
 
-#: apps/openhouse-installer/ui.cpp:2100
+#: apps/openhouse-installer/ui.cpp:2234
 #: apps/openhouse-overlay/ui.cpp:73
 msgid "Controller"
 msgstr "控制器"
 
-#: apps/openhouse-installer/ui.cpp:2100
+#: apps/openhouse-installer/ui.cpp:2234
 #: apps/openhouse-overlay/ui.cpp:73
 msgid "Tracker"
 msgstr "追踪器"
 
-#: apps/openhouse-installer/ui.cpp:2203
-#: apps/openhouse-installer/ui.cpp:2243
-#: apps/openhouse-overlay/ui.cpp:1207
-#: apps/openhouse-overlay/ui.cpp:1552
+#: apps/openhouse-installer/ui.cpp:2373
+#: apps/openhouse-installer/ui.cpp:2413
+#: apps/openhouse-overlay/ui.cpp:1218
+#: apps/openhouse-overlay/ui.cpp:1563
 msgid "Tundra Receiver"
 msgstr ""
 
-#: apps/openhouse-installer/ui.cpp:2216
-#: apps/openhouse-installer/ui.cpp:2228
-#: apps/openhouse-overlay/ui.cpp:1294
+#: apps/openhouse-installer/ui.cpp:2386
+#: apps/openhouse-installer/ui.cpp:2398
+#: apps/openhouse-overlay/ui.cpp:1305
 msgid "Wireless"
 msgstr "无线"
 
-#: apps/openhouse-installer/ui.cpp:2636
-#: apps/openhouse-overlay/ui.cpp:1204
+#: apps/openhouse-installer/ui.cpp:2976
+#: apps/openhouse-overlay/ui.cpp:1215
 msgid "Kuroshin"
 msgstr "Kuroshin"
 
-#: apps/openhouse-installer/ui.cpp:3426
+#: apps/openhouse-installer/ui.cpp:3762
 #: apps/openhouse-updater/ui.cpp:670
 msgid "Select the dongle"
 msgstr "选择接收器"
 
-#: apps/openhouse-installer/ui.cpp:3440
+#: apps/openhouse-installer/ui.cpp:3776
 #: apps/openhouse-overlay/ui.cpp:488
 #: apps/openhouse-overlay/ui.cpp:495
 #: apps/openhouse-updater/ui.cpp:902
 msgid "Update available"
 msgstr "有可用更新"
 
-#: apps/openhouse-installer/ui.cpp:3440
-#: apps/openhouse-installer/ui.cpp:3521
-#: apps/openhouse-installer/ui.cpp:3675
-#: apps/openhouse-installer/ui.cpp:3688
+#: apps/openhouse-installer/ui.cpp:3776
+#: apps/openhouse-installer/ui.cpp:3857
+#: apps/openhouse-installer/ui.cpp:4011
+#: apps/openhouse-installer/ui.cpp:4024
 msgid "Up to date"
 msgstr "已是最新"
 
-#: apps/openhouse-installer/ui.cpp:3464
+#: apps/openhouse-installer/ui.cpp:3800
 #: apps/openhouse-updater/ui.cpp:637
 msgid "No Doorman Dongles plugged in"
 msgstr "未插入 Doorman 接收器"
 
-#: apps/openhouse-installer/ui.cpp:3464
+#: apps/openhouse-installer/ui.cpp:3800
 #: apps/openhouse-updater/ui.cpp:637
 msgid "Looking for dongles..."
 msgstr "正在查找接收器..."
 
-#: apps/openhouse-installer/ui.cpp:3508
-#: apps/openhouse-installer/ui.cpp:3523
-#: apps/openhouse-installer/ui.cpp:3570
+#: apps/openhouse-installer/ui.cpp:3844
+#: apps/openhouse-installer/ui.cpp:3859
+#: apps/openhouse-installer/ui.cpp:3906
 #: apps/openhouse-updater/ui.cpp:892
 msgid "Updating"
 msgstr "更新中"
 
-#: apps/openhouse-installer/ui.cpp:3656
+#: apps/openhouse-installer/ui.cpp:3992
 #: apps/openhouse-updater/ui.cpp:261
 msgid "Paired device"
 msgstr "已配对设备"
 
-#: apps/openhouse-installer/ui.cpp:3666
+#: apps/openhouse-installer/ui.cpp:4002
 #: apps/openhouse-updater/ui.cpp:900
 msgid "Off, up to date"
 msgstr "已关闭，已是最新"
 
-#: apps/openhouse-installer/ui.cpp:3731
-#: apps/openhouse-installer/ui.cpp:3734
+#: apps/openhouse-installer/ui.cpp:4067
+#: apps/openhouse-installer/ui.cpp:4070
 #: apps/openhouse-updater/ui.cpp:646
 #: apps/openhouse-updater/ui.cpp:649
 msgid "Devices off"
 msgstr "设备已关闭"
 
-#: apps/openhouse-overlay/ui.cpp:1048
-#: apps/openhouse-overlay/ui.cpp:1048
+#: apps/openhouse-overlay/ui.cpp:1004
+#: apps/openhouse-overlay/ui.cpp:1004
 #: src/common/i18n.hpp:3
 msgid "Manage base stations"
 msgstr "管理基站"
 
-#: apps/openhouse-overlay/ui.cpp:1387
+#: apps/openhouse-overlay/ui.cpp:1398
 #: apps/openhouse-updater/ui.cpp:1037
 msgid "Repeaters"
 msgstr "中继器"

@@ -594,10 +594,21 @@ void Ui::StatusBar() {
     ImGui::AlignTextToFramePadding();
     ImGui::TextUnformatted("");
   }
+  // The installer's menu (flashing, updates, tools), easy to find again: bottom right, as in the dongle manager.
+  const float gap = ImGui::GetStyle().ItemSpacing.x;
+  const char* instLabel = TR("Open openhouse installer");
+  const float instW = ImGui::CalcTextSize(instLabel).x + ImGui::GetStyle().FramePadding.x * 2;
+  const float w = instW + (inVR_ ? 0 : gap + lh::ui::LanguageComboWidth() + (drawScale_ ? gap + lh::ui::ScaleComboWidth() : 0));
+  ImGui::SameLine(std::max(ImGui::GetCursorPosX(), ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x - w));
+  ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.18f, 0.36f, 0.62f, 1));
+  ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.24f, 0.44f, 0.74f, 1));
+  if (ImGui::Button(instLabel)) {
+    std::string error;
+    if (!OpenInstaller(&error)) Toast(error, true);
+  }
+  ImGui::PopStyleColor(2);
   if (!inVR_) {
-    const float gap = ImGui::GetStyle().ItemSpacing.x;
-    const float w = lh::ui::LanguageComboWidth() + (drawScale_ ? gap + lh::ui::ScaleComboWidth() : 0);
-    ImGui::SameLine(std::max(ImGui::GetCursorPosX(), ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x - w));
+    ImGui::SameLine(0, gap);
     lh::ui::LanguageCombo();
     if (drawScale_) {
       ImGui::SameLine(0, gap);

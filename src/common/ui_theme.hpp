@@ -73,7 +73,8 @@ enum class Icon {
   Plug,      // a USB plug on its cable
   Charger,   // a wall charger: prongs, body and a USB port
   Timing,    // a stopwatch: ring, crown, one hand
-  Check      // a tick
+  Check,     // a tick
+  Next       // a right-facing chevron
 };
 
 inline void Arc(ImDrawList* dl, ImVec2 c, float r, float a0, float a1, ImU32 col, float th) {
@@ -301,6 +302,11 @@ inline void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 c, float s, ImU32 col) {
     }
     case Icon::Check: {
       const ImVec2 pts[3] = {P(-0.62f, 0.02f), P(-0.18f, 0.5f), P(0.66f, -0.5f)};
+      dl->AddPolyline(pts, 3, col, 0, th * 1.6f);
+      break;
+    }
+    case Icon::Next: {
+      const ImVec2 pts[3] = {P(-0.25f, -0.6f), P(0.35f, 0.f), P(-0.25f, 0.6f)};
       dl->AddPolyline(pts, 3, col, 0, th * 1.6f);
       break;
     }

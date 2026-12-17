@@ -2634,3 +2634,29 @@ TEST_F(Doorman, RememberedRadiosAreLoggedOnlyWhenTheyChange) {
   EXPECT_EQ(sink.CountContaining("slot 0: radio 0x6A00002C (remembered)"), 1u);
   EXPECT_EQ(sink.CountContaining("slot 1: radio 0x0A00001B (remembered)"), 1u);
 }
+
+// A wand's 'Q' carries its analog trigger as the byte at [12] of the buttons report (0..255 over the travel; the
+// click bit only at the end), where the wired report has a u16 at 0x1a: it comes out as the trigger value.
+TEST_F(Doorman, WandAnalogTriggerFromQFrames) {
+  Plug("A", L"TESTA");
+  Step();
+  Connect("A", 1, kA1, 0b10);
+  const auto q = [](uint8_t trigger, bool click) {
+    std::vector<uint8_t> f(17, 0);
+    f[0] = 'Q';
+    f[1] = click ? 0x01 : 0x00;   // wired buttons bit 0: the trigger's click
+    f[5] = trigger;               // report byte 12
+    return f;
+  };
+  Queue("A1", Stream(1, q(0x00, false)));
+  Queue("A1", Stream(1, q(0x80, false)));
+  Queue("A1", Stream(1, q(0xff, true)));
+  Step();
+  std::lock_guard lock(sink.logMutex);
+  ASSERT_EQ(sink.inputs.size(), 3u);
+  EXPECT_EQ(sink.inputs[0].second.trigger, 0x00);
+  EXPECT_EQ(sink.inputs[1].second.trigger, 0x80);
+  EXPECT_EQ(sink.inputs[1].second.buttons & 0x01, 0x00);
+  EXPECT_EQ(sink.inputs[2].second.trigger, 0xff);
+  EXPECT_EQ(sink.inputs[2].second.buttons & 0x01, 0x01);
+}

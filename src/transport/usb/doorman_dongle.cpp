@@ -1339,6 +1339,12 @@ void DoormanDongle::OnFrame(int slot, double t, const uint8_t* f, int n, bool la
         if (n < 17) return;
         rep[2] = 1; rep[3] = 0x3C;
         std::memcpy(rep + 8, f + 1, 16);
+        // The analog trigger is the byte at [12] here (read on a Vive wand: 0 to 255 over its travel, the
+        // click bit only at the end), not the wired report's u16 at 0x1a, which a 'Q' doesn't reach: put it
+        // there, at the wired report's 15-bit scale, for the parser.
+        const unsigned trigger = unsigned(rep[12]) << 7;
+        rep[0x1a] = uint8_t(trigger);
+        rep[0x1b] = uint8_t(trigger >> 8);
       } else if (f[0] == 'n') {
         if (n < 2) return;
         rep[1] = 0x00; rep[2] = 0x07;

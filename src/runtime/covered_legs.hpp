@@ -13,6 +13,11 @@
 
 namespace lh::runtime {
 
+inline Eigen::Isometry3d IsometryFromPose(const Pose& p) {
+  return Eigen::Isometry3d(Eigen::Translation3d(p.position[0], p.position[1], p.position[2]) *
+                           Eigen::Quaterniond(p.orientation[0], p.orientation[1], p.orientation[2], p.orientation[3]).normalized());
+}
+
 // Where a covered tracker at p0 (rotation R0) is now: carried by its pivot (pivot0 -> pivotNow) and
 // turned about it by the tracker's own rotation since (Rnow). Its own swing about the pivot moves it at most
 // maxMove (against gyro drift); the pivot's carry is not capped.
@@ -152,6 +157,18 @@ inline ResolvedBodyRoles ResolveBodyRoles(const std::map<std::string, BodyRoleCa
     if (c.role != BodyRole::None && kept[c.role] != serial) out.unusedBy[serial] = kept[c.role];
   owners = kept;
   return out;
+}
+
+// A host headset (Quest through Virtual Desktop, Steam Link, ALVR...) under SteamVR: our devices' raw poses
+// are rawFromWorld * worldFromHead, which a tool such as Space Calibrator offsets once more (sc) into the
+// headset's space. sc from one of our devices, its raw pose and its session pose; the headset's session pose
+// from its raw one.
+inline Eigen::Isometry3d SpaceOffset(const Eigen::Isometry3d& rawDevice, const Eigen::Isometry3d& rawFromWorld,
+                                     const Eigen::Isometry3d& worldFromHead) {
+  return rawDevice * (rawFromWorld * worldFromHead).inverse();
+}
+inline Eigen::Isometry3d HostHead(const Eigen::Isometry3d& sc, const Eigen::Isometry3d& rawFromWorld, const Eigen::Isometry3d& rawHmd) {
+  return (sc * rawFromWorld).inverse() * rawHmd;
 }
 
 // Standable's <install>/saves/dm_devices.json: {"LHR-…": {"role": N}}, N = 2 chest, 3 hips, then the left side

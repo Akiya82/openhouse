@@ -343,6 +343,9 @@ class Session {
   // Serial -> body role (tracker_roles.json, else SteamVR's tracker roles, else Standable's), for SetHoldCovered's
   // body and arms. A controller with none set is its left or right hand.
   virtual void SetBodyRoles(const std::map<std::string, BodyRole>& roles) { (void)roles; }
+  // The host's headset when it isn't one of ours (a Quest under SteamVR), in the session frame (worldFromHead), or
+  // nullopt: the head for SetHoldCovered's chest and arm pivots when no lighthouse headset is live.
+  virtual void SetHostHead(const std::optional<Pose>& worldFromHead) { (void)worldFromHead; }
   // The body height (the overlay's slider, Standable's or measured standing), which scales the neck, shoulder and
   // forearm lengths; <= 0 = 1.75 m.
   virtual void SetBodyHeight(double metres) { (void)metres; }

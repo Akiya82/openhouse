@@ -1551,6 +1551,19 @@ TEST(CoveredLegs, ResolveBodyRoles) {
   EXPECT_EQ(r.unusedBy, (std::map<std::string, std::string>{{"LHR-B", "LHR-A"}}));
 }
 
+// A host headset under SteamVR: Space Calibrator's offset sc learnt from one of our devices gives the headset's
+// session pose back from its raw one.
+TEST(CoveredLegs, HostHeadRoundTrip) {
+  const auto pose = [](double x, double y, double z, double angle, const Eigen::Vector3d& axis) {
+    return Eigen::Isometry3d(Eigen::Translation3d(x, y, z) * Eigen::AngleAxisd(angle, axis.normalized()));
+  };
+  const Eigen::Isometry3d sc = pose(0.3, -0.1, 1.2, 0.7, {0.1, 1, 0.2}), rawFromWorld = pose(-1, 0.2, 0.5, -0.4, {0.3, 0.2, 1});
+  const Eigen::Isometry3d device = pose(0.5, 1.0, -0.2, 1.1, {1, 0.5, 0}), head = pose(0.1, 1.7, 0.3, 2.0, {0, 1, 0.3});
+  const Eigen::Isometry3d learnt = SpaceOffset(sc * rawFromWorld * device, rawFromWorld, device);
+  EXPECT_TRUE(learnt.isApprox(sc, 1e-9));
+  EXPECT_TRUE(HostHead(learnt, rawFromWorld, sc * rawFromWorld * head).isApprox(head, 1e-9));
+}
+
 // A sweep can arrive too late or provide no usable measurements after sensor filtering.
 // Only a well-lit update that the pose filter actually rejects should trigger early recovery.
 TEST(DeviceRecovery, SkippedLightIsNotRefusedLight) {
@@ -2661,6 +2674,45 @@ TEST(CoveredHold, ListedDeviceIsNeverHeld) {
   EXPECT_FALSE(listed);
   EXPECT_FALSE(held["LHR-002169E6"]);
   EXPECT_TRUE(held["LHR-69965007"]);
+}
+
+// No lighthouse headset (a Quest under SteamVR): a covered chest swings around the neck of the host's headset
+// (SetHostHead); without one, it gets the plain hold.
+TEST(CoveredHold, HostHeadCarriesTheChest) {
+  const std::string capture = TestCapture("lh2-five-devices/input.lhraw");   // trackers and controllers, no headset
+  if (!std::filesystem::exists(capture)) GTEST_SKIP();
+  const auto run = [&](bool hostHead) {
+    SessionOptions options;
+    options.replayPath = capture;
+    options.replayRealtime = false;
+    options.roomMapPath = "";
+    options.settingsPath = "";
+    options.replayHideLight = {{"LHR-69965007", 8, 20}};
+    options.replayTo = 14;
+    auto session = Session::Create(options);
+    session->SetHoldCovered(true, false, 60, true, false);
+    session->SetBodyRoles({{"LHR-69965007", BodyRole::Chest}});
+    if (hostHead) session->SetHostHead(lh::Pose{{0, 1.7, 0}, {1, 0, 0, 0}});
+    std::string error;
+    EXPECT_TRUE(session->Start(&error)) << error;
+    std::string log;
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(120);
+    const auto poll = [&] {
+      for (const auto& e : session->PollEvents())
+        if (e.serial == "LHR-69965007") log += e.text + "\n";
+    };
+    while (!session->Finished() && std::chrono::steady_clock::now() < deadline) {
+      poll();
+      std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    poll();
+    session->Stop();
+    return log;
+  };
+  const std::string with = run(true), without = run(false);
+  EXPECT_NE(with.find("moving with the body around the neck"), std::string::npos) << with;
+  EXPECT_NE(without.find("covered: holding"), std::string::npos) << without;
+  EXPECT_EQ(without.find("moving with the body"), std::string::npos) << without;
 }
 
 // A room learned before device model scales were applied (no "modelScale") keeps its

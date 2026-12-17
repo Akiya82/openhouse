@@ -531,6 +531,7 @@ class Device : public ITrackedDeviceServerDriver {
   }
 
   bool Active() const { return active_ && (!externalAlive_ || *externalAlive_); }
+  uint32_t Id() const { return id_; }
   bool IsHmd() const { return info_.role == lh::DeviceRole::Hmd; }
   bool CanPowerOff() const {
     return !info_.repeater && (info_.role == lh::DeviceRole::Controller || info_.role == lh::DeviceRole::Tracker);
@@ -1892,6 +1893,7 @@ class Provider : public IServerTrackedDeviceProvider {
         rawFromWorld = BlendFrame(rawFromWorld, universe, now);
         roomPublisher_.Publish(snapshot_, rawFromWorld, now, session_->RoomResets());
         if (const std::string line = roomPublisher_.TakeLog(); !line.empty()) Log(line);
+        rawFromWorld_ = rawFromWorld;
         for (auto& [serial, d] : devices_) {
           d->SetRawTransform(rawFromWorld);
           d->SetUniverse(universe);
@@ -1980,6 +1982,7 @@ class Provider : public IServerTrackedDeviceProvider {
         if (found != devices_.end()) found->second->Update(u, SteadyNowFor(now));
       }
       AssignWandHands(updates);
+      UpdateHostHead(updates, now);
       HandleCommands();
       if (now - lastSettings_ >= 0.25) {
         lastSettings_ = now;
@@ -3022,6 +3025,7 @@ class Provider : public IServerTrackedDeviceProvider {
     const double holdSeconds = std::clamp(number("holdCoveredSeconds", 10), 2.0, 300.0);
     const bool moveBody = flag(f, "moveCoveredBody", flag(f, "moveCoveredLegs", false)), moveArms = flag(f, "moveCoveredArms", false);
     session_->SetHoldCovered(holdCovered, holdControllers, holdSeconds, moveBody, moveArms);
+    moveCovered_ = moveBody || moveArms;
     g_lostGrace = std::clamp(number("lostGraceMs", 0), 0.0, 500.0) / 1000.0;
     g_hideLost = flag(f, "hideLostDevices", true);
     applied_ = {{"positionSmoothingMs", position * 1000}, {"rotationSmoothingMs", rotation * 1000},
@@ -3201,6 +3205,67 @@ class Provider : public IServerTrackedDeviceProvider {
     }
     applied_["bodyRoles"] = unused;
     session_->SetBodyRoles(roles);
+  }
+  // Move covered body and arms with a headset that isn't ours (a Quest through Virtual Desktop, Steam Link or ALVR,
+  // with Space Calibrator): its pose for the session's chest and arm pivots, SteamVR only (Monado and WiVRn don't
+  // give drivers the streamed headset's pose). SteamVR's raw poses are ours (rawFromWorld_ * worldFromHead) offset
+  // once more by such a tool (sc, fixed between recalibrations): sc is learnt from a still device of ours, whose raw
+  // pose SteamVR extrapolates ~5 ms (a turn or a kick would put cm into it), and kept while all of them move.
+  bool moveCovered_ = false;                                          // ApplyTuningOnce
+  Eigen::Isometry3d rawFromWorld_ = Eigen::Isometry3d::Identity();    // what every device was last given
+  std::optional<Eigen::Isometry3d> spaceOffset_;                      // sc
+  HmdMatrix34_t lastRawHmd_{};
+  double rawHmdMoved_ = -1e300, lastHostHead_ = -1e300;
+  bool hostHeadSent_ = false;
+  void UpdateHostHead(const std::vector<lh::DeviceUpdate>& updates, double now) {
+    static const bool steamvr = steamvrHostNow();
+    if (!moveCovered_ || !steamvr) {
+      if (hostHeadSent_) session_->SetHostHead(std::nullopt), hostHeadSent_ = false;
+      return;
+    }
+    if (now - lastHostHead_ < 1.0 / 90) return;
+    lastHostHead_ = now;
+    TrackedDevicePose_t raw[k_unMaxTrackedDeviceCount]{};
+    VRServerDriverHost()->GetRawTrackedDevicePoses(0, raw, k_unMaxTrackedDeviceCount);
+    const auto ok = [](const TrackedDevicePose_t& p) { return p.bPoseIsValid && p.eTrackingResult == TrackingResult_Running_OK; };
+    const auto iso = [](const HmdMatrix34_t& m) {
+      Eigen::Isometry3d t = Eigen::Isometry3d::Identity();
+      for (int r = 0; r < 3; ++r)
+        for (int c = 0; c < 4; ++c) t.matrix()(r, c) = m.m[r][c];
+      return t;
+    };
+    for (const auto& u : updates) {
+      const auto d = devices_.find(u.serial);
+      if (d == devices_.end() || !d->second->Active() || d->second->Id() >= k_unMaxTrackedDeviceCount) continue;
+      const auto& w = u.pose.angularVelocity;
+      const auto& v = u.pose.velocity;
+      if (!u.pose.valid || u.pose.result != lh::TrackingResult::RunningOk || !ok(raw[d->second->Id()]) ||
+          Eigen::Vector3d(w[0], w[1], w[2]).norm() > 30 * M_PI / 180 || Eigen::Vector3d(v[0], v[1], v[2]).norm() > 0.1)
+        continue;
+      spaceOffset_ = lh::runtime::SpaceOffset(iso(raw[d->second->Id()].mDeviceToAbsoluteTracking), rawFromWorld_, lh::runtime::IsometryFromPose(u.pose.worldFromHead));
+      break;
+    }
+    // Index 0 is the host's headset only if it is one: in a trackers-only setup it can be a tracker (ours, SlimeVR's).
+    ETrackedPropertyError error = TrackedProp_Success;
+    const int32_t cls = VRProperties()->GetInt32Property(VRProperties()->TrackedDeviceToPropertyContainer(k_unTrackedDeviceIndex_Hmd),
+                                                         Prop_DeviceClass_Int32, &error);
+    const TrackedDevicePose_t& hmd = raw[k_unTrackedDeviceIndex_Hmd];
+    bool valid = error == TrackedProp_Success && cls == TrackedDeviceClass_HMD && ok(hmd);
+    // SteamVR's null headset (trackers only) never moves: a worn one always has some noise.
+    if (valid && std::memcmp(&hmd.mDeviceToAbsoluteTracking, &lastRawHmd_, sizeof lastRawHmd_) != 0) {
+      lastRawHmd_ = hmd.mDeviceToAbsoluteTracking;
+      rawHmdMoved_ = now;
+    }
+    valid = valid && now - rawHmdMoved_ < 1.0;
+    if (valid && spaceOffset_) {
+      const Eigen::Isometry3d head = lh::runtime::HostHead(*spaceOffset_, rawFromWorld_, iso(hmd.mDeviceToAbsoluteTracking));
+      const Eigen::Quaterniond q(head.rotation());
+      session_->SetHostHead(lh::Pose{{head.translation().x(), head.translation().y(), head.translation().z()}, {q.w(), q.x(), q.y(), q.z()}});
+      hostHeadSent_ = true;
+    } else if (hostHeadSent_) {
+      session_->SetHostHead(std::nullopt);
+      hostHeadSent_ = false;
+    }
   }
   float thumbDeadzone_ = 0;
   void ApplyThumbDeadzone() {

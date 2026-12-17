@@ -1403,6 +1403,27 @@ msgstr "Дозаполнение ответов"
 msgid "Earlier channel drop (4 %)"
 msgstr "Ранний порог каналов (4 %)"
 
+#: apps/doorman-dongle-manager/ui.cpp:2836
+msgid "Power saving converter (experimental)"
+msgstr "Экономичный преобразователь (экспериментально)"
+
+#: apps/doorman-dongle-manager/ui.cpp:2845
+msgid "Experimental"
+msgstr "Экспериментально"
+
+#: apps/doorman-dongle-manager/ui.cpp:2847
+#, c-format
+msgid "Index controllers and VIVE Tracker 3.0s run their radio on a more efficient power converter. In battery tests they lasted about 3 to 4 % longer."
+msgstr "Радио контроллеров Index и VIVE Tracker 3.0 работает от более экономичного преобразователя питания. В тестах батареи держали примерно на 3–4 % дольше."
+
+#: apps/doorman-dongle-manager/ui.cpp:2849
+msgid "The stock firmware never uses this converter, so the long-term effects are not known yet."
+msgstr "Штатная прошивка этот преобразователь не использует, поэтому долгосрочные последствия пока неизвестны."
+
+#: apps/doorman-dongle-manager/ui.cpp:2850
+msgid "Off again when the dongle restarts."
+msgstr "Сбрасывается при перезапуске донгла."
+
 #: apps/doorman-dongle-manager/ui.cpp:2834
 #, c-format
 msgid "Average loss: %.1f %%"
@@ -1411,6 +1432,10 @@ msgstr "Средние потери: %.1f %%"
 #: apps/doorman-dongle-manager/ui.cpp:2835
 msgid "No devices connected"
 msgstr "Нет подключённых устройств"
+
+#: apps/doorman-dongle-manager/ui.cpp:2865
+msgid "Converter"
+msgstr "Преобразователь"
 
 #: apps/doorman-dongle-manager/ui.cpp:2851
 msgid "Needs update"
@@ -1423,6 +1448,18 @@ msgstr "Применено"
 #: apps/doorman-dongle-manager/ui.cpp:2853
 msgid "Applying"
 msgstr "Применяется"
+
+#: apps/doorman-dongle-manager/ui.cpp:2889
+msgid "Not available"
+msgstr "Недоступно"
+
+#: apps/doorman-dongle-manager/ui.cpp:2890
+msgid "Power saving"
+msgstr "Экономия"
+
+#: apps/doorman-dongle-manager/ui.cpp:2891
+msgid "Standard"
+msgstr "Обычный"
 
 #: apps/doorman-dongle-manager/ui.cpp:2865
 msgid "repeater role"
@@ -1983,9 +2020,6 @@ msgstr "Одно устройство на слот"
 #: apps/doorman-dongle-manager/ui.cpp:4198
 msgid "Release page"
 msgstr "Страница релиза"
-
-#~ msgid "Off again when the dongle restarts."
-#~ msgstr "Сбрасывается при перезапуске донгла."
 
 #~ msgid "Short preamble"
 #~ msgstr "Короткая преамбула"

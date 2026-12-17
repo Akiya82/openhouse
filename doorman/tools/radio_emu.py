@@ -206,6 +206,16 @@ class Air:
         up = [f for f in self.frames_up() if f[:1] == b'\xf0']
         return up[-1] if up else None
 
+def answer_board(r, hwid, tries=60):
+    """Play the main MCU: answer the radio's own firmware version read (feature 0x05) with this hardware id."""
+    for _ in range(tries):
+        rep = r.xfer(b'\x00')
+        if rep and rep[:2] == b'P\x05':
+            r.xfer(b'P' + struct.pack('<I', 0x64F2DF77) + bytes(36) + struct.pack('<I', hwid) + bytes(8)); r.xfer(b'\x00')
+            return True
+        r.t_us += 100_000                               # (it asks again a second later)
+    return False
+
 def check(name, cond):
     print(('  ok   ' if cond else '  FAIL ') + name)
     if not cond: raise Fail(name)
@@ -273,9 +283,43 @@ def main():
     check('0x20 while staging open -> refused', r.cmd(b'\x20', 0x20) == b'\x20\x01')
 
     print('over-the-air updater (downlink 0xF0 frames through handle_poll)')
-    a = Air(r, syms(os.path.join(HERE, '..', 'radio-fw', 'build-idx' if IDX else 'build', 'radio.elf')))
+    elf = os.path.splitext(ARGS[0])[0] + '.elf' if ARGS else os.path.join(HERE, '..', 'radio-fw', 'build-idx' if IDX else 'build', 'radio.elf')
+    a = Air(r, syms(elf))                               # (the image's own symbols: another build's differ)
     rep = a.req(b'\xf0X')
     check(f"F0 'X' -> version {struct.unpack_from('<I', rep, 2)[0]:#x}", rep and rep[1:2] == b'X' and struct.unpack_from('<I', rep, 2)[0] == struct.unpack_from('<I', fw, LEN_OFF + 8)[0])
+    if IDX:                                             # DC/DC: off at boot, air 'W' [6] switches it (RAM only)
+        DCDCEN = 0x40000578
+        check('DC/DC off at boot (the LDO)', r.r32(DCDCEN) == 0)
+        q = a.req(b'\xf0q\x10')
+        check("F0 'q' 0x10 before the device said what it is: takes 0x07, DC/DC off", q and q[3] == 0x07 and r.r32(DCDCEN) == 0)
+        a.req(b'\xf0q\x00')
+        check("the radio asks the main MCU (feature 0x05); Index controller 0x110e0009", answer_board(r, 0x110E0009))
+        r.xfer(b'\x00'); a.frames_up()
+        check("  ...not linked yet: no unasked 'q' (starting the link would drop it)", not [f for f in a.frames_up() if f[:2] == b'\xf0q'])
+        r.mu.mem_write(a.s['link_up'], b'\x01'); r.xfer(b'\x00'); r.xfer(b'\x00')
+        up = [f for f in a.frames_up() if f[:2] == b'\xf0q']
+        check("  ...linked: tells the dongle unasked, F0 'q' [state 0][takes 0x17][hardware id]", up and up[-1] == b'\xf0q\x00\x17' + struct.pack('<I', 0x110E0009))
+        r.mu.mem_write(a.s['link_up'], b'\x00')
+        on = a.req(b'\xf0W\x7f\xff\x00\xff\x01')
+        check("F0 'W' [6] 1 -> DC/DC on, reported", r.r32(DCDCEN) == 1 and on and len(on) == 13 and on[12] == 1)
+        off = a.req(b'\xf0W\x7f\xff\x00\xff\x00')
+        check("F0 'W' [6] 0 -> DC/DC off, reported", r.r32(DCDCEN) == 0 and off and off[12] == 0)
+        keep = a.req(b'\xf0W\x7f\xff\x00\xff')
+        check("F0 'W' without [6] leaves it", r.r32(DCDCEN) == 0 and keep and keep[12] == 0)
+        q = a.req(b'\xf0q\xff')
+        check("F0 'q' ask -> 8 bytes, takes 0x17 (DC/DC among them), hardware id", q and len(q) == 8 and q[2] == 0 and q[3] == 0x17 and q[4:] == struct.pack('<I', 0x110E0009))
+        q = a.req(b'\xf0q\x10')
+        check("F0 'q' 0x10 (DML_TST_DCDC) -> DC/DC on, state 0x10", r.r32(DCDCEN) == 1 and q and q[2] == 0x10)
+        w = a.req(b'\xf0W\x7f\xff\x00\xff')
+        check("  ...air 'W' reports it too", w and w[12] == 1)
+        q = a.req(b'\xf0q\xff')
+        check("  ...0xFF only asks: still on", r.r32(DCDCEN) == 1 and q and q[2] == 0x10)
+        a.req(b'\xf0W\x7f\xff\x00\xff\x00')
+        q = a.req(b'\xf0q\xff')
+        check("F0 'W' [6] 0 -> off, the testing switch too", r.r32(DCDCEN) == 0 and q and q[2] == 0)
+        q = a.req(b'\xf0q\x06')
+        check("F0 'q' 0x06 -> other switches, DC/DC stays off", r.r32(DCDCEN) == 0 and q and q[2] == 0x06)
+        a.req(b'\xf0q\x00')
     for label, image in (('Valve image' if IDX else 'HTC image', htc), ('our own image', fw)):
         print(f'  air-stage {label} ({len(image)} B), 48-byte blocks')
         pad = image + b'\xff' * (-len(image) % 4)
@@ -336,6 +380,30 @@ def main():
                 got.append((o == 1, bytes(raw[o + 1:o + raw[o]])))
             ok = got and all(g[0] == lead for g in got) and (any(g[1] == b'\x82\x01' for g in got) == says) and any(g[1][:1] == b'X' for g in got)
             check(f"  {name}: {'in' if lead else 'not in'} 'l' mode, {'says' if says else 'no'} 0x82 01 ({[g[1][:2].hex() for g in got]})", ok)
+        print("DC/DC: left on before boot -> the LDO; a crash boot (watchdog) refuses air 'W' [6]")
+        c = Radio(fw); c.w32(0x40000578, 1); c.w32(0x40000400, 1 << 1)
+        c.cmd(b'X', 0x58); c.t_us = 3_000_000; c.xfer(b'\x00')
+        booted_ldo = c.r32(0x40000578) == 0
+        ac = Air(c, syms(elf))                          # (one link: a new one would repeat the sequence number)
+        rep = ac.req(b'\xf0W\x7f\xff\x00\xff\x01')
+        check('  boot clears DCDCEN; W [6] 1 refused, reported 0', booted_ldo and c.r32(0x40000578) == 0 and rep and rep[12] == 0)
+        answer_board(c, 0x110E0009)
+        q = ac.req(b'\xf0q\x10')
+        check("  'q' 0x10 refused (an Index controller): takes 0x07, state 0, DC/DC off", c.r32(0x40000578) == 0 and q and q[2] == 0 and q[3] == 0x07)
+        print('DC/DC only on boards known to have its inductors')
+        for hwid, name, takes in ((0x84020109, 'VIVE Tracker 3.0', True), (0x84020006, 'VIVE Tracker (2018)', False),
+                                  (0xF0000109, 'Tundra Tracker', False), (0x110B0209, 'Index controller (another revision)', True)):
+            b = Radio(fw); b.cmd(b'X', 0x58); b.t_us = 3_000_000; b.xfer(b'\x00')
+            ab = Air(b, syms(elf))
+            answered = answer_board(b, hwid)
+            q = ab.req(b'\xf0q\x10'); w = ab.req(b'\xf0W\x7f\xff\x00\xff\x01')
+            on = b.r32(0x40000578) == 1
+            check(f"  {hwid:#010x} {name}: {'takes it' if takes else 'refused, q and W [6]'}",
+                  answered and q and (q[3] == 0x17) == takes and on == takes and w and w[12] == (1 if takes else 0))
+        b = Radio(fw); b.cmd(b'X', 0x58); b.t_us = 3_000_000; b.xfer(b'\x00'); ab = Air(b, syms(elf))
+        for _ in range(5): b.xfer(b'\x00'); b.t_us += 1_100_000
+        q = ab.req(b'\xf0q\x10')
+        check("  a main MCU that never answers: refused, hardware id 0", q and q[3] == 0x07 and q[4:] == bytes(4) and b.r32(0x40000578) == 0)
     print('ALL OK')
 
 if __name__ == '__main__':

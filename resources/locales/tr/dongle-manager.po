@@ -1401,6 +1401,27 @@ msgstr "Yanıt tamamlama"
 msgid "Earlier channel drop (4 %)"
 msgstr "Erken kanal eleme (%4)"
 
+#: apps/doorman-dongle-manager/ui.cpp:2836
+msgid "Power saving converter (experimental)"
+msgstr "Güç tasarruflu dönüştürücü (deneysel)"
+
+#: apps/doorman-dongle-manager/ui.cpp:2845
+msgid "Experimental"
+msgstr "Deneysel"
+
+#: apps/doorman-dongle-manager/ui.cpp:2847
+#, c-format
+msgid "Index controllers and VIVE Tracker 3.0s run their radio on a more efficient power converter. In battery tests they lasted about 3 to 4 % longer."
+msgstr "Index kontrolcüleri ve VIVE Tracker 3.0'ların radyosu daha verimli bir güç dönüştürücüsüyle çalışır. Pil testlerinde yaklaşık %3-4 daha uzun dayandılar."
+
+#: apps/doorman-dongle-manager/ui.cpp:2849
+msgid "The stock firmware never uses this converter, so the long-term effects are not known yet."
+msgstr "Orijinal yazılım bu dönüştürücüyü hiç kullanmaz, bu yüzden uzun vadeli etkileri henüz bilinmiyor."
+
+#: apps/doorman-dongle-manager/ui.cpp:2850
+msgid "Off again when the dongle restarts."
+msgstr "Dongle yeniden başlayınca kapanır."
+
 #: apps/doorman-dongle-manager/ui.cpp:2834
 #, c-format
 msgid "Average loss: %.1f %%"
@@ -1409,6 +1430,10 @@ msgstr "Ortalama kayıp: %%%.1f"
 #: apps/doorman-dongle-manager/ui.cpp:2835
 msgid "No devices connected"
 msgstr "Bağlı cihaz yok"
+
+#: apps/doorman-dongle-manager/ui.cpp:2865
+msgid "Converter"
+msgstr "Dönüştürücü"
 
 #: apps/doorman-dongle-manager/ui.cpp:2851
 msgid "Needs update"
@@ -1421,6 +1446,18 @@ msgstr "Uygulandı"
 #: apps/doorman-dongle-manager/ui.cpp:2853
 msgid "Applying"
 msgstr "Uygulanıyor"
+
+#: apps/doorman-dongle-manager/ui.cpp:2889
+msgid "Not available"
+msgstr "Kullanılamaz"
+
+#: apps/doorman-dongle-manager/ui.cpp:2890
+msgid "Power saving"
+msgstr "Tasarruf"
+
+#: apps/doorman-dongle-manager/ui.cpp:2891
+msgid "Standard"
+msgstr "Standart"
 
 #: apps/doorman-dongle-manager/ui.cpp:2865
 msgid "repeater role"
@@ -1998,9 +2035,6 @@ msgstr "Her slota bir cihaz"
 #: apps/doorman-dongle-manager/ui.cpp:4198
 msgid "Release page"
 msgstr "Sürüm sayfası"
-
-#~ msgid "Off again when the dongle restarts."
-#~ msgstr "Dongle yeniden başlayınca kapanır."
 
 #~ msgid "Short preamble"
 #~ msgstr "Kısa önsöz"

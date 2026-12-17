@@ -506,6 +506,7 @@ void Dongle::Poll(double now) {
         state_.haveLatency = true;
       }
     }
+    bool dcdc = false;
     if (fwNow >= 0x0052) {
       const uint8_t rd = 0xFF;
       if (Command(0x4B, &rd, 1, &r) && r.status == 0) {
@@ -513,6 +514,20 @@ void Dongle::Poll(double now) {
         state_.testFlags = r.data[0];
         for (int k = 0; k < kSlots; ++k) state_.testRadio[k] = r.data[1 + k];
         state_.haveTesting = true;
+        // the switches each radio takes follow (0xFF: not known yet). A real mask is never 0: a dongle with
+        // zeros there (upstream 0x0056, USB counters) has no DC/DC switch.
+        bool masks = false;
+        for (int k = 0; k < kSlots; ++k) masks |= r.data[1 + kSlots + k] != 0;
+        state_.haveDcdc = dcdc = fwNow >= 0x0058 && masks;
+        if (state_.haveDcdc)
+          for (int k = 0; k < kSlots; ++k) state_.testMask[k] = r.data[1 + kSlots + k];
+      }
+    }
+    if (dcdc) {                                              // each slot's own converter setting (0x4C)
+      const uint8_t rd = 0xFF;
+      if (Command(0x4C, &rd, 1, &r) && r.status == 0) {
+        std::lock_guard lock(mutex_);
+        for (int k = 0; k < kSlots; ++k) state_.testDcdc[k] = r.data[k] <= 2 ? r.data[k] : 0;
       }
     }
     if (!probed_) ProbeFeatures();
@@ -1554,6 +1569,10 @@ DongleManager::DongleManager() {
       st.haveTesting = true;
       st.testRadio.fill(0);
       st.testRadio[2] = 0xFF;
+      st.haveDcdc = true;
+      st.testMask.fill(0x17);
+      st.testMask[2] = 0xFF;
+      st.testMask[3] = 0x07;   // a radio without the DC/DC switch (a 1.0 device's)
       st.latencyRadio.fill(0);
       st.latencyRadio[2] = 0xFF;   // one device on an older radio
       st.board = plain ? 0 : 24;

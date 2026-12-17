@@ -101,6 +101,34 @@ typedef struct { uint32_t magic, quick_boots, sum; } boot_rec_t;
 static boot_rec_t boot_rec __attribute__((section(".noinit")));
 #define BOOT_MAGIC 0x4F48524Fu
 static int safe_mode;
+#ifdef DML_IDX
+static uint8_t crash_boot;             /* this boot came from a watchdog or lockup reset: no DC/DC (DML_TST_DCDC) */
+#endif
+#if defined(DML_IDX) && !defined(DML_FAKE)
+/* The device's hardware id, from its main MCU's firmware version report (feature 0x05, [41] with the id at [0]):
+   0 until it answered (board_tick asks; a host's own read of it counts too). */
+static uint32_t board_hwid;
+/* Boards known to have the DC/DC converter's inductors (DCC -> DEC4), from board photos: the Index controller
+   (0x11xx..09; iFixit's main board: L3 15 nH + L4 10 uH) and the VIVE Tracker 3.0 (0x84020109). Other boards with
+   this image (VIVE Tracker 2018, VIVE Pro controller, Tundra, Shiftall, gloves, headsets' trackers) aren't known
+   to have them, and without them the chip can stop for good. */
+static int board_dcdc(uint32_t h) { return ((h >> 24) == 0x11u && (h & 0xFFu) == 0x09u) || h == 0x84020109u; }
+#endif
+/* The testing switches this radio takes. DC/DC (REG1 instead of the LDO) only on a board known to have the
+   inductors (board_dcdc), and never after a crash. */
+static uint8_t tst_mask(void)
+{
+#if defined(DML_IDX) && !defined(DML_FAKE)
+  if (!crash_boot && board_dcdc(board_hwid)) return DML_TST_RADIO;
+#endif
+  return DML_TST_RADIO & ~DML_TST_DCDC;
+}
+static void dcdc_apply(void)           /* RAM only: any reset, a brownout too, starts on the LDO again (main) */
+{
+#if defined(DML_IDX) && !defined(DML_FAKE)
+  NRF_POWER->DCDCEN = (tst_flags & DML_TST_DCDC) ? 1u : 0u;
+#endif
+}
 
 static void wdt_feed(void) { NRF_WDT->RR[0] = 0x6E524635u; }
 static void wdt_start(void)
@@ -126,6 +154,7 @@ static void boot_count(void)
      only crashes count (watchdog, lockup). Requested resets (the main MCU's \RESET, the bootloader's
      install restart, our own) are normal: an update alone makes two in a row. */
   if (!(NRF_POWER->RESETREAS & (POWER_RESETREAS_DOG_Msk | POWER_RESETREAS_LOCKUP_Msk))) boot_rec.quick_boots = 0;
+  crash_boot = (NRF_POWER->RESETREAS & (POWER_RESETREAS_DOG_Msk | POWER_RESETREAS_LOCKUP_Msk)) != 0;
 #endif
   boot_rec.quick_boots++;
   boot_rec.magic = BOOT_MAGIC; boot_rec.sum = boot_rec.magic ^ boot_rec.quick_boots;
@@ -860,6 +889,10 @@ static uint16_t pq_used(void) { return (uint16_t)((pq_tail - pq_head) & (PQ_BYTE
 static uint8_t tq_tag[TQ], tq_head, tq_n;
 static uint32_t tq_t[TQ];
 #endif
+#if defined(DML_IDX) && !defined(DML_FAKE)
+static uint8_t tq_rid[TQ];             /* the report each one asked for */
+static uint8_t tq_own[TQ];             /* 1: the radio's own read (board_tick), its answer isn't sent on */
+#endif
 
 static uint8_t pkt_rx[2 + DML_MAXLEN];
 #ifndef DML_MULTI
@@ -1040,6 +1073,54 @@ static void sys_button_poll(void)
   if (reply_push(off, sizeof off)) sys_off_sent = 1;
 }
 #endif
+#if defined(DML_IDX) && !defined(DML_FAKE)
+static void air_reply(const uint8_t *b, uint8_t n);
+static uint8_t board_tell;             /* the dongle asked before the board was known: send it an unasked 'q' */
+/* A firmware version answer (['P'][report from byte 1]): its build time at [1] and hardware id at [41]. */
+static void board_seen(const uint8_t *f)
+{
+  uint32_t build, h;
+  memcpy(&build, f + 1, 4); memcpy(&h, f + 41, 4);
+  if (!build || !h || (h & 0xFFu) > 11u || board_hwid) return;   /* as the driver checks it (a sensor type <= 11) */
+  board_hwid = h;
+  board_tell = board_dcdc(h) && !crash_boot;               /* it takes DC/DC now: tell the dongle (board_tick) */
+}
+/* The main MCU answers reads in order: the oldest waiting one is the radio's own (board_tick)? Then it's ours. */
+static void tq_expire(void)            /* a read the main MCU never answered must not hold the queue */
+{
+  while (tq_n && now_us() - tq_t[tq_head] > 500000u) { tq_head = (uint8_t)((tq_head + 1) % TQ); tq_n--; }
+}
+static int board_answer(const uint8_t *f, uint8_t n)
+{
+  tq_expire();
+  if (!tq_n || !tq_own[tq_head]) return 0;
+  tq_head = (uint8_t)((tq_head + 1) % TQ); tq_n--;
+  if (n >= 45) board_seen(f);
+  return 1;
+}
+/* Until the main MCU said what device this is, ask it (feature 0x05) every second for the first 5 minutes (after a
+   radio-only restart it can leave reads unanswered for a while), then every 10 s; only with no host read waiting,
+   as the answers carry no id and come in order. Then, once joined, tell the dongle: an unasked 'q' sent before the
+   join would be dropped with the uplink queue when the link starts. */
+static void board_tick(void)
+{
+  static uint32_t at, tries;
+  if (board_tell && link_up) {
+    uint8_t x[8] = { DML_AIR_UPD, 'q', tst_flags, tst_mask() };
+    memcpy(x + 4, &board_hwid, 4);
+    air_reply(x, 8); board_tell = 0;
+  }
+  if (board_hwid || !lpc_frames) return;
+  tq_expire();
+  if (tq_n) return;
+  const uint32_t t = now_us();
+  if (at && t - at < (tries < 300 ? 1000000u : 10000000u)) return;
+  at = t | 1u; tries++;
+  uint8_t get[2] = { 'P', 0x05 };
+  if (!reply_push(get, 2)) return;
+  tq_tag[tq_head] = 0; tq_t[tq_head] = t; tq_rid[tq_head] = 0x05; tq_own[tq_head] = 1; tq_n = 1;
+}
+#endif
 static void link_from_lpc(const uint8_t *f, uint8_t n)
 {
 #ifdef DML_IDX
@@ -1061,6 +1142,9 @@ static void link_from_lpc(const uint8_t *f, uint8_t n)
      when it joins a dongle that has pairing open, or after 35 s. */
   if (f[0] == 'R') return;
   if (f[0] == 'S') return;
+#endif
+#if defined(DML_IDX) && !defined(DML_FAKE)
+  if (f[0] == 'P' && board_answer(f, n)) return;           /* the radio's own read: linked or not, never sent on */
 #endif
   if (!link_up) return;                                    /* like HTC: data only while connected */
   uplink_push(f, n);
@@ -1162,6 +1246,9 @@ static void uplink_push(const uint8_t *f, uint8_t n)
   static uint8_t tagged[80];                               /* answers are up to 64 B, 65 tagged */
   if (n && f[0] == 'P' && n < sizeof tagged) {             /* answer to a tagged read: give it its tag */
     while (tq_n && now_us() - tq_t[tq_head] > 500000u) { tq_head = (uint8_t)((tq_head + 1) % TQ); tq_n--; }
+#if defined(DML_IDX) && !defined(DML_FAKE)
+    if (tq_n && tq_rid[tq_head] == 0x05 && n >= 45) board_seen(f);   /* a host's read of it tells us too */
+#endif
     if (tq_n) {
       tagged[0] = DML_TAGGED_REPLY; tagged[1] = tq_tag[tq_head];
       memcpy(tagged + 2, f + 1, n - 1u);
@@ -1782,15 +1869,19 @@ __attribute__((noipa)) static void air_update(const uint8_t *f, uint8_t n)   /* 
     air_reply(x, 36 + 4 * OPS_N); return;
 #endif
   }
-  case 'q': {                                              /* testing switches: [DML_TST_* / 0xFF: just ask] -> them */
+  case 'q': {                                              /* testing switches: [DML_TST_* / 0xFF: just ask] -> them, which it takes */
     if (n > 2 && f[2] != 0xFF) {
-      tst_flags = f[2] & DML_TST_RADIO;
+      tst_flags = f[2] & tst_mask();
+      dcdc_apply();
       radio_pcnf0();                                       /* (read when the radio next starts) */
       if ((tst_flags & DML_TST_KEYS_OFF) && AU->keyed) { AU->keyed = 0; au_held = 1; AU->n_due = 1; }   /* RAM only */
       else if (!(tst_flags & DML_TST_KEYS_OFF) && au_held) { AU->keyed = 1; AU->proven = 1; au_held = 0; AU->n_due = 1; }
     }
-    uint8_t x[3] = { DML_AIR_UPD, 'q', tst_flags };
-    air_reply(x, 3); return;
+    uint8_t x[8] = { DML_AIR_UPD, 'q', tst_flags, tst_mask() };
+#if defined(DML_IDX) && !defined(DML_FAKE)
+    memcpy(x + 4, &board_hwid, 4);                         /* [4] the device's hardware id, 0: not known (yet) */
+#endif
+    air_reply(x, 8); return;
   }
   case 'Q': {                                              /* low latency: [0 off / 1 on / other: just ask] -> state */
     if (n > 2 && f[2] <= 1) lat_level = f[2];
@@ -1828,7 +1919,8 @@ __attribute__((noipa)) static void air_update(const uint8_t *f, uint8_t n)   /* 
     air_reply(x, 6); return;
   }
 #endif
-  case 'W': {                                              /* power: [tx dBm, 0x7F keep][rx sleep 0/1][wake lead /10 us][cpu sleep 0-3] */
+  case 'W': {                                              /* power: [tx dBm, 0x7F keep][rx sleep 0/1][wake lead /10 us][cpu sleep 0-3]
+                                                              [dcdc 0/1] */
     if (n > 2 && (uint8_t)f[2] != 0x7F) {
       const int8_t d = (int8_t)f[2];
       if (d == 4 || d == 3 || d == 0 || d == -4 || d == -8 || d == -12 || d == -16 || d == -20) {
@@ -1838,13 +1930,20 @@ __attribute__((noipa)) static void air_update(const uint8_t *f, uint8_t n)   /* 
     if (n > 3 && f[3] <= 1) rx_sleep = f[3];
     if (n > 4 && f[4] >= 5) rx_wake_us = (uint16_t)(f[4] * 10u);
     if (n > 5 && f[5] <= 3) { cpu_sleep = f[5]; if (cpu_sleep == 2) NRF_POWER->TASKS_CONSTLAT = 1; else NRF_POWER->TASKS_LOWPWR = 1; }
-    uint8_t x[12] = { DML_AIR_UPD, 'W', (uint8_t)tx_dbm, rx_sleep };
+    if (n > 6 && f[6] <= 1 && (tst_mask() & DML_TST_DCDC)) {   /* [6] DC/DC, as the testing switch (the dongle's wins at a rejoin) */
+      tst_flags = (uint8_t)(f[6] ? tst_flags | DML_TST_DCDC : tst_flags & ~DML_TST_DCDC);
+      dcdc_apply();
+    }
+    uint8_t x[13] = { DML_AIR_UPD, 'W', (uint8_t)tx_dbm, rx_sleep };
 #ifndef DML_MULTI
     memcpy(x + 4, &rx_sleeps, 4);                         /* [4] sleeps u32, [8] ms asleep u24, [11] cpu_sleep */
     { const uint32_t ms = rx_sleep_us / 1000u; memcpy(x + 8, &ms, 3); }
 #endif
     x[11] = cpu_sleep;
-    air_reply(x, 12); return;
+#ifdef DML_IDX
+    x[12] = (uint8_t)(NRF_POWER->DCDCEN & 1);
+#endif
+    air_reply(x, 13); return;
   }
   case 'T': {                                              /* link timing (lt) */
     uint8_t x[2 + sizeof lt] = { DML_AIR_UPD, 'T' };
@@ -1943,6 +2042,9 @@ __attribute__((noipa)) static void handle_poll(const uint8_t *p, int len)   /* n
         if (tq_n == TQ) { tq_head = (uint8_t)((tq_head + 1) % TQ); tq_n--; }
         uint8_t k = (uint8_t)((tq_head + tq_n) % TQ);
         tq_tag[k] = p[i + 2]; tq_t[k] = now_us(); tq_n++;
+#if defined(DML_IDX) && !defined(DML_FAKE)
+        tq_rid[k] = p[i + 3]; tq_own[k] = 0;
+#endif
         uint8_t get[2] = { 'P', p[i + 3] };
         reply_push(get, 2);
       }
@@ -1950,6 +2052,7 @@ __attribute__((noipa)) static void handle_poll(const uint8_t *p, int len)   /* n
       i += 1 + n;
     }
   }
+
 #ifndef DML_MULTI
   cur_ch = dml_channel((uint8_t)(cyc + 1), mask);          /* where the next cycle will be */
 #endif                                                     /* (several slots: others may still be polled this cycle) */
@@ -2337,6 +2440,9 @@ int main(void)
 {
 #ifdef DML_IDX
   NRF_NVMC->ICACHECNF = NVMC_ICACHECNF_CACHEEN_Msk;        /* off after reset: every fetch waited on flash (~3x slower codec) */
+#ifndef DML_FAKE
+  NRF_POWER->DCDCEN = 0;                                   /* the LDO, whatever came before (DML_TST_DCDC switches it) */
+#endif
 #endif
   DG(dg_boot());
   boot_count();
@@ -2375,6 +2481,7 @@ int main(void)
     sys_button_poll();
     gpio_watch_poll();
     adc_poll();
+    board_tick();
 #endif
 #ifdef DML_MULTI
     {

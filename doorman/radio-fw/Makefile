@@ -26,7 +26,7 @@ LD = radio_fake_sd.ld
 OUT = $(B)/radio_fake_sd.uf2 $(B)/radio_fake_nosd.uf2
 else ifeq ($(TARGET),idx)
 B = build-idx
-CFLAGS = -mcpu=cortex-m4 $(COMMON) -DNRF52832_XXAA -DDML_IDX
+CFLAGS = -mcpu=cortex-m4 $(COMMON) -DNRF52832_XXAA -DDML_IDX $(EXTRA)
 SRCS = src/main.c src/startup.c
 LD = radio_idx.ld
 FIX = --idx

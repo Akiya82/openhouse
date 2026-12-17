@@ -1580,7 +1580,9 @@ TEST_F(Doorman, AWedgedWatchmanDongleDoesNotHoldUpStarting) {
   EXPECT_GT(took, kDeadline / 1000.0 - 0.5);   // it did wait, up to the deadline
   EXPECT_TRUE(receivers().count("WOKDONGLE"));
   EXPECT_FALSE(receivers().count("WHUNGDONGLE"));
-  EXPECT_GT(sink.CountContaining("WHUNGDONGLE (WHUNG0) isn't answering"), 0u);
+  // Logged as Start gives up on it, but delivered through the decoding thread, so it can reach the
+  // sink just after Start returns.
+  EXPECT_TRUE(WaitFor([&] { return sink.CountContaining("WHUNGDONGLE (WHUNG0) isn't answering") > 0; }));
   // The probe thread keeps listing devices meanwhile: the stuck one isn't opened again.
   std::this_thread::sleep_for(std::chrono::milliseconds(2500));
   EXPECT_EQ(HandlesOf("WHUNG"), 1u);

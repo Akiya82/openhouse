@@ -2833,7 +2833,7 @@ void Ui::Testing(const DongleState& d) {
     if (d.haveDcdc) {
       ImGui::Spacing();
       bool on = (d.testFlags & kTstDcdc) != 0;
-      if (ImGui::Checkbox(TR("Power saving converter (experimental)"), &on))
+      if (ImGui::Checkbox(TR("Enable experimental power saving"), &on))
         if (const auto dongle = Current()) {
           const uint8_t flags = uint8_t(on ? d.testFlags | kTstDcdc : d.testFlags & ~kTstDcdc);
           dongle->SetTestFlags(flags, [this](bool ok, const std::string& msg) { Post(ok ? msg : lh::i18n::Fmt(TR("Failed: %s"), msg.c_str()), ok); });
@@ -2847,6 +2847,7 @@ void Ui::Testing(const DongleState& d) {
       ImGui::TextUnformatted(TR("Index controllers and VIVE Tracker 3.0s run their radio on a more efficient power converter. "
                                 "In battery tests they lasted about 3 to 4 % longer."));
       ImGui::TextUnformatted(TR("The stock firmware never uses this converter, so the long-term effects are not known yet."));
+      ImGui::TextColored(kWarn, "%s", TR("If a device stops responding, turn this off, then turn the device off and on again."));
       ImGui::TextDisabled("%s", TR("Off again when the dongle restarts."));
       ImGui::PopTextWrapPos();
       ImGui::EndChild();

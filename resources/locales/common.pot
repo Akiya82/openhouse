@@ -2,19 +2,19 @@ msgid ""
 msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 
-#: apps/doorman-dongle-manager/dongle.cpp:1002
-#: apps/doorman-dongle-manager/dongle.cpp:1014
-#: apps/doorman-dongle-manager/dongle.cpp:1049
-#: apps/doorman-dongle-manager/dongle.cpp:1073
+#: apps/doorman-dongle-manager/dongle.cpp:1017
+#: apps/doorman-dongle-manager/dongle.cpp:1029
+#: apps/doorman-dongle-manager/dongle.cpp:1064
+#: apps/doorman-dongle-manager/dongle.cpp:1088
 msgid "the dongle didn't answer"
 msgstr ""
 
-#: apps/doorman-dongle-manager/dongle.cpp:1398
+#: apps/doorman-dongle-manager/dongle.cpp:1413
 #: apps/openhouse-installer/radio.cpp:884
 msgid "the dongle didn't start the update"
 msgstr ""
 
-#: apps/doorman-dongle-manager/dongle.cpp:1405
+#: apps/doorman-dongle-manager/dongle.cpp:1420
 #: apps/openhouse-installer/radio.cpp:891
 msgid "the new firmware didn't check out"
 msgstr ""
@@ -79,13 +79,13 @@ msgid "Radio"
 msgstr ""
 
 #: apps/doorman-dongle-manager/ui.cpp:620
-#: apps/doorman-dongle-manager/ui.cpp:2861
+#: apps/doorman-dongle-manager/ui.cpp:2901
 #: apps/openhouse-overlay/ui.cpp:1389
 msgid "Repeater"
 msgstr ""
 
 #: apps/doorman-dongle-manager/ui.cpp:622
-#: apps/doorman-dongle-manager/ui.cpp:4192
+#: apps/doorman-dongle-manager/ui.cpp:4232
 #: apps/openhouse-overlay/ui.cpp:323
 #: apps/openhouse-overlay/ui.cpp:1760
 msgid "About"
@@ -122,7 +122,7 @@ msgstr ""
 #: apps/doorman-dongle-manager/ui.cpp:820
 #: apps/doorman-dongle-manager/ui.cpp:1248
 #: apps/doorman-dongle-manager/ui.cpp:1406
-#: apps/doorman-dongle-manager/ui.cpp:2838
+#: apps/doorman-dongle-manager/ui.cpp:2864
 msgid "Loss"
 msgstr ""
 
@@ -141,7 +141,7 @@ msgid "Off"
 msgstr ""
 
 #: apps/doorman-dongle-manager/ui.cpp:894
-#: apps/doorman-dongle-manager/ui.cpp:3413
+#: apps/doorman-dongle-manager/ui.cpp:3453
 #: apps/openhouse-installer/ui.cpp:3243
 #: apps/openhouse-installer/ui.cpp:3267
 #, c-format
@@ -197,13 +197,13 @@ msgstr ""
 #: apps/doorman-dongle-manager/ui.cpp:1346
 #: apps/doorman-dongle-manager/ui.cpp:2574
 #: apps/doorman-dongle-manager/ui.cpp:2577
-#: apps/doorman-dongle-manager/ui.cpp:4046
+#: apps/doorman-dongle-manager/ui.cpp:4086
 msgid "Update"
 msgstr ""
 
 #: apps/doorman-dongle-manager/ui.cpp:1353
-#: apps/doorman-dongle-manager/ui.cpp:4061
-#: apps/doorman-dongle-manager/ui.cpp:4074
+#: apps/doorman-dongle-manager/ui.cpp:4101
+#: apps/doorman-dongle-manager/ui.cpp:4114
 #: apps/openhouse-updater/ui.cpp:786
 msgid "Updating..."
 msgstr ""
@@ -216,8 +216,8 @@ msgid "Updated"
 msgstr ""
 
 #: apps/doorman-dongle-manager/ui.cpp:1390
-#: apps/doorman-dongle-manager/ui.cpp:4121
-#: apps/doorman-dongle-manager/ui.cpp:4158
+#: apps/doorman-dongle-manager/ui.cpp:4161
+#: apps/doorman-dongle-manager/ui.cpp:4198
 #: apps/openhouse-updater/ui.cpp:827
 #, c-format
 msgid "Update failed: %s"
@@ -237,38 +237,38 @@ msgid "Channel"
 msgstr ""
 
 #: apps/doorman-dongle-manager/ui.cpp:2126
-#: apps/doorman-dongle-manager/ui.cpp:2826
-#: apps/doorman-dongle-manager/ui.cpp:2884
-#: apps/openhouse-installer/ui.cpp:1387
+#: apps/doorman-dongle-manager/ui.cpp:2829
+#: apps/doorman-dongle-manager/ui.cpp:2839
+#: apps/doorman-dongle-manager/ui.cpp:2924
 #, c-format
 msgid "Failed: %s"
 msgstr ""
 
-#: apps/doorman-dongle-manager/ui.cpp:3147
+#: apps/doorman-dongle-manager/ui.cpp:3187
 #: apps/openhouse-installer/ui.cpp:98
 msgid "USB"
 msgstr ""
 
-#: apps/doorman-dongle-manager/ui.cpp:3310
-#: apps/doorman-dongle-manager/ui.cpp:3446
+#: apps/doorman-dongle-manager/ui.cpp:3350
+#: apps/doorman-dongle-manager/ui.cpp:3486
 #: apps/openhouse-overlay/ui.cpp:1141
 msgid "Placement"
 msgstr ""
 
-#: apps/doorman-dongle-manager/ui.cpp:3749
+#: apps/doorman-dongle-manager/ui.cpp:3789
 #: src/common/i18n.hpp:29
 #, c-format
 msgid "Mode %d pinned"
 msgstr ""
 
-#: apps/doorman-dongle-manager/ui.cpp:3779
+#: apps/doorman-dongle-manager/ui.cpp:3819
 #: apps/openhouse-overlay/ui.cpp:256
 #: apps/openhouse-overlay/ui.cpp:1070
 #, c-format
 msgid "%s failed: %s"
 msgstr ""
 
-#: apps/doorman-dongle-manager/ui.cpp:4019
+#: apps/doorman-dongle-manager/ui.cpp:4059
 #: apps/openhouse-installer/ui.cpp:1848
 #: apps/openhouse-installer/ui.cpp:3243
 #: apps/openhouse-installer/ui.cpp:3303

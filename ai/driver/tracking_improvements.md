@@ -73,6 +73,14 @@ frames (>= 4 sensors) are all rejected 20 in a row:
 * otherwise, with the room confident (< 5 mm) and agreeing with the filter, twice
   running: the pose is wrong. The device starts over, on the base it was rejecting
   first (1 s), with its IMU calibration kept.
+* exception (3+ bases): if at least two other placed bases (`sigma < 5 mm`, not
+  relearning, filter relationship matching the room within 3-sigma clamped to
+  1–5 cm / 0.5–2 deg) have >= 3 accepted updates each in the last 0.5 s (>= 3
+  retained rows per frame, both sweep axes), the pose is kept and the reset onto
+  the disagreeing base is deferred. Evidence is tracked separately from coverage
+  diagnostics and clears on filter reset, primary handover, base relearning or
+  re-placement, and large (> 5 cm / > 2 deg) room-sync corrections. `LH_STOCK_FILTER`
+  leaves this guard off.
 
 Room corrections also reach a filter whenever the room is more certain than the
 filter's own estimate (it used to need a fixed 5 mm combined sigma). session-post: the left

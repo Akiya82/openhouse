@@ -180,6 +180,14 @@ struct DeviceTrackerTestAccess {
   static void Check(DeviceTracker& d, double now) { d.latestImu_ = now; d.CheckHealth(); }
   static void Acquired(DeviceTracker& d) { d.OnAcquired(); }
   static void Frame(DeviceTracker& d, const OpticalFrame& f) { d.HandleFrame(f); }
+  static void Now(DeviceTracker& d, double now) { d.latestImu_ = now; }
+  static int Fitting(const DeviceTracker& d, uint32_t base) { return d.FittingBasesBesides(base); }
+  static void Reset(DeviceTracker& d) { d.ResetFilter(); }
+  static uint32_t RejectedAlt(DeviceTracker& d, uint32_t base) {
+    d.rejectStreak_[{base, 0}] = 20;
+    d.SyncRoom();
+    return d.reacquireOn_;
+  }
 };
 }
 
@@ -1012,6 +1020,280 @@ TEST(DeviceRecovery, SkippedLightIsNotRefusedLight) {
   DeviceTrackerTestAccess::Check(tracker, 12.51);
   EXPECT_FALSE(DeviceTrackerTestAccess::Core(tracker).Bootstrapped());
   EXPECT_TRUE(restarted());
+}
+
+// Three synthetic located bases share a frame so all optical angles can be generated
+// exactly. Exercise real optical updates; inject only the already-counted rejection
+// streak to isolate the room-sync recovery decision from the rejection thresholds.
+class SupportedPoseRecovery : public testing::Test {
+ protected:
+  TrackedObjectModel model;
+  RoomMap room;
+  std::unique_ptr<DeviceTracker> tracker;
+
+  void SetUp() override {
+    model.points = {{{-0.08, -0.07, -0.02}}, {{0.08, -0.07, 0.02}}, {{-0.08, 0.07, 0.03}},
+                    {{0.08, 0.07, -0.03}}, {{0, 0, 0.08}}, {{0.04, 0.01, -0.06}}};
+    model.normals.assign(6, {0, 0, 1});
+    for (int i = 0; i < 6; ++i) model.channelToIndex[i] = i;
+    room.OnBaseSeen(Config(1), {});
+    ASSERT_TRUE(room.EstablishOrigin(1, {0, 0}, 1e-7));
+    for (uint32_t base : {2u, 3u}) {
+      room.OnBaseSeen(Config(base), {});
+      room.ApplySolved(base, Eigen::Isometry3d::Identity(), 1e-7, 1e-7, 150, 1e-4);
+    }
+    tracker = std::make_unique<DeviceTracker>("synthetic", model, &room);
+    Seed();
+  }
+
+  void Seed() {
+    for (uint32_t base : {1u, 2u, 3u}) tracker->OnBaseConfig(Config(base), {});
+    auto& core = DeviceTrackerTestAccess::Core(*tracker);
+    LighthouseDirect::Seed seed;
+    seed.base = 1; seed.time = 10; seed.calibrated = true;
+    seed.baseFromImu.translation() = Eigen::Vector3d(0, 0, -2);
+    ASSERT_TRUE(core.SeedPose(seed));
+    for (uint32_t base : {2u, 3u}) ASSERT_TRUE(core.AddKnownAltBase(base, Eigen::Isometry3d::Identity(), 4e-4, 1e-5));
+    DeviceTrackerTestAccess::Now(*tracker, 10);
+  }
+
+  OpticalFrame Frame(uint32_t base, double time, int sensors = 6) {
+    OpticalFrame frame;
+    frame.baseSerial = base; frame.syncTime = time;
+    frame.axis = int(std::round(time * 120)) & 1;
+    frame.leftSyncIsReal = frame.rightSyncIsReal = true;
+    const auto config = Config(base);
+    for (int i = 0; i < sensors; ++i) {
+      const auto& p = model.points[i];
+      frame.samples.push_back({i, frame.axis, time + 0.004, lh::model::Lh1Angle(frame.axis, p[0], p[1], p[2] - 2, config.cal.data()), 1e-5});
+    }
+    return frame;
+  }
+
+  void Feed(uint32_t base, double time, int sensors = 6) {
+    DeviceTrackerTestAccess::Now(*tracker, time + 0.005);
+    DeviceTrackerTestAccess::Frame(*tracker, Frame(base, time, sensors));
+  }
+  void Support(int frames = 3, int sensors = 6) {
+    for (int i = 0; i < frames; ++i) {
+      Feed(1, 10.01 + i * 0.02, sensors);
+      Feed(2, 10.02 + i * 0.02, sensors);
+    }
+  }
+  void ExpectRecovery() {
+    EXPECT_EQ(DeviceTrackerTestAccess::RejectedAlt(*tracker, 3), 0u);
+    EXPECT_EQ(DeviceTrackerTestAccess::RejectedAlt(*tracker, 3), 3u);
+    DeviceTrackerTestAccess::Check(*tracker, 10.2);
+    EXPECT_FALSE(DeviceTrackerTestAccess::Core(*tracker).Bootstrapped());
+  }
+};
+
+TEST_F(SupportedPoseRecovery, SustainedOpticalAgreementPreventsResetAndRoomContradictions) {
+  Support();
+  ASSERT_EQ(DeviceTrackerTestAccess::Fitting(*tracker, 3), 2);
+  for (int i = 0; i < 6; ++i) EXPECT_EQ(DeviceTrackerTestAccess::RejectedAlt(*tracker, 3), 0u);
+  DeviceTrackerTestAccess::Check(*tracker, 10.1);
+  EXPECT_TRUE(DeviceTrackerTestAccess::Core(*tracker).Bootstrapped());
+  EXPECT_TRUE(tracker->TakeContradictions().empty());
+}
+
+TEST_F(SupportedPoseRecovery, OneSupportingBaseDoesNotVetoWrongBootstrapRecovery) {
+  for (int i = 0; i < 3; ++i) Feed(1, 10.01 + i * 0.02);
+  ASSERT_EQ(DeviceTrackerTestAccess::Fitting(*tracker, 3), 1);
+  ExpectRecovery();
+}
+
+TEST_F(SupportedPoseRecovery, OneGlimpseAndSparseFramesDoNotVetoRecovery) {
+  Support(1);
+  EXPECT_EQ(DeviceTrackerTestAccess::Fitting(*tracker, 3), 0);
+  Support(3, 2);
+  EXPECT_EQ(DeviceTrackerTestAccess::Fitting(*tracker, 3), 0);
+  ExpectRecovery();
+}
+
+TEST_F(SupportedPoseRecovery, RepeatedAcceptedUpdatesCountButDuplicateTimestampsDoNot) {
+  for (int i = 0; i < 3; ++i) {
+    Feed(1, 10.01, 4);
+    Feed(2, 10.02, 4);
+  }
+  EXPECT_EQ(DeviceTrackerTestAccess::Fitting(*tracker, 3), 0);
+  Feed(1, 10.03, 4); Feed(2, 10.04, 4);
+  Feed(1, 10.05, 4); Feed(2, 10.06, 4);
+  EXPECT_EQ(DeviceTrackerTestAccess::Fitting(*tracker, 3), 2);
+}
+
+TEST_F(SupportedPoseRecovery, SupportingBasesMustAgreeWithTheRoom) {
+  Support();
+  ASSERT_EQ(DeviceTrackerTestAccess::Fitting(*tracker, 3), 2);
+  ASSERT_TRUE(DeviceTrackerTestAccess::Core(*tracker).SetKnownAltBase(2, Pose(0.1, 0, 0, 0), 4e-4, 1e-5));
+  EXPECT_EQ(DeviceTrackerTestAccess::Fitting(*tracker, 3), 1);
+  EXPECT_EQ(DeviceTrackerTestAccess::RejectedAlt(*tracker, 3), 0u);  // also corrects base 2's relationship
+  EXPECT_EQ(DeviceTrackerTestAccess::Fitting(*tracker, 3), 1);  // its old light cannot support the correction
+}
+
+TEST_F(SupportedPoseRecovery, OneSweepAxisDoesNotEstablishSupport) {
+  for (int i = 0; i < 5; ++i) {
+    auto a = Frame(1, 10.01 + i * 0.02), b = Frame(2, 10.02 + i * 0.02);
+    for (auto* f : {&a, &b}) {
+      f->axis = 0;
+      for (auto& sample : f->samples) {
+        sample.axis = 0;
+        const auto& p = model.points[sample.sensor];
+        sample.angle = lh::model::Lh1Angle(0, p[0], p[1], p[2] - 2, Config(f->baseSerial).cal.data());
+      }
+      DeviceTrackerTestAccess::Now(*tracker, f->syncTime + 0.005);
+      DeviceTrackerTestAccess::Frame(*tracker, *f);
+    }
+  }
+  EXPECT_EQ(DeviceTrackerTestAccess::Fitting(*tracker, 3), 0);
+  ExpectRecovery();
+}
+
+TEST_F(SupportedPoseRecovery, SupportExpiresAndRecoveryResumes) {
+  Support();
+  ASSERT_EQ(DeviceTrackerTestAccess::Fitting(*tracker, 3), 2);
+  EXPECT_EQ(DeviceTrackerTestAccess::RejectedAlt(*tracker, 3), 0u);
+  DeviceTrackerTestAccess::Now(*tracker, 10.7);
+  EXPECT_EQ(DeviceTrackerTestAccess::Fitting(*tracker, 3), 0);
+  EXPECT_EQ(DeviceTrackerTestAccess::RejectedAlt(*tracker, 3), 0u);
+  EXPECT_EQ(DeviceTrackerTestAccess::RejectedAlt(*tracker, 3), 3u);
+}
+
+TEST_F(SupportedPoseRecovery, ResetAndBackwardsTimeCannotReuseOldSupport) {
+  Support();
+  ASSERT_EQ(DeviceTrackerTestAccess::Fitting(*tracker, 3), 2);
+  DeviceTrackerTestAccess::Now(*tracker, 1);
+  EXPECT_EQ(DeviceTrackerTestAccess::Fitting(*tracker, 3), 0);
+  DeviceTrackerTestAccess::Reset(*tracker);
+  Seed();
+  EXPECT_EQ(DeviceTrackerTestAccess::Fitting(*tracker, 3), 0);
+  ExpectRecovery();
+}
+
+TEST_F(SupportedPoseRecovery, PrimaryHandoverCannotReuseOldSupport) {
+  Support();
+  ASSERT_EQ(DeviceTrackerTestAccess::Fitting(*tracker, 3), 2);
+  LighthouseDirect::Seed seed;
+  seed.base = 2; seed.time = 10.1; seed.calibrated = true;
+  seed.baseFromImu.translation() = Eigen::Vector3d(0, 0, -2);
+  ASSERT_TRUE(DeviceTrackerTestAccess::Core(*tracker).SeedPose(seed));
+  EXPECT_EQ(DeviceTrackerTestAccess::Fitting(*tracker, 3), 0);
+}
+
+TEST_F(SupportedPoseRecovery, RelearningAndReplacedBasesCannotSupplyOldVotes) {
+  Support();
+  ASSERT_EQ(DeviceTrackerTestAccess::Fitting(*tracker, 3), 2);
+  room.Bump(2, "synthetic move");
+  EXPECT_EQ(DeviceTrackerTestAccess::Fitting(*tracker, 3), 1);
+  room.ApplySolved(2, Eigen::Isometry3d::Identity(), 1e-7, 1e-7, 150, 1e-4);
+  EXPECT_EQ(DeviceTrackerTestAccess::Fitting(*tracker, 3), 1);
+}
+
+TEST_F(SupportedPoseRecovery, RelearningDisagreeingBaseStillTakesItsNewRoomPlacement) {
+  Support();
+  room.Bump(3, "synthetic move");
+  EXPECT_EQ(DeviceTrackerTestAccess::RejectedAlt(*tracker, 3), 0u);
+  const auto moved = Pose(0.1, 0, 0, 0);
+  room.ApplySolved(3, moved, 1e-7, 1e-7, 150, 1e-4);
+  EXPECT_EQ(DeviceTrackerTestAccess::RejectedAlt(*tracker, 3), 0u);
+  bool matched = false;
+  for (const auto& estimate : DeviceTrackerTestAccess::Core(*tracker).AltEstimates())
+    if (estimate.serial == 3) matched = estimate.altFromPrimary.isApprox(moved.inverse(), 1e-6);
+  EXPECT_TRUE(matched);
+}
+
+TEST_F(SupportedPoseRecovery, OpticalOnlyTrackingUsesTwoOpticalBases) {
+  tracker->SetImuDisabled(true);
+  Support();
+  ASSERT_EQ(DeviceTrackerTestAccess::Fitting(*tracker, 3), 2);
+  EXPECT_EQ(DeviceTrackerTestAccess::RejectedAlt(*tracker, 3), 0u);
+  EXPECT_EQ(DeviceTrackerTestAccess::RejectedAlt(*tracker, 3), 0u);
+}
+
+TEST_F(SupportedPoseRecovery, AcceptedEvidenceCountsFacingAndRetainedRows) {
+  auto& core = DeviceTrackerTestAccess::Core(*tracker);
+  LighthouseDirect::RecoveryEvidence evidence;
+  ASSERT_TRUE(core.OnFrame(Frame(1, 10.01), &evidence));
+  EXPECT_EQ(evidence.acceptedRows, 6);
+  EXPECT_EQ(evidence.rejectedRows, 0);
+  // Give one optical row a large residual with a tightly known pose.
+  auto& filter = DeviceTrackerTestAccess::Filter(*tracker);
+  filter.P *= 1e-4;
+  auto outlier = Frame(1, 10.03);
+  outlier.samples[0].angle += 0.02;
+  ASSERT_TRUE(core.OnFrame(outlier, &evidence));
+  EXPECT_EQ(evidence.acceptedRows, 5);
+  EXPECT_EQ(evidence.rejectedRows, 0);
+
+  for (int i = 2; i < 6; ++i) model.normals[i] = {0, 0, -1};
+  tracker = std::make_unique<DeviceTracker>("synthetic", model, &room);
+  Seed();
+  ASSERT_TRUE(DeviceTrackerTestAccess::Core(*tracker).OnFrame(Frame(1, 10.01), &evidence));
+  EXPECT_EQ(evidence.acceptedRows, 2);
+  Support();
+  EXPECT_EQ(DeviceTrackerTestAccess::Fitting(*tracker, 3), 0);
+}
+
+TEST_F(SupportedPoseRecovery, SkippedAndRejectedFramesHaveNoAcceptedEvidence) {
+  auto& core = DeviceTrackerTestAccess::Core(*tracker);
+  LighthouseDirect::RecoveryEvidence evidence;
+  ASSERT_TRUE(core.OnFrame(Frame(1, 10.01), &evidence));
+  ASSERT_GT(evidence.acceptedRows, 0);
+  auto unsynced = Frame(1, 10.02);
+  unsynced.rightSyncIsReal = false;
+  EXPECT_FALSE(core.OnFrame(unsynced, &evidence));
+  EXPECT_EQ(evidence.acceptedRows, 0);
+  EXPECT_EQ(evidence.rejectedRows, 0);
+  auto bad = Frame(1, 10.03);
+  for (auto& sample : bad.samples) sample.angle += 0.5;
+  EXPECT_FALSE(core.OnFrame(bad, &evidence));
+  EXPECT_EQ(evidence.acceptedRows, 0);
+  EXPECT_GE(evidence.rejectedRows, 4);
+}
+
+TEST_F(SupportedPoseRecovery, OneBadFrameDoesNotDiscardRecentAcceptedSupport) {
+  Support();
+  ASSERT_EQ(DeviceTrackerTestAccess::Fitting(*tracker, 3), 2);
+  auto bad = Frame(2, 10.08);
+  for (auto& sample : bad.samples) sample.angle += 0.5;
+  DeviceTrackerTestAccess::Now(*tracker, 10.09);
+  DeviceTrackerTestAccess::Frame(*tracker, bad);
+  EXPECT_EQ(DeviceTrackerTestAccess::Fitting(*tracker, 3), 2);
+  DeviceTrackerTestAccess::Now(*tracker, 10.7);
+  EXPECT_EQ(DeviceTrackerTestAccess::Fitting(*tracker, 3), 0);
+}
+
+TEST_F(SupportedPoseRecovery, NonOriginSupportingPairUnderFiveMmEachCounts) {
+  // Primary (2) and alt (3) are both solved non-origin bases with 4 mm sigma each;
+  // their combined variance exceeds 3 * 0.005^2, but each base is individually < 5 mm.
+  const double var4mm = 3 * 0.004 * 0.004;
+  room.ApplySolved(2, Eigen::Isometry3d::Identity(), var4mm, 1e-7, 150, 1e-4);
+  room.ApplySolved(3, Eigen::Isometry3d::Identity(), var4mm, 1e-7, 150, 1e-4);
+  tracker = std::make_unique<DeviceTracker>("synthetic", model, &room);
+  for (uint32_t base : {1u, 2u, 3u}) tracker->OnBaseConfig(Config(base), {});
+  auto& core = DeviceTrackerTestAccess::Core(*tracker);
+  LighthouseDirect::Seed seed;
+  seed.base = 2; seed.time = 10; seed.calibrated = true;
+  seed.baseFromImu.translation() = Eigen::Vector3d(0, 0, -2);
+  ASSERT_TRUE(core.SeedPose(seed));
+  for (uint32_t base : {3u, 1u}) ASSERT_TRUE(core.AddKnownAltBase(base, Eigen::Isometry3d::Identity(), 4e-4, 1e-5));
+  for (int i = 0; i < 3; ++i) {
+    Feed(2, 10.01 + i * 0.02, 3);
+    Feed(3, 10.02 + i * 0.02, 3);
+  }
+  EXPECT_EQ(DeviceTrackerTestAccess::Fitting(*tracker, 1), 2);
+  EXPECT_EQ(DeviceTrackerTestAccess::RejectedAlt(*tracker, 1), 0u);
+  EXPECT_EQ(DeviceTrackerTestAccess::RejectedAlt(*tracker, 1), 0u);
+}
+
+TEST_F(SupportedPoseRecovery, RoutineRoomSyncNudgeKeepsRecentOpticalSupport) {
+  Support(3, 3);
+  ASSERT_EQ(DeviceTrackerTestAccess::Fitting(*tracker, 3), 2);
+  // A 1.5 cm nudge triggers routine SyncRoom apply (> 1 cm), but is within the 5 cm
+  // large-correction threshold and must not wipe out recent support in the same pass.
+  ASSERT_TRUE(DeviceTrackerTestAccess::Core(*tracker).SetKnownAltBase(2, Pose(0.015, 0, 0, 0), 4e-4, 1e-5));
+  EXPECT_EQ(DeviceTrackerTestAccess::RejectedAlt(*tracker, 3), 0u);
+  EXPECT_EQ(DeviceTrackerTestAccess::Fitting(*tracker, 3), 2);
 }
 
 TEST(DeviceRecovery, InvalidImuCalibrationIsNeverCarriedOver) {

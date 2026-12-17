@@ -39,6 +39,9 @@ double AltRotFloor(const RoomBase* a, const RoomBase* b) {
   return sure(a) && sure(b) ? kAltRotFloorLocked : kAltPriorVariance;
 }
 constexpr int kRejectStreak = 20;  // ~0.3 s of a base's well-lit frames all rejected
+constexpr double kSupportWindow = 0.5;  // s of accepted optical evidence
+constexpr int kSupportFrames = 3;      // a glimpse alone does not establish agreement
+constexpr int kSupportRows = 3;        // retained rows per single-axis sweep
 // Reacquire throttling (not stock). A reacquire is a hard reset, so repeating it every
 // few hundred ms turns one bad stretch into a permanent ping-pong, and the reset cannot
 // fix what it rejected. Exponential from the base, capped, so a device still recovers -
@@ -83,7 +86,74 @@ void DeviceTracker::SetImuDisabled(bool on) {
   }
 }
 
+bool DeviceTracker::BaseFitsRoom(uint32_t base) const {
+  const RoomBase* primary = room_->Base(filter_->BaseSerial(0));
+  const RoomBase* placed = room_->Base(base);
+  if (!primary || !placed || primary->relearn || placed->relearn || !(placed->origin || placed->solved)) return false;
+  if (room_->OriginRelearning() && (primary->origin || placed->origin)) return false;
+  if (placed->positionVariance >= 3 * 0.005 * 0.005) return false;
+  if (base == primary->serial) return true;
+  if (primary->positionVariance >= 3 * 0.005 * 0.005) return false;
+  const Eigen::Isometry3d target = placed->worldFromBase.inverse() * primary->worldFromBase;
+  for (const auto& estimate : filter_->AltEstimates()) {
+    if (estimate.serial != base) continue;
+    // The filter's alternate-base prior is deliberately looser than the room's.
+    // Allow its three-sigma uncertainty, with bounds so an uncertain estimate
+    // cannot explain away an arbitrarily different placement.
+    const double positionLimit = std::clamp(std::sqrt(3 * (estimate.translationVariance + primary->positionVariance + placed->positionVariance)), 0.01, 0.05);
+    const double rotationLimit = std::clamp(std::sqrt(3 * (estimate.rotationVariance + primary->rotationVariance + placed->rotationVariance)), 0.0087, 0.035);
+    return (target.translation() - estimate.altFromPrimary.translation()).norm() <= positionLimit &&
+           Eigen::AngleAxisd(target.rotation().transpose() * estimate.altFromPrimary.rotation()).angle() <= rotationLimit;
+  }
+  return false;
+}
+
+void DeviceTracker::RecordOpticalSupport(uint32_t base, double time, int axis, int acceptedRows) {
+  static const bool stock = std::getenv("LH_STOCK_FILTER") != nullptr;
+  if (stock) return;
+  if (acceptedRows < kSupportRows) return;
+  const RoomBase* primary = room_->Base(filter_->BaseSerial(0));
+  const RoomBase* placed = room_->Base(base);
+  if (!primary || !placed || primary->relearn || placed->relearn) return;
+  const std::pair<uint32_t, uint32_t> generation{primary->serial, primary->epoch};
+  if (supportPrimary_ != generation) {
+    opticalSupport_.clear();
+    supportPrimary_ = generation;
+  }
+  auto& support = opticalSupport_[base];
+  if (support.epoch != placed->epoch) support.frames.clear();
+  support.epoch = placed->epoch;
+  if (!support.frames.empty() && time <= support.frames.back().first) return;
+  support.frames.push_back({time, axis & 1});
+  while (!support.frames.empty() && time - support.frames.front().first >= kSupportWindow) support.frames.pop_front();
+}
+
+int DeviceTracker::FittingBasesBesides(uint32_t base) const {
+  const RoomBase* primary = room_->Base(filter_->BaseSerial(0));
+  if (!primary || primary->relearn || supportPrimary_ != std::make_pair(primary->serial, primary->epoch)) return 0;
+  int fitting = 0;
+  for (int slot = 0; slot < 4; ++slot) {
+    const uint32_t serial = filter_->BaseSerial(slot);
+    if (!serial || serial == base) continue;
+    const RoomBase* placed = room_->Base(serial);
+    const auto it = opticalSupport_.find(serial);
+    if (!placed || !BaseFitsRoom(serial) || it == opticalSupport_.end() || it->second.epoch != placed->epoch) continue;
+    const auto& frames = it->second.frames;
+    if (frames.empty() || Now() < frames.back().first || Now() - frames.back().first >= kSupportWindow) continue;
+    int count = 0, axes = 0;
+    for (auto f = frames.rbegin(); f != frames.rend() && Now() - f->first < kSupportWindow; ++f) {
+      ++count;
+      axes |= 1 << f->second;
+    }
+    fitting += count >= kSupportFrames && axes == 3;
+  }
+  return fitting;
+}
+
 void DeviceTracker::ResetFilter() {
+  opticalSupport_.clear();
+  supportPrimary_ = {};
+  outvoted_.clear();
   ++lightDiag_.resets;
   filter_ = std::make_unique<LighthouseDirect>(model_);
   refusedLit_ = 0;
@@ -332,6 +402,7 @@ void DeviceTracker::HandleFrame(const OpticalFrame& incoming) {
   const bool wasBootstrapped = filter_->Bootstrapped();
   LighthouseDirect::RecoveryEvidence recovery;
   filter_->OnFrame(frame, &recovery);
+  if (frame.baseSerial) RecordOpticalSupport(frame.baseSerial, filter_->LastOpticalTime(), frame.axis, recovery.acceptedRows);
   const bool usedLight = filter_->LastOpticalTime() != lastOpticalBefore;
   ++lightDiag_.frames;
   if (latestImu_ && lightTime > 0) lightDiag_.behindImuMs.push_back(float((*latestImu_ - lightTime) * 1000));
@@ -638,6 +709,7 @@ void DeviceTracker::SyncRoom() {
       filter_->SetAltBaseRelearn(e.serial, relearning && (since == loosened_.end() || Now() - since->second < 10));
       if (!relearning) loosened_.erase(e.serial);
       else if (loosened_.emplace(e.serial, Now()).second) {
+        opticalSupport_.erase(e.serial);
         filter_->SetKnownAltBase(e.serial, e.altFromPrimary, 3 * 0.05 * 0.05, 3 * 0.035 * 0.035);
         char text[128];
         std::snprintf(text, sizeof text, "base %08X or %08X relearning in the room: loosened their relationship", primary, e.serial);
@@ -680,12 +752,25 @@ void DeviceTracker::SyncRoom() {
         // rejected for some other reason (a reflection, a bad calibration).
         apply = dp > 0.01 || dr > 0.0087;
         // The filter already agrees with a confident room and still rejects the
-        // light: the device's pose is what's wrong (session-post: a left controller
+        // light: the device's pose may be wrong (session-post: a left controller
         // bootstrapped on E236DC40 into a pose its A101B835 light never fit, rejected
         // for 40 s while it drifted, until it ran out of bounds).
         // Held off by the reacquire backoff: do not even queue another (see its use site).
-        if (!apply && roomSigma < 0.005 && ++disagreeing_[e.serial] >= 2 && Now() >= reacquireBlockedUntil_)
-          reacquireOn_ = e.serial;
+        if (!apply && roomSigma < 0.005) {
+          // A reflected/grazing view can disagree with a pose that two other bases
+          // keep fitting. Resetting onto it then loops and reports false room contradictions.
+          if (FittingBasesBesides(e.serial) >= 2) {
+            disagreeing_[e.serial] = 0;
+            if (outvoted_.insert(e.serial).second) {
+              char text[160];
+              std::snprintf(text, sizeof text, "base %08X's light disagrees while two other bases fit the pose: keeping the pose, not reacquiring on it", e.serial);
+              Log(text);
+            }
+          } else {
+            outvoted_.erase(e.serial);
+            if (++disagreeing_[e.serial] >= 2 && Now() >= reacquireBlockedUntil_) reacquireOn_ = e.serial;
+          }
+        }
         streak0 = streak1 = 0;
       } else {
         // The room is the joint view of every device: a filter clearly off it (> 1 cm,
@@ -695,9 +780,11 @@ void DeviceTracker::SyncRoom() {
         apply = dp > 0.01 || dr > 0.0087;
       }
       if (apply) disagreeing_[e.serial] = 0;
-      if (apply)
+      if (apply) {
+        if (replaced || dp > 0.05 || dr > 0.035) opticalSupport_.erase(e.serial);
         filter_->SetKnownAltBase(e.serial, target, std::max(roomVariance, kAltPriorVariance),
                                  std::max(p->rotationVariance + a->rotationVariance, AltRotFloor(p, a)));
+      }
     }
   }
   if (!calibrated || imuDisabled_) return;

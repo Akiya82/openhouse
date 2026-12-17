@@ -90,6 +90,7 @@ class LighthouseDirect {
   void OnImu(const ImuSample&);
   struct RecoveryEvidence {
     int rejectedRows = 0;
+    int acceptedRows = 0;  // optical rows retained after filtering and innovation gating
   };
   bool OnFrame(const OpticalFrame&);
   bool OnFrame(const OpticalFrame&, RecoveryEvidence*);
@@ -179,8 +180,8 @@ class LighthouseDirect {
  private:
   bool Bootstrap(const OpticalFrame&, const BaseConfig&);
   bool CanSwitchPrimary(uint32_t serial) const;
-  bool ApplyOpticalResiduals(const OpticalFrame&, const BaseConfig&, int slot, int* rejectedRows);
-  bool OpticalUpdate(const OpticalFrame&, const BaseConfig&, int slot, int* rejectedRows);
+  bool ApplyOpticalResiduals(const OpticalFrame&, const BaseConfig&, int slot, RecoveryEvidence*);
+  bool OpticalUpdate(const OpticalFrame&, const BaseConfig&, int slot, RecoveryEvidence*);
   bool ImuUpdate(const ImuSample&);
   bool PredictTo(double time);
   int Slot(uint32_t serial) const;

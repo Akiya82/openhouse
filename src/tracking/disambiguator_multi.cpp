@@ -1,5 +1,7 @@
 #include "disambiguator_multi.hpp"
 
+#include "lh/angles.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -16,7 +18,6 @@ constexpr double kStockStagger = 1.0 / 2400;
 constexpr double kSampleStart = 1.0 / 12, kSampleEnd = 5.0 / 12;  // as stock
 constexpr double kPulseKeep = 0.06;
 constexpr double kSyncLostAfter = 5.0;
-constexpr double kTwoPi = 6.283185307179586;
 constexpr size_t kPresenceWindow = 128;
 }  // namespace
 

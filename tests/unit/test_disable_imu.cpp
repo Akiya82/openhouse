@@ -2,6 +2,7 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <numbers>
 
 #include "tracking/direct_filter.hpp"
 #include "tracking/lighthouse_direct.hpp"
@@ -120,7 +121,7 @@ TEST(DisableImu, TracksMovingObjectWithoutImu) {
   double lastX = 0.0;
   for (int step = 0; step < 240; ++step) {
     const double t = step / 120.0;
-    const double tx = step < 30 ? 0.0 : 0.15 * std::sin(2.0 * 3.141592653589793 * 0.5 * (t - 0.25));
+    const double tx = step < 30 ? 0.0 : 0.15 * std::sin(2.0 * std::numbers::pi * 0.5 * (t - 0.25));
     lastX = tx;
     const auto f = FrameAt(model, step, tx, 0.0, -2.0);
     while (imuTime < f.nextSyncTime) {

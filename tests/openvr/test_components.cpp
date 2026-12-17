@@ -27,6 +27,7 @@
 #include "openvr/device_abi.hpp"
 #include "openvr/stock_hmd.hpp"
 #include "openvr/pairing_mailbox.hpp"
+#include "lh/angles.hpp"
 #include "lh/session.hpp"
 #include <cstring>
 #include <deque>
@@ -622,7 +623,7 @@ TEST(HostFrame, PinsTheOriginAcrossRelevelsAndSessions) {
     s.roomId = "room-1";
     lh::BaseStationState o;
     o.serial = "LHB-00000001"; o.origin = o.known = o.seen = true;
-    const Eigen::Quaterniond q(Eigen::AngleAxisd(tiltDeg * M_PI / 180, Eigen::Vector3d::UnitX()) *
+    const Eigen::Quaterniond q(Eigen::AngleAxisd(tiltDeg * lh::kRadiansPerDegree, Eigen::Vector3d::UnitX()) *
                                Eigen::AngleAxisd(0.6, Eigen::Vector3d::UnitY()));
     o.worldFromBase.orientation = {q.w(), q.x(), q.y(), q.z()};
     o.worldFromBase.position = {0, 0, 0};
@@ -1271,11 +1272,11 @@ TEST(Skeleton, OpenHandRestsByHowTheControllerIsHeld) {
       const Eigen::Quaterniond qb(b[i].orientation.w, b[i].orientation.x, b[i].orientation.y, b[i].orientation.z);
       worst = std::max(worst, qa.angularDistance(qb));
     }
-    return worst * 57.29577951308232;
+    return worst * lh::kDegreesPerRadian;
   };
   const auto level = settled(Eigen::Quaterniond::Identity());
-  const auto up = settled(Eigen::Quaterniond(Eigen::AngleAxisd(M_PI / 2, Eigen::Vector3d::UnitX())));
-  const auto rolled = settled(Eigen::Quaterniond(Eigen::AngleAxisd(M_PI / 2, Eigen::Vector3d::UnitZ())));
+  const auto up = settled(Eigen::Quaterniond(Eigen::AngleAxisd(std::numbers::pi / 2, Eigen::Vector3d::UnitX())));
+  const auto rolled = settled(Eigen::Quaterniond(Eigen::AngleAxisd(std::numbers::pi / 2, Eigen::Vector3d::UnitZ())));
   EXPECT_GT(spread(level, up), 2.0);
   EXPECT_GT(spread(level, rolled), 2.0);
   // One step after turning: still close to where it was (a spring, not a jump).

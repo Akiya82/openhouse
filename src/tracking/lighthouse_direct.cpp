@@ -7,6 +7,7 @@
 #include <limits>
 #include <cstdio>
 
+#include "lh/angles.hpp"
 #include "pose_solver.hpp"
 #include "pulse_sorter.hpp"
 
@@ -590,7 +591,7 @@ bool LighthouseDirect::ApplyOpticalResiduals(const OpticalFrame& frame, const Ba
     // Not stock (SetMixedLightScatter): light in LH1 mode in a room with both kinds of station.
     if (sorted[size_t(i)]) {
       const double period = frame.averagePeriod > 0 ? frame.averagePeriod : 0.02;
-      const double angle = sortedScatter_ * 6.283185307179586 / period;
+      const double angle = sortedScatter_ * kTwoPi / period;
       R(i, i) += angle * angle;
     } else if (base.model == 1) {
       R(i, i) += lh1Scatter_ * lh1Scatter_;
@@ -974,8 +975,8 @@ std::string LighthouseDirect::HealthCheck(double now) const {
     std::snprintf(text, sizeof text, "no IMU data for %dms", int(imuGap_ * 1000));
     reason = text;
   } else if (!imuDisabled_ && (std::fabs(x[16]) > 3.9269908169872414 || std::fabs(x[17]) > 3.9269908169872414)) {
-    std::snprintf(text, sizeof text, "bad base station orientation ( %.4g, %.4g )", x[16] * 57.29577951308232,
-                  x[17] * 57.29577951308232);
+    std::snprintf(text, sizeof text, "bad base station orientation ( %.4g, %.4g )", x[16] * kDegreesPerRadian,
+                  x[17] * kDegreesPerRadian);
     reason = text;
   } else if (!imuDisabled_ && std::fabs(x[18] - 9.80665) > filter_.gravityTolerance) {
     std::snprintf(text, sizeof text, "unlikely gravity %.3g m/s/s", x[18]);
@@ -1009,7 +1010,7 @@ std::string LighthouseDirect::HealthCheck(double now) const {
         else std::snprintf(text, sizeof text, "no optical samples for %dms", int((now - lastOpticalTime_) * 1000));
         reason = text;
       } else {
-        std::snprintf(text, sizeof text, "rotating at %.1f deg/s", std::sqrt(w2) * 57.29577951308232);
+        std::snprintf(text, sizeof text, "rotating at %.1f deg/s", std::sqrt(w2) * kDegreesPerRadian);
         reason = text;
       }
     }

@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <numbers>
 
 #include "runtime/rotor_reference.hpp"
 
@@ -9,12 +10,11 @@ using lh::runtime::RotorReference;
 namespace {
 
 constexpr double kPeriod = 959000 / 48e6;  // channel 0's
-constexpr double kPi = 3.141592653589793;
 constexpr uint32_t kBase = 0x1B49A56F;
 
 // A rotor 0.3 us off its line at 3 Hz, as real ones wander; a word every revolution, on a device clock
 // `skew` s from the session's.
-double Wobble(double t) { return 0.3e-6 * std::sin(2 * kPi * 3 * t); }
+double Wobble(double t) { return 0.3e-6 * std::sin(2 * std::numbers::pi * 3 * t); }
 
 void Feed(RotorReference* ref, const char* source, double from, int words, double skew = 0, double phase = 0) {
   for (int n = 0; n < words; ++n) {
@@ -35,8 +35,8 @@ TEST(RotorReference, MeasuresTheRotorsOffsetFromItsLine) {
   for (const double at : {last - 0.101, last - 0.05, last + 0.005}) {
     double radians = 0;
     ASSERT_TRUE(ref.Offset(kBase, at, &radians));
-    const double expected = 2 * kPi * Wobble(at) / kPeriod;
-    EXPECT_NEAR(radians, expected, 0.2 * 2 * kPi * 0.3e-6 / kPeriod) << at;
+    const double expected = 2 * std::numbers::pi * Wobble(at) / kPeriod;
+    EXPECT_NEAR(radians, expected, 0.2 * 2 * std::numbers::pi * 0.3e-6 / kPeriod) << at;
   }
 }
 
@@ -60,11 +60,11 @@ TEST(RotorReference, LeavesOutABadWord) {
   ref.OnWord("LHR-HMD", kBase, t + 50e-6, t + 50e-6, kPeriod);  // a reflection, 50 us off
   double radians = 0;
   ASSERT_TRUE(ref.Offset(kBase, t, &radians));
-  EXPECT_NEAR(radians, 2 * kPi * Wobble(t - kPeriod) / kPeriod, 0.2 * 2 * kPi * 0.3e-6 / kPeriod);
+  EXPECT_NEAR(radians, 2 * std::numbers::pi * Wobble(t - kPeriod) / kPeriod, 0.2 * 2 * std::numbers::pi * 0.3e-6 / kPeriod);
   // The line goes on as before: the next good word is measured.
   Feed(&ref, "LHR-HMD", t + kPeriod, 1);
   ASSERT_TRUE(ref.Offset(kBase, t + kPeriod, &radians));
-  EXPECT_NEAR(radians, 2 * kPi * Wobble(t + kPeriod) / kPeriod, 0.2 * 2 * kPi * 0.3e-6 / kPeriod);
+  EXPECT_NEAR(radians, 2 * std::numbers::pi * Wobble(t + kPeriod) / kPeriod, 0.2 * 2 * std::numbers::pi * 0.3e-6 / kPeriod);
 }
 
 TEST(RotorReference, TakesTheSourceWithAWordNearest) {
@@ -75,7 +75,7 @@ TEST(RotorReference, TakesTheSourceWithAWordNearest) {
   const double t = 10.0 + 304 * kPeriod;
   double radians = 0;
   ASSERT_TRUE(ref.Offset(kBase, t, &radians));
-  EXPECT_NEAR(radians, 2 * kPi * Wobble(t) / kPeriod, 0.2 * 2 * kPi * 0.3e-6 / kPeriod);
+  EXPECT_NEAR(radians, 2 * std::numbers::pi * Wobble(t) / kPeriod, 0.2 * 2 * std::numbers::pi * 0.3e-6 / kPeriod);
   ref.Forget("LHR-KNUCKLES");
   EXPECT_FALSE(ref.Offset(kBase, t, &radians));  // the headset's last word is 0.1 s before
 }

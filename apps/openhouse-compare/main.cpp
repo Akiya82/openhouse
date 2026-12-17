@@ -28,6 +28,7 @@
 #include "backends/imgui_impl_glfw.h"
 #include "backends/imgui_impl_opengl2.h"
 #include "imgui.h"
+#include "lh/angles.hpp"
 #include "lh/session.hpp"
 #include "stock_host.hpp"
 
@@ -47,7 +48,7 @@ struct Camera {
   double width = 1, height = 1;
 
   Eigen::Vector3d Eye() const {
-    const double y = yaw * M_PI / 180, p = pitch * M_PI / 180;
+    const double y = yaw * lh::kRadiansPerDegree, p = pitch * lh::kRadiansPerDegree;
     return target + distance * Eigen::Vector3d(std::cos(p) * std::sin(y), std::sin(p), std::cos(p) * std::cos(y));
   }
   void Update(double w, double h) {
@@ -57,7 +58,7 @@ struct Camera {
     view.setIdentity();
     view.block<1, 3>(0, 0) = s.transpose(); view.block<1, 3>(1, 0) = u.transpose(); view.block<1, 3>(2, 0) = -f.transpose();
     view(0, 3) = -s.dot(eye); view(1, 3) = -u.dot(eye); view(2, 3) = f.dot(eye);
-    const double n = 0.02, fa = 200, t = n * std::tan(25 * M_PI / 180), r = t * width / height;
+    const double n = 0.02, fa = 200, t = n * std::tan(25 * lh::kRadiansPerDegree), r = t * width / height;
     projection.setZero();
     projection(0, 0) = n / r; projection(1, 1) = n / t;
     projection(2, 2) = -(fa + n) / (fa - n); projection(2, 3) = -2 * fa * n / (fa - n); projection(3, 2) = -1;
@@ -403,7 +404,7 @@ int main(int argc, char** argv) {
     if (left.valid && right.valid && oursFromStock) {
       const double d = (left.pose.translation() - right.pose.translation()).norm();
       const double r = Eigen::AngleAxisd(left.pose.rotation().transpose() * right.pose.rotation()).angle();
-      ImGui::Text("Difference  %.1f cm  %.1f deg", d * 100, r * 180 / M_PI);
+      ImGui::Text("Difference  %.1f cm  %.1f deg", d * 100, r * lh::kDegreesPerRadian);
     } else {
       ImGui::TextDisabled("Difference  -");
     }

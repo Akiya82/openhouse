@@ -84,7 +84,7 @@ bool RawAlignment::Update(const SessionSnapshot& snapshot) {
       levelNow_ = false;
       const Eigen::Vector3d up = rawFromWorld_.rotation() * Eigen::Vector3d::UnitY();
       trimTarget_ = trim_ = Eigen::Quaterniond::FromTwoVectors(up, Eigen::Vector3d::UnitY()).toRotationMatrix();
-      trimDegrees_ = std::acos(std::clamp(up.y(), -1.0, 1.0)) * 57.29577951308232;
+      trimDegrees_ = std::acos(std::clamp(up.y(), -1.0, 1.0)) * kDegreesPerRadian;
       // Before our level settles it's still the origin's accelerometer, a few degrees off: the trim is decided
       // again once it settles, gliding the rest.
       trimDecided_ = snapshot.levelSettled;
@@ -92,9 +92,9 @@ bool RawAlignment::Update(const SessionSnapshot& snapshot) {
       pendingUp_.setZero();
     } else if (!trimDecided_ && (snapshot.levelSettled || now - firstTime_ > kTrimWaitSeconds) && now >= confirmAt_) {
       const Eigen::Vector3d up = rawFromWorld_.rotation() * Eigen::Vector3d::UnitY();
-      const double degrees = std::acos(std::clamp(up.y(), -1.0, 1.0)) * 57.29577951308232;
+      const double degrees = std::acos(std::clamp(up.y(), -1.0, 1.0)) * kDegreesPerRadian;
       const bool large = degrees > kConfirmAboveDegrees;
-      if (large && !(pendingUp_.norm() > 0 && std::acos(std::clamp(pendingUp_.dot(up), -1.0, 1.0)) * 57.29577951308232 <= kConfirmAgreeDegrees)) {
+      if (large && !(pendingUp_.norm() > 0 && std::acos(std::clamp(pendingUp_.dot(up), -1.0, 1.0)) * kDegreesPerRadian <= kConfirmAgreeDegrees)) {
         pendingUp_ = up;  // look again later
         confirmAt_ = now + kConfirmSeconds;
       } else {

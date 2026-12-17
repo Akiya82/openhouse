@@ -19,6 +19,7 @@
 #include <nlohmann/json.hpp>
 #include <optional>
 
+#include "lh/angles.hpp"
 #include "lh/input_sink.hpp"
 #include "lh/session.hpp"
 #include "runtime/device_role.hpp"
@@ -206,7 +207,7 @@ std::string ReadFile(const std::string& path) {
 
 Eigen::Isometry3d Pose(double x, double y, double z, double yawDeg) {
   Eigen::Isometry3d t = Eigen::Isometry3d::Identity();
-  t.linear() = Eigen::AngleAxisd(yawDeg * M_PI / 180, Eigen::Vector3d::UnitY()).toRotationMatrix();
+  t.linear() = Eigen::AngleAxisd(yawDeg * kRadiansPerDegree, Eigen::Vector3d::UnitY()).toRotationMatrix();
   t.translation() = Eigen::Vector3d(x, y, z);
   return t;
 }
@@ -529,7 +530,7 @@ TEST(RoomMap, LevelAndSolverCorrectionsAreNeverSteps) {
   room.Observe("dev", 1, 2, Pose(3, 0.5, -2, 40).inverse() * room.Base(1)->worldFromBase, 1e-5, 1e-6, 0.0);
   ASSERT_NE(room.Base(2), nullptr);
   auto angle = [&] { return Eigen::AngleAxisd(room.Base(1)->worldFromBase.rotation()).angle(); };
-  const double tilt = 2.0 * M_PI / 180;
+  const double tilt = 2.0 * kRadiansPerDegree;
   double t = 0, largest = 0, last = angle();
   for (; t < 3; t += 0.01) {
     room.RefineOriginTilt(1, {tilt, 0}, 1e-5, t);
@@ -537,11 +538,11 @@ TEST(RoomMap, LevelAndSolverCorrectionsAreNeverSteps) {
     last = angle();
   }
   EXPECT_NEAR(angle(), tilt, 1e-6) << "the first level arrives within ~1 s";
-  EXPECT_LT(largest, 2.01 * M_PI / 180 * 0.01 + 1e-9) << "at most 2 deg/s";
+  EXPECT_LT(largest, 2.01 * kRadiansPerDegree * 0.01 + 1e-9) << "at most 2 deg/s";
   // A later, better estimate 1 deg away: 0.05 deg/s.
   const double before = angle();
-  for (int i = 0; i < 100; ++i, t += 0.01) room.RefineOriginTilt(1, {tilt + M_PI / 180, 0}, 1e-6, t);
-  EXPECT_NEAR(angle() - before, 0.05 * M_PI / 180, 1e-4);
+  for (int i = 0; i < 100; ++i, t += 0.01) room.RefineOriginTilt(1, {tilt + kRadiansPerDegree, 0}, 1e-6, t);
+  EXPECT_NEAR(angle() - before, 0.05 * kRadiansPerDegree, 1e-4);
   // A solver refinement 3 cm off: glides, not jumps.
   const Eigen::Isometry3d at = room.Base(2)->worldFromBase;
   room.ApplySolved(2, Eigen::Translation3d(0.03, 0, 0) * at, 1e-6, 1e-7, 10, 1e-4);  // first solve: placed at once
@@ -707,7 +708,7 @@ TEST(RoomMap, SmallTurnAgainstSavedGravityIsNotABump) {
   const auto path = (std::filesystem::temp_directory_path() / ("lh-test-coldstart-" + std::to_string(lh::platform::ProcessId()) + ".json")).string();
   const auto tilted = [](double deg) {
     BaseDynamicState d;
-    const double r = deg * 0.017453292519943295;
+    const double r = deg * kRadiansPerDegree;
     d.accelDir = {0.f, float(std::cos(r)), float(std::sin(r))};
     d.sysUnlockCount = 7;
     return d;
@@ -753,7 +754,7 @@ TEST(RoomMap, SmallTurnKeepsTheSavedLevel) {
   const auto path = (std::filesystem::temp_directory_path() / ("lh-test-keptlevel-" + std::to_string(lh::platform::ProcessId()) + ".json")).string();
   const auto tilted = [](double deg) {
     BaseDynamicState d;
-    const double r = deg * 0.017453292519943295;
+    const double r = deg * kRadiansPerDegree;
     d.accelDir = {0.f, float(std::cos(r)), float(std::sin(r))};
     d.sysUnlockCount = 7;
     return d;
@@ -762,7 +763,7 @@ TEST(RoomMap, SmallTurnKeepsTheSavedLevel) {
     RoomMap r;
     EXPECT_TRUE(r.Load(path));
     const auto& g = r.KnownConfigs().at(2u).second.accelDir;
-    return std::atan2(double(g[2]), double(g[1])) * 57.29577951308232;
+    return std::atan2(double(g[2]), double(g[1])) * kDegreesPerRadian;
   };
   {
     RoomMap r;
@@ -1677,7 +1678,7 @@ TEST(RoomSolver, RecoversPerturbedBaseFromSimulatedSweeps) {
   // Base A at the origin looking down -Z; base B 4 m away, facing back toward A's area.
   const Eigen::Isometry3d worldFromA = Eigen::Isometry3d::Identity();
   Eigen::Isometry3d worldFromB = Eigen::Isometry3d::Identity();
-  worldFromB.linear() = Eigen::AngleAxisd(M_PI * 0.9, Eigen::Vector3d::UnitY()).toRotationMatrix();
+  worldFromB.linear() = Eigen::AngleAxisd(std::numbers::pi * 0.9, Eigen::Vector3d::UnitY()).toRotationMatrix();
   worldFromB.translation() = Eigen::Vector3d(0.8, 0.2, -4.0);
   std::mt19937 rng(7);
   std::normal_distribution<double> noise(0, 5e-5);
@@ -1692,7 +1693,7 @@ TEST(RoomSolver, RecoversPerturbedBaseFromSimulatedSweeps) {
     Eigen::Isometry3d worldFromDevice = Eigen::Isometry3d::Identity();
     worldFromDevice.translation() = Eigen::Vector3d(0.6 * u(rng), 0.4 * u(rng), -2.0 + 0.5 * u(rng));
     // Mostly turned so sensors face both bases (they sit on opposite sides).
-    worldFromDevice.linear() = (Eigen::AngleAxisd(M_PI / 2 + 0.6 * u(rng), Eigen::Vector3d::UnitY()) *
+    worldFromDevice.linear() = (Eigen::AngleAxisd(std::numbers::pi / 2 + 0.6 * u(rng), Eigen::Vector3d::UnitY()) *
                                 Eigen::AngleAxisd(0.4 * u(rng), Eigen::Vector3d::UnitX())).toRotationMatrix();
     auto kf = std::make_shared<Keyframe>();
     kf->device = "dev";

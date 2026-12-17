@@ -5,6 +5,7 @@
 #include <fstream>
 #include <nlohmann/json.hpp>
 
+#include "lh/angles.hpp"
 #include "platform/platform.hpp"
 
 namespace lh::openvr {
@@ -50,7 +51,7 @@ void HostFrame::Load(const std::string& path) {
       anchor.pose.linear() = Eigen::Quaterniond(q[0], q[1], q[2], q[3]).normalized().toRotationMatrix();
       anchor.pose.translation() = Eigen::Vector3d(p[0], p[1], p[2]);
       if (const auto c = a.find("calibration"); c != a.end() && c->is_object()) {
-        const double yaw = c->value("yaw", 0.0) * 0.017453292519943295;
+        const double yaw = c->value("yaw", 0.0) * kRadiansPerDegree;
         anchor.calibration.linear() = Eigen::AngleAxisd(yaw, Eigen::Vector3d::UnitY()).toRotationMatrix();
         const auto t = c->value("translation", std::array<double, 3>{0, 0, 0});
         anchor.calibration.translation() = Eigen::Vector3d(t[0], t[1], t[2]);
@@ -73,7 +74,7 @@ void HostFrame::Save() const {
     j["rooms"][room] = {{"base", a.base}, {"orientation", {q.w(), q.x(), q.y(), q.z()}}, {"position", {t.x(), t.y(), t.z()}}};
     if (!a.calibration.isApprox(Eigen::Isometry3d::Identity())) {
       const Eigen::Matrix3d r = a.calibration.rotation();
-      const double yaw = std::atan2(r(0, 2), r(0, 0)) * 57.29577951308232;
+      const double yaw = std::atan2(r(0, 2), r(0, 0)) * kDegreesPerRadian;
       const Eigen::Vector3d c = a.calibration.translation();
       j["rooms"][room]["calibration"] = {{"yaw", yaw}, {"translation", {c.x(), c.y(), c.z()}}};
     }
@@ -94,7 +95,7 @@ void HostFrame::Save() const {
 
 const Eigen::Isometry3d& HostFrame::Update(const SessionSnapshot& snapshot, double now) {
   // Tilt refinements turn the room at 0.05 deg/s after the first level: still enough.
-  constexpr double kStillTime = 3.0, kStillRad = 0.3 * 0.017453292519943295;
+  constexpr double kStillTime = 3.0, kStillRad = 0.3 * kRadiansPerDegree;
   const BaseStationState* origin = nullptr;
   for (const auto& b : snapshot.bases) if (b.origin && b.known) origin = &b;
   if (!origin || snapshot.roomId.empty()) {

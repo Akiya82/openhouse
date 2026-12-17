@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <numbers>
 
 namespace {
 
@@ -90,7 +91,7 @@ TEST(PoseSolver, RejectsInsufficientInputBeforeOptimization) {
 lh::TrackedObjectModel Puck() {
   lh::TrackedObjectModel obj;
   for (int i = 0; i < 18; ++i) {
-    const double a = i * M_PI / 9;
+    const double a = i * std::numbers::pi / 9;
     const double z = (i % 3 == 0) ? 0.025 : (i % 3 == 1 ? -0.025 : 0.0);
     const double r = 0.04 + 0.02 * std::fmod(i * 0.618, 1.0);  // irregular, like a real device
     obj.points.push_back({{r * std::cos(a), 0.8 * r * std::sin(a), z}});

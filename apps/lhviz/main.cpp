@@ -19,6 +19,7 @@
 #include "backends/imgui_impl_glfw.h"
 #include "backends/imgui_impl_opengl2.h"
 #include "imgui.h"
+#include "lh/angles.hpp"
 #include "lh/session.hpp"
 
 namespace {
@@ -30,7 +31,7 @@ struct Camera {
   int width = 1, height = 1;
 
   Eigen::Vector3d Eye() const {
-    const double y = yaw * M_PI / 180, p = pitch * M_PI / 180;
+    const double y = yaw * lh::kRadiansPerDegree, p = pitch * lh::kRadiansPerDegree;
     return target + distance * Eigen::Vector3d(std::cos(p) * std::sin(y), std::sin(p), std::cos(p) * std::cos(y));
   }
   void Update(int w, int h) {
@@ -40,7 +41,7 @@ struct Camera {
     view.setIdentity();
     view.block<1, 3>(0, 0) = s.transpose(); view.block<1, 3>(1, 0) = u.transpose(); view.block<1, 3>(2, 0) = -f.transpose();
     view(0, 3) = -s.dot(eye); view(1, 3) = -u.dot(eye); view(2, 3) = f.dot(eye);
-    const double n = 0.02, fa = 200, t = n * std::tan(25 * M_PI / 180), r = t * width / height;
+    const double n = 0.02, fa = 200, t = n * std::tan(25 * lh::kRadiansPerDegree), r = t * width / height;
     projection.setZero();
     projection(0, 0) = n / r; projection(1, 1) = n / t;
     projection(2, 2) = -(fa + n) / (fa - n); projection(2, 3) = -2 * fa * n / (fa - n); projection(3, 2) = -1;
@@ -334,7 +335,7 @@ int main(int argc, char** argv) {
       for (const auto& e : edges) { Vertex(t * corners[e[0]]); Vertex(t * corners[e[1]]); }
       if (showFrustums) {
         glColor4f(0.9f * c, 0.85f * c, 0.4f * c, 0.35f);
-        const double d = 1.2, h = d * std::tan(60 * M_PI / 180);
+        const double d = 1.2, h = d * std::tan(60 * lh::kRadiansPerDegree);
         const Eigen::Vector3d f[4] = {{-h, -h, -d}, {h, -h, -d}, {h, h, -d}, {-h, h, -d}};
         for (int i = 0; i < 4; ++i) {
           Vertex(t.translation()); Vertex(t * f[i]);

@@ -130,6 +130,7 @@ bool StartUpdaterApp(const std::vector<std::string>& args) {
 #include "telemetry_server.hpp"
 #include "base_station_service.hpp"
 #include "tracker_names.hpp"
+#include "lh/angles.hpp"
 #include "lh/log_level.hpp"
 #include "lh/build_time.h"
 #include "lh/telemetry.hpp"
@@ -2117,7 +2118,7 @@ class Provider : public IServerTrackedDeviceProvider {
   Eigen::Isometry3d BlendFrame(const Eigen::Isometry3d& target, uint64_t universe, double now) {
     const Eigen::Quaterniond qt(target.rotation()), qs(blendedRaw_.rotation());
     const double move = (target.translation() - blendedRaw_.translation()).norm(), turn = qs.angularDistance(qt);
-    if (!haveBlended_ || universe != blendedUniverse_ || move > 0.5 || turn > 20 * M_PI / 180) {
+    if (!haveBlended_ || universe != blendedUniverse_ || move > 0.5 || turn > 20 * lh::kRadiansPerDegree) {
       blendedRaw_ = target;
     } else if (move > 1e-5 || turn > 1e-5) {
       const double a = 1 - std::exp(-std::clamp(now - blendT_, 0.0, 0.1) / 0.1);   // time constant 0.1 s: ~0.3 s to settle
@@ -2244,7 +2245,7 @@ class Provider : public IServerTrackedDeviceProvider {
       bases.push_back(u);
       const Eigen::Vector3d t = u.rawFromBase.translation() * 100;  // cm
       const Eigen::Vector3d r = Eigen::AngleAxisd(u.rawFromBase.rotation()).axis() *
-                                Eigen::AngleAxisd(u.rawFromBase.rotation()).angle() * 57.29577951308232;
+                                Eigen::AngleAxisd(u.rawFromBase.rotation()).angle() * lh::kDegreesPerRadian;
       char text[160];
       std::snprintf(text, sizeof text, " %08X:%.0f,%.0f,%.0f:%.0f,%.0f,%.0f", b.id, t.x(), t.y(), t.z(), r.x(), r.y(), r.z());
       key += text;
@@ -2330,7 +2331,7 @@ class Provider : public IServerTrackedDeviceProvider {
       c.translation().y() -= sum / n - kControllerOnFloor;
     }
     else if (action == "nudgeFloor") c.translation().y() -= j.value("metres", 0.0);
-    else if (action == "nudgeYaw") c = yawAbout(j.value("degrees", 0.0) * 0.017453292519943295) * c;
+    else if (action == "nudgeYaw") c = yawAbout(j.value("degrees", 0.0) * lh::kRadiansPerDegree) * c;
     else {
       const std::string serial = j.value("serial", "");
       const lh::DeviceState* device = nullptr;
@@ -2387,7 +2388,7 @@ class Provider : public IServerTrackedDeviceProvider {
       const Eigen::Isometry3d c = hostFrame_.Calibration();
       const Eigen::Matrix3d r = c.rotation();
       j["calibration"] = {{"available", !steamvrHostNow() && hostFrame_.Anchored() && !steamFrame_},
-                          {"yaw", std::atan2(r(0, 2), r(0, 0)) * 57.29577951308232},
+                          {"yaw", std::atan2(r(0, 2), r(0, 0)) * lh::kDegreesPerRadian},
                           {"floor", -c.translation().y()}, {"x", c.translation().x()}, {"z", c.translation().z()},
                           {"level", LevelAvailable()}};
       // The floor in the map's (telemetry) frame: only the floor actions set y. Both transforms are yaw-only.

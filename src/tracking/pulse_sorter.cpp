@@ -4,6 +4,7 @@
 #include <cmath>
 #include <vector>
 
+#include "lh/angles.hpp"
 #include "tracking/disambiguator_sob.hpp"
 
 namespace lh {
@@ -41,7 +42,6 @@ constexpr int kReacquireHits = 12;       // in one bin of the revolution
 // Spread over at least this many revolutions. Neighbouring channels differ by only about 42 us
 // per revolution, so a shorter run would also pass for the wrong rotor.
 constexpr double kReacquireMinRevs = 8;
-constexpr double kTwoPi = 6.283185307179586;
 // How far a hit may land from where the pose puts it, in radians of a rotor's turn, at the least
 // (ExpectedHit::window widens it while moving fast). In frames that fit, under 1% of hits are
 // beyond 5 mrad; a 2.0 rotor's turn at 15 mrad is about 45 us.

@@ -9,11 +9,12 @@
 
 #include <cmath>
 
+#include "lh/angles.hpp"
 #include "tracking/direct_filter.hpp"
 
 namespace {
 
-constexpr double kDeg = 0.017453292519943295;
+constexpr double kDeg = lh::kRadiansPerDegree;
 
 lh::direct::DirectFilter PreConvergence() {
   lh::direct::DirectFilter f;
@@ -156,7 +157,7 @@ TEST(RejectDiagnostics, ACleanFrameAfterARefusalClearsTheSlotAndTheValue) {
 TEST(RejectDiagnostics, RefusalUnitsMatchTheLimitTheyWereComparedWith) {
   using lh::direct::RejectUnitsFor;
   const auto imuRot = RejectUnitsFor(lh::direct::kRejectImuRot);
-  EXPECT_DOUBLE_EQ(imuRot.scale, 57.29577951308232);
+  EXPECT_DOUBLE_EQ(imuRot.scale, lh::kDegreesPerRadian);
   EXPECT_STREQ(imuRot.unit, "deg");
   const auto gravTilt = RejectUnitsFor(lh::direct::kRejectGravTilt);
   EXPECT_STREQ(gravTilt.unit, "deg");

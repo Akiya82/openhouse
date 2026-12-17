@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <cmath>
 
+#include "lh/angles.hpp"
 #include "lighthouse_model.hpp"
 
 namespace lh::solver {
@@ -21,17 +22,15 @@ constexpr double kBehindPenalty = 1e50;          // 0x1a9a08
 constexpr double kLineSearchTol = 0.01;          // 0x1a9738
 constexpr double kStopTol = 1e-8;                // 0x1a99c0
 constexpr double kSpread = 0.0085;               // 0x1a9748
-constexpr double kPi = 3.141592653589793;
 constexpr double kMultiStartNoise = 2.5 * 0.0001884955592153876;
-constexpr double kTwoPi = 6.283185307179586;
 
 using Jet7 = ceres::Jet<double, 7>;
 
 double Wrap(double r) {
   // 0x3a2220
-  if (kPi <= r || r < -kPi) {
-    if (kPi < r) r -= kTwoPi;
-    if (r < -kPi) r += kTwoPi;
+  if (std::numbers::pi <= r || r < -std::numbers::pi) {
+    if (std::numbers::pi < r) r -= kTwoPi;
+    if (r < -std::numbers::pi) r += kTwoPi;
   }
   return r;
 }
@@ -394,7 +393,7 @@ Result SolveMultiStartImpl(const TrackedObjectModel& obj, const BaseConfig& base
     static const Eigen::Vector3d axes[6] = {Eigen::Vector3d::UnitX(), -Eigen::Vector3d::UnitX(), Eigen::Vector3d::UnitY(),
                                             -Eigen::Vector3d::UnitY(), Eigen::Vector3d::UnitZ(), -Eigen::Vector3d::UnitZ()};
     const Eigen::Quaterniond toFace = Eigen::Quaterniond::FromTwoVectors(Eigen::Vector3d::UnitZ(), axes[face]);
-    for (int roll = 0; roll < 4; ++roll) turns.push_back(toFace * Eigen::Quaterniond(Eigen::AngleAxisd(roll * kPi / 2, Eigen::Vector3d::UnitZ())));
+    for (int roll = 0; roll < 4; ++roll) turns.push_back(toFace * Eigen::Quaterniond(Eigen::AngleAxisd(roll * std::numbers::pi / 2, Eigen::Vector3d::UnitZ())));
   }
   std::vector<Result> found;
   // The best few distinct near misses, each with the reflections left out of it: one

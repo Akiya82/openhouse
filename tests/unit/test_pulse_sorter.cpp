@@ -4,6 +4,7 @@
 #include <functional>
 #include <vector>
 
+#include "lh/angles.hpp"
 #include "tracking/disambiguator_sob.hpp"
 #include "tracking/pulse_sorter.hpp"
 #include "tracking/tracking_source.hpp"
@@ -242,13 +243,12 @@ namespace {
 // The same room, with a tracker's pose: channel 0 is base 100 and channel 1 base 200, and it
 // expects each hit where the room puts it, unless told otherwise.
 struct PoseRoom : Room {
-  static constexpr double kTwoPi = 6.283185307179586;
   bool knows[2] = {true, true};
   bool facing = true;
   double window = 0;
   std::function<double(int channel, int sensor, double angle)> adjust;
 
-  double Angle(int channel, int sensor) const { return kTwoPi * HitPhase(channel, sensor) / period(channel); }
+  double Angle(int channel, int sensor) const { return lh::kTwoPi * HitPhase(channel, sensor) / period(channel); }
   void UsePose() {
     sorter.SetPose(
         [this](int sensor, double, lh::ExpectedHit* out) {
@@ -329,7 +329,7 @@ TEST(PulseSorterPose, GivesAHitToTheRotorThePoseFits) {
   const double at = 100.0 + 501 * room.period(0) + Room::HitPhase(0, 3);
   const double phase1 = std::fmod(at - 100.0, room.period(1));
   room.adjust = [&](int channel, int, double angle) {
-    return channel == 1 ? PoseRoom::kTwoPi * phase1 / room.period(1) : angle + 0.05;
+    return channel == 1 ? lh::kTwoPi * phase1 / room.period(1) : angle + 0.05;
   };
   room.UsePose();
   int channel = -1;
@@ -395,7 +395,7 @@ TEST(PulseSorterPose, Checks1Point0HitsAgainstThePoseToo) {
         out[0].base = 300;
         out[0].lh2 = false;
         out[0].axis = 0;
-        out[0].angle = 6.283185307179586 * kAt * 60;
+        out[0].angle = lh::kTwoPi * kAt * 60;
         out[0].facing = true;
         return 1;
       },

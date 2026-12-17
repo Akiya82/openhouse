@@ -976,8 +976,10 @@ void DoormanDongle::OnReport(double t, const uint8_t* r, int n, bool last) {
     for (int i = 0; i < count; ++i) {
       uint32_t v;
       std::memcpy(&v, d + 1 + 4 * i, 4);
-      slots_[size_t(i)].storedRadio = v;
-      if (v && !slots_[size_t(i)].active) {
+      // Other apps on the dongle (the dongle manager, the updater) ask for these every second and their answers
+      // reach this handle too: a slot is logged only when what it remembers changes.
+      const bool changed = std::exchange(slots_[size_t(i)].storedRadio, v) != v;
+      if (changed && v && !slots_[size_t(i)].active) {
         char b[160];
         std::snprintf(b, sizeof b, " slot %d: radio 0x%08X (remembered)%s", i, unsigned(v), RadioOutdated(v) ? ", not this openhouse's" : "");
         log_(RadioOutdated(v) ? LogLevel::Warn : LogLevel::Info, "Doorman Dongle " + serial_ + b);

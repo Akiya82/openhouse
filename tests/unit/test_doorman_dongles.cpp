@@ -2605,3 +2605,32 @@ TEST_F(Doorman, ADeviceDarkWhileOthersSeeLightRejoinsThenRestartsTheDongleOnce) 
   EXPECT_LE(Sent("A0", 0x33), 4u);   // at most a rejoin a minute
   EXPECT_EQ(sink.CountContaining("(" + Serial(kA2) + "): IMU but no light"), 0u);
 }
+
+// Other apps on the dongle ask for the remembered radios every second and the driver's handle sees each answer: a
+// slot's line is logged when what it remembers changes, not once per answer.
+TEST_F(Doorman, RememberedRadiosAreLoggedOnlyWhenTheyChange) {
+  Plug("A", L"TESTA");
+  Step();
+  Queue("A0", Info(0x0034));
+  Step();
+  const auto radios = [](uint32_t slot0, uint32_t slot1) {
+    std::vector<uint8_t> r(64, 0);
+    r[0] = 0x38;
+    r[3] = 2;
+    std::memcpy(r.data() + 4, &slot0, 4);
+    std::memcpy(r.data() + 8, &slot1, 4);
+    return r;
+  };
+  for (int i = 0; i < 5; ++i) {
+    Queue("A0", radios(0x6A00002B, 0x0A00001B));
+    t += 1;
+    Access::Pump(*transport, t);
+  }
+  EXPECT_EQ(sink.CountContaining("slot 0: radio 0x6A00002B (remembered)"), 1u);
+  EXPECT_EQ(sink.CountContaining("slot 1: radio 0x0A00001B (remembered)"), 1u);
+  Queue("A0", radios(0x6A00002C, 0x0A00001B));   // slot 0 updated
+  t += 1;
+  Access::Pump(*transport, t);
+  EXPECT_EQ(sink.CountContaining("slot 0: radio 0x6A00002C (remembered)"), 1u);
+  EXPECT_EQ(sink.CountContaining("slot 1: radio 0x0A00001B (remembered)"), 1u);
+}

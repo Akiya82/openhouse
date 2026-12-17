@@ -51,86 +51,86 @@ msgstr "Dongle'ın sürücüsüne yazılamadı"
 msgid "the UF2 drive stopped accepting firmware blocks"
 msgstr "UF2 sürücüsü firmware bloklarını almayı bıraktı"
 
-#: apps/openhouse-installer/radio.cpp:386
+#: apps/openhouse-installer/radio.cpp:388
 msgid "couldn't open the Doorman Dongle (close SteamVR and doorman-dongle-manager)"
 msgstr "Doorman Dongle açılamadı (SteamVR'ı ve doorman-dongle-manager'ı kapat)"
 
-#: apps/openhouse-installer/radio.cpp:390
+#: apps/openhouse-installer/radio.cpp:392
 msgid "the device didn't answer (is it on and connected?)"
 msgstr "cihaz yanıt vermedi (açık ve bağlı mı?)"
 
-#: apps/openhouse-installer/radio.cpp:402
+#: apps/openhouse-installer/radio.cpp:404
 #, c-format
 msgid "sending the firmware failed at byte %zu (the device's signal may be weak)"
 msgstr "firmware gönderimi %zu. baytta başarısız oldu (cihazın sinyali zayıf olabilir)"
 
-#: apps/openhouse-installer/radio.cpp:412
+#: apps/openhouse-installer/radio.cpp:414
 msgid "the device's check of the firmware failed; its current radio firmware stays"
 msgstr "cihazın firmware kontrolü başarısız oldu, mevcut radyo firmware'i kalıyor"
 
-#: apps/openhouse-installer/radio.cpp:416
+#: apps/openhouse-installer/radio.cpp:418
 msgid "it restarted on its old radio: the firmware didn't check out; its current radio firmware stays"
 msgstr "eski radyosuyla yeniden başladı: firmware kontrolü geçmedi; mevcut radyo firmware'i kalıyor"
 
-#: apps/openhouse-installer/radio.cpp:420
+#: apps/openhouse-installer/radio.cpp:422
 msgid "the answer to the firmware check was lost and it didn't restart; turn it off and on and scan again, its radio version tells whether it took the update"
 msgstr "firmware kontrolünün cevabı kayboldu ve yeniden başlamadı; kapatıp aç ve tekrar tara, radyo sürümü güncellemenin alınıp alınmadığını gösterir"
 
-#: apps/openhouse-installer/radio.cpp:422
+#: apps/openhouse-installer/radio.cpp:424
 msgid "the answer to the firmware check was lost; if the device no longer connects to this dongle, it runs its original firmware now"
 msgstr "firmware kontrolünün cevabı kayboldu; cihaz artık bu dongle'a bağlanmıyorsa orijinal firmware'iyle çalışıyor"
 
-#: apps/openhouse-installer/radio.cpp:442
+#: apps/openhouse-installer/radio.cpp:444
 msgid "couldn't open the dongle (close SteamVR first)"
 msgstr "dongle açılamadı (önce SteamVR'ı kapat)"
 
-#: apps/openhouse-installer/radio.cpp:471
+#: apps/openhouse-installer/radio.cpp:473
 msgid "the device didn't confirm the firmware; its current radio firmware stays"
 msgstr "cihaz firmware'i onaylamadı, mevcut radyo firmware'i kalıyor"
 
-#: apps/openhouse-installer/radio.cpp:623
+#: apps/openhouse-installer/radio.cpp:625
 #, c-format
 msgid "the firmware file is missing (%s)"
 msgstr "firmware dosyası yok (%s)"
 
-#: apps/openhouse-installer/radio.cpp:638
+#: apps/openhouse-installer/radio.cpp:640
 #, c-format
 msgid "%s isn't a radio firmware image"
 msgstr "%s bir radyo firmware imajı değil"
 
-#: apps/openhouse-installer/radio.cpp:691
+#: apps/openhouse-installer/radio.cpp:734
 #, c-format
 msgid "SteamVR's firmware updater isn't there (%s)"
 msgstr "SteamVR'ın firmware güncelleyicisi yok (%s)"
 
-#: apps/openhouse-installer/radio.cpp:709
+#: apps/openhouse-installer/radio.cpp:752
 msgid "the controller didn't restart into its bootloader; unplug it, plug it back in and try again"
 msgstr "kumanda bootloader'ına yeniden başlamadı, çıkarıp tekrar tak ve yeniden dene"
 
-#: apps/openhouse-installer/radio.cpp:720
+#: apps/openhouse-installer/radio.cpp:763
 msgid "this device's radio can't be flashed here"
 msgstr "bu cihazın radyosu burada yüklenemez"
 
-#: apps/openhouse-installer/radio.cpp:738
+#: apps/openhouse-installer/radio.cpp:781
 msgid "couldn't start SteamVR's firmware updater"
 msgstr "SteamVR'ın firmware güncelleyicisi başlatılamadı"
 
-#: apps/openhouse-installer/radio.cpp:738
+#: apps/openhouse-installer/radio.cpp:781
 #, c-format
 msgid "SteamVR's firmware updater failed: %s"
 msgstr "SteamVR'ın firmware güncelleyicisi başarısız oldu: %s"
 
-#: apps/openhouse-installer/radio.cpp:847
+#: apps/openhouse-installer/radio.cpp:890
 msgid "this firmware is for another kind of device"
 msgstr "bu firmware başka tür bir cihaz için"
 
-#: apps/openhouse-installer/radio.cpp:879
+#: apps/openhouse-installer/radio.cpp:922
 #: apps/openhouse-installer/ui.cpp:828
 #: apps/openhouse-installer/ui.cpp:2626
 msgid "couldn't open the dongle, close SteamVR and doorman-dongle-manager"
 msgstr "dongle açılamadı, SteamVR'ı ve doorman-dongle-manager'ı kapat"
 
-#: apps/openhouse-installer/radio.cpp:888
+#: apps/openhouse-installer/radio.cpp:931
 msgid "writing the firmware failed"
 msgstr "firmware yazılamadı"
 

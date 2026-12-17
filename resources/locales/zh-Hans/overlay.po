@@ -221,12 +221,12 @@ msgid "Room map"
 msgstr "房间地图"
 
 #: apps/openhouse-overlay/ui.cpp:322
-#: apps/openhouse-overlay/ui.cpp:1684
+#: apps/openhouse-overlay/ui.cpp:1696
 msgid "Settings"
 msgstr "设置"
 
 #: apps/openhouse-overlay/ui.cpp:323
-#: apps/openhouse-overlay/ui.cpp:1735
+#: apps/openhouse-overlay/ui.cpp:1747
 msgid "Debug"
 msgstr "调试"
 
@@ -326,12 +326,12 @@ msgid "Room: %s (%d / %d placed)"
 msgstr "房间：%s（已放置 %d / %d）"
 
 #: apps/openhouse-overlay/ui.cpp:578
-#: apps/openhouse-overlay/ui.cpp:1641
+#: apps/openhouse-overlay/ui.cpp:1643
 msgid "Ready"
 msgstr "就绪"
 
 #: apps/openhouse-overlay/ui.cpp:578
-#: apps/openhouse-overlay/ui.cpp:1641
+#: apps/openhouse-overlay/ui.cpp:1643
 msgid "Learning"
 msgstr "学习中"
 
@@ -495,7 +495,7 @@ msgid "Power off %s"
 msgstr "关闭 %s"
 
 #: apps/openhouse-overlay/ui.cpp:790
-#: apps/openhouse-overlay/ui.cpp:1716
+#: apps/openhouse-overlay/ui.cpp:1728
 msgid "Enabled"
 msgstr "已启用"
 
@@ -1022,203 +1022,213 @@ msgstr "正在 Multi Receiver 上配对"
 msgid "Firmware needs an update"
 msgstr "固件需要更新"
 
-#: apps/openhouse-overlay/ui.cpp:1640
+#: apps/openhouse-overlay/ui.cpp:1642
 msgid "No base stations seen"
 msgstr "未检测到基站"
 
-#: apps/openhouse-overlay/ui.cpp:1641
+#: apps/openhouse-overlay/ui.cpp:1643
 #, c-format
 msgid "%s: %d / %d base stations placed"
 msgstr "%s：已放置 %d / %d 个基站"
 
-#: apps/openhouse-overlay/ui.cpp:1650
-#: apps/openhouse-overlay/ui.cpp:1652
-#: apps/openhouse-overlay/ui.cpp:1664
-#: apps/openhouse-overlay/ui.cpp:1664
-msgid "Calibrate floor"
-msgstr "校准地面"
-
-#: apps/openhouse-overlay/ui.cpp:1656
-msgid "Use SteamVR's Room Setup instead"
-msgstr "改用 SteamVR 的房间设置"
+#: apps/openhouse-overlay/ui.cpp:1653
+#: apps/openhouse-overlay/ui.cpp:1654
+msgid "Level the view"
+msgstr "调平房间"
 
 #: apps/openhouse-overlay/ui.cpp:1657
+msgid "Turns SteamVR's room to the level openhouse measures from gravity"
+msgstr "根据 openhouse 的测量结果调平 SteamVR 的房间"
+
+#: apps/openhouse-overlay/ui.cpp:1657
+#: apps/openhouse-overlay/ui.cpp:1669
 msgid "The room isn't ready yet"
 msgstr "房间尚未就绪"
 
-#: apps/openhouse-overlay/ui.cpp:1667
+#: apps/openhouse-overlay/ui.cpp:1662
+#: apps/openhouse-overlay/ui.cpp:1664
+#: apps/openhouse-overlay/ui.cpp:1676
+#: apps/openhouse-overlay/ui.cpp:1676
+msgid "Calibrate floor"
+msgstr "校准地面"
+
+#: apps/openhouse-overlay/ui.cpp:1668
+msgid "Use SteamVR's Room Setup instead"
+msgstr "改用 SteamVR 的房间设置"
+
+#: apps/openhouse-overlay/ui.cpp:1679
 msgid "Put your controllers on the floor"
 msgstr "将控制器放在地面上"
 
-#: apps/openhouse-overlay/ui.cpp:1700
+#: apps/openhouse-overlay/ui.cpp:1712
 #, c-format
 msgid "%.0f ms"
 msgstr "%.0f ms"
 
-#: apps/openhouse-overlay/ui.cpp:1704
+#: apps/openhouse-overlay/ui.cpp:1716
 msgid "Output"
 msgstr "输出"
 
-#: apps/openhouse-overlay/ui.cpp:1705
+#: apps/openhouse-overlay/ui.cpp:1717
 msgid "Position smoothing"
 msgstr "位置平滑"
 
-#: apps/openhouse-overlay/ui.cpp:1705
-#: apps/openhouse-overlay/ui.cpp:1706
+#: apps/openhouse-overlay/ui.cpp:1717
+#: apps/openhouse-overlay/ui.cpp:1718
 msgid "Higher is steadier, lower reacts faster"
 msgstr "数值越高越稳定，越低反应越快"
 
-#: apps/openhouse-overlay/ui.cpp:1706
+#: apps/openhouse-overlay/ui.cpp:1718
 msgid "Rotation smoothing"
 msgstr "旋转平滑"
 
-#: apps/openhouse-overlay/ui.cpp:1707
+#: apps/openhouse-overlay/ui.cpp:1719
 msgid "Acceleration prediction"
 msgstr "加速度预测"
 
-#: apps/openhouse-overlay/ui.cpp:1707
+#: apps/openhouse-overlay/ui.cpp:1719
 msgid "Less lag on fast moves"
 msgstr "快速移动时更跟手"
 
-#: apps/openhouse-overlay/ui.cpp:1709
+#: apps/openhouse-overlay/ui.cpp:1721
 msgid "Hide lost controllers and trackers"
 msgstr "隐藏丢失追踪的控制器和追踪器"
 
-#: apps/openhouse-overlay/ui.cpp:1709
+#: apps/openhouse-overlay/ui.cpp:1721
 msgid "Off keeps them where they were last seen"
 msgstr "关闭时保持在最后看到的位置"
 
-#: apps/openhouse-overlay/ui.cpp:1711
+#: apps/openhouse-overlay/ui.cpp:1723
 msgid "Hide after"
 msgstr "隐藏延迟"
 
-#: apps/openhouse-overlay/ui.cpp:1711
+#: apps/openhouse-overlay/ui.cpp:1723
 msgid "Short dropouts don't make them blink out"
 msgstr "短暂丢失时不会闪烁消失"
 
-#: apps/openhouse-overlay/ui.cpp:1713
+#: apps/openhouse-overlay/ui.cpp:1725
 msgid "Show repeaters in SteamVR"
 msgstr "在 SteamVR 中显示中继器"
 
-#: apps/openhouse-overlay/ui.cpp:1713
-#: apps/openhouse-overlay/ui.cpp:1728
+#: apps/openhouse-overlay/ui.cpp:1725
+#: apps/openhouse-overlay/ui.cpp:1740
 msgid "Restart SteamVR after changing it"
 msgstr "更改此项需重启 SteamVR"
 
-#: apps/openhouse-overlay/ui.cpp:1715
+#: apps/openhouse-overlay/ui.cpp:1727
 msgid "Mixed basestations (experimental)"
 msgstr "混合基站（实验性）"
 
-#: apps/openhouse-overlay/ui.cpp:1719
+#: apps/openhouse-overlay/ui.cpp:1731
 msgid "Controllers use both kinds"
 msgstr "控制器使用两种基站"
 
-#: apps/openhouse-overlay/ui.cpp:1720
+#: apps/openhouse-overlay/ui.cpp:1732
 msgid "Trackers use both kinds"
 msgstr "追踪器使用两种基站"
 
-#: apps/openhouse-overlay/ui.cpp:1721
+#: apps/openhouse-overlay/ui.cpp:1733
 msgid "Headset times the 2.0 stations"
 msgstr "头显为 2.0 基站授时"
 
-#: apps/openhouse-overlay/ui.cpp:1721
+#: apps/openhouse-overlay/ui.cpp:1733
 msgid "Fewer blips"
 msgstr "减少波动"
 
-#: apps/openhouse-overlay/ui.cpp:1722
+#: apps/openhouse-overlay/ui.cpp:1734
 msgid "Rotor reference"
 msgstr "转子参考值"
 
-#: apps/openhouse-overlay/ui.cpp:1722
+#: apps/openhouse-overlay/ui.cpp:1734
 msgid "The headset measures the 2.0 rotor wobble for the other devices"
 msgstr "头显为其他设备测量 2.0 转子的抖动"
 
-#: apps/openhouse-overlay/ui.cpp:1723
+#: apps/openhouse-overlay/ui.cpp:1735
 msgid "1.0 as fallback only"
 msgstr "仅将 1.0 基站作为备用"
 
-#: apps/openhouse-overlay/ui.cpp:1723
+#: apps/openhouse-overlay/ui.cpp:1735
 msgid "Use 1.0 light only when 2.0 doesn't see a device well"
 msgstr "仅在 2.0 无法良好看到设备时使用 1.0"
 
-#: apps/openhouse-overlay/ui.cpp:1726
+#: apps/openhouse-overlay/ui.cpp:1738
 msgid "Room"
 msgstr "房间"
 
-#: apps/openhouse-overlay/ui.cpp:1728
+#: apps/openhouse-overlay/ui.cpp:1740
 msgid "Use SteamVR's rooms"
 msgstr "使用 SteamVR 的房间"
 
-#: apps/openhouse-overlay/ui.cpp:1730
-#: apps/openhouse-overlay/ui.cpp:1765
+#: apps/openhouse-overlay/ui.cpp:1742
+#: apps/openhouse-overlay/ui.cpp:1777
 msgid "Updates"
 msgstr "更新"
 
-#: apps/openhouse-overlay/ui.cpp:1731
+#: apps/openhouse-overlay/ui.cpp:1743
 msgid "Disable openhouse updates"
 msgstr "禁用 openhouse 更新"
 
-#: apps/openhouse-overlay/ui.cpp:1762
+#: apps/openhouse-overlay/ui.cpp:1774
 #, c-format
 msgid "Version: v%s"
 msgstr "版本：v%s"
 
-#: apps/openhouse-overlay/ui.cpp:1764
+#: apps/openhouse-overlay/ui.cpp:1776
 #, c-format
 msgid "Driver: %s"
 msgstr "驱动：%s"
 
-#: apps/openhouse-overlay/ui.cpp:1766
+#: apps/openhouse-overlay/ui.cpp:1778
 msgid "Disabled (OPENHOUSE_NO_UPDATE_CHECK)"
 msgstr "已禁用（OPENHOUSE_NO_UPDATE_CHECK）"
 
-#: apps/openhouse-overlay/ui.cpp:1767
+#: apps/openhouse-overlay/ui.cpp:1779
 msgid "Off in Settings"
 msgstr "已在设置中关闭"
 
-#: apps/openhouse-overlay/ui.cpp:1768
+#: apps/openhouse-overlay/ui.cpp:1780
 msgid "Checking..."
 msgstr "正在检查…"
 
-#: apps/openhouse-overlay/ui.cpp:1769
+#: apps/openhouse-overlay/ui.cpp:1781
 msgid "Couldn't check"
 msgstr "无法检查"
 
-#: apps/openhouse-overlay/ui.cpp:1770
+#: apps/openhouse-overlay/ui.cpp:1782
 #, c-format
 msgid "Update available: %s"
 msgstr "有可用更新：%s"
 
-#: apps/openhouse-overlay/ui.cpp:1771
+#: apps/openhouse-overlay/ui.cpp:1783
 #, c-format
 msgid "Can't compare this build with %s"
 msgstr "无法将此版本与 %s 比较"
 
-#: apps/openhouse-overlay/ui.cpp:1775
+#: apps/openhouse-overlay/ui.cpp:1787
 msgid "Check"
 msgstr "检查"
 
-#: apps/openhouse-overlay/ui.cpp:1783
+#: apps/openhouse-overlay/ui.cpp:1795
 msgid "Open GitHub Releases"
 msgstr "打开 GitHub Releases页面"
 
-#: apps/openhouse-overlay/ui.cpp:1786
+#: apps/openhouse-overlay/ui.cpp:1798
 msgid "Quit"
 msgstr "退出"
 
-#: apps/openhouse-overlay/views.cpp:409
+#: apps/openhouse-overlay/views.cpp:410
 msgid "Top"
 msgstr "顶部"
 
-#: apps/openhouse-overlay/views.cpp:411
+#: apps/openhouse-overlay/views.cpp:412
 msgid "Side"
 msgstr "侧面"
 
-#: apps/openhouse-overlay/views.cpp:414
+#: apps/openhouse-overlay/views.cpp:415
 msgid "Drag: orbit   Right-drag: pan   Scroll: zoom   Double-click: fit   (1 m grid)"
 msgstr "拖动：环绕   右键拖动：平移   滚轮：缩放   双击：适应   （1 米网格）"
 
-#: apps/openhouse-overlay/views.cpp:415
+#: apps/openhouse-overlay/views.cpp:416
 msgid "Floor estimated: calibrate the floor for accurate coverage"
 msgstr "地面为估算值：校准地面以获得准确的覆盖范围"
 

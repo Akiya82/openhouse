@@ -61,7 +61,7 @@ A 3D view of the room, your base stations and your devices, along with how far t
 
 Under Monado/WiVRn you can also set the floor level from here with **Calibrate floor**. Put your controllers on the floor and wait 7 seconds. **This is not needed for SteamVR, Room Setup already does this**
 
-When the view follows SteamVR's Room Setup (under SteamVR, or Monado/WiVRn with its room setup imported), **Level the view** levels it to the gravity openhouse measures right away, instead of waiting for openhouse's level to settle and gliding there slowly. Useful after a base station was moved or bumped.
+When the view follows SteamVR's Room Setup (under SteamVR, or Monado/WiVRn with its room setup imported), **Level the view** levels it to the gravity openhouse measures right away, instead of gliding there slowly. Useful after a base station was moved or bumped. It can be used once the room is ready.
 
 ### Settings
 

@@ -763,16 +763,6 @@ class StockHmd::Context : public IVRDriverContext {
   StockMailbox* mailbox_ = nullptr;  // created on first request, never freed (as the rest)
 };
 
-namespace {
-// hidapi's strings are wide; USB names and serials are ASCII ('?' otherwise). Same on
-// every backend, unlike printf's %ls.
-std::string Narrow(const wchar_t* text) {
-  std::string out;
-  for (; text && *text; ++text) out += *text < 0x80 ? char(*text) : '?';
-  return out;
-}
-}  // namespace
-
 std::string StockHmd::DefaultPath() {
   if (const char* p = std::getenv("LH_STOCK_DRIVER"); p && *p) return p;
 #ifdef _WIN32
@@ -808,25 +798,9 @@ StockHmd::Presence StockHmd::HeadsetPresent(std::string* which, std::vector<std:
     AllowHeadset("*");  // headset unknown: any wired 0x2300 may be it
     return Presence::Yes;
   }
-  hid_device_info* list = hid_enumerate(0x28de, 0);
-  Presence result = Presence::No;
-  for (auto* d = list; d; d = d->next) {
-    const std::wstring product = d->product_string ? d->product_string : L"";
-    Presence p = Presence::No;
-    if (d->product_id == 0x2000) p = Presence::Yes;
-    else if (d->product_id == 0x2300 && product.find(L"Controller") == std::wstring::npos) p = Presence::Maybe;
-    if (p == Presence::No) continue;
-    char id[16];
-    std::snprintf(id, sizeof id, "28de:%04x ", d->product_id);
-    if (p > result && which) *which = id + Narrow(product.c_str());
-    result = std::max(result, p);
-    if (p == Presence::Maybe && maybe && d->serial_number) {
-      const std::string serial = Narrow(d->serial_number);
-      if (std::find(maybe->begin(), maybe->end(), serial) == maybe->end()) maybe->push_back(serial);
-    }
-  }
-  hid_free_enumeration(list);
-  return result;
+  // Not hid_enumerate: on Windows it asks every device for its strings, and a dongle that stopped
+  // answering held SteamVR's start until it aborted the driver.
+  return HeadsetIn(usb::ListHid(0x28de), which, maybe);
 }
 
 bool StockHmd::Load(const std::string& path, IVRDriverContext* realContext, LogFn log) {

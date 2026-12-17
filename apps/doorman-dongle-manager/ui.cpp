@@ -29,6 +29,7 @@
 #include "update_check.hpp"
 
 #ifdef _WIN32
+#include <numbers>
 #include <windows.h>
 #endif
 
@@ -2546,7 +2547,7 @@ float LedGlyph(ImDrawList* dl, ImVec2 left, float h, Led led, double now, float 
 
 // Rings travelling out from the repeater toward the main while it searches.
 void Radar(ImDrawList* dl, ImVec2 c, float radius, const ImVec4& col, double now) {
-  const float pi = 3.14159265f;
+  constexpr float pi = std::numbers::pi_v<float>;
   for (int i = 0; i < 3; ++i) {
     const float t = float(std::fmod(now + i * 0.5, 1.5) / 1.5);
     lh::ui::Arc(dl, c, radius * (0.2f + 0.8f * t), pi * 0.8f, pi * 1.2f, U32(col, (1 - t) * 0.8f), 1.5f * Px());

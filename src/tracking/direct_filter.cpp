@@ -29,7 +29,7 @@ constexpr double kMaxGravMag = 0.4903325;                   // 0.05 g
 constexpr double kMaxGravMagConverged = 0.0980665;          // 0.01 g
 constexpr double kMaxGravTilt = 0.06981317007977318;        // 4°
 constexpr double kMaxAltBaseTrans = 0.1;
-constexpr double kMaxAltBaseRot = 0.017453292519943295;     // 1°
+constexpr double kMaxAltBaseRot = 1 * kRadiansPerDegree;
 
 }  // namespace
 

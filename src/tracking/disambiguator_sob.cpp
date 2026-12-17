@@ -1,12 +1,13 @@
 #include "disambiguator_sob.hpp"
 
+#include "lh/angles.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 
 namespace lh::sob {
 namespace {
-constexpr double kTwoPi = 6.283185307179586;      // 0x1a9600
 constexpr double kHitWidth = 250 * kTickSeconds;  // 0x1a9ad0: nominal hit width (not reported)
 constexpr double kPeriodGain = 0.03;              // 0x1a98a0
 constexpr double kPeriodLow = 0.995, kPeriodHigh = 1.005;  // 0x1a9838, 0x1a9800

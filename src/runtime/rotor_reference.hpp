@@ -21,6 +21,8 @@
 #include <string>
 #include <utility>
 
+#include "lh/angles.hpp"
+
 namespace lh::runtime {
 
 class RotorReference {
@@ -118,7 +120,7 @@ class RotorReference {
           return false;
         }
         outliers = 0;
-        *radians = off * 6.283185307179586 / b;
+        *radians = off * kTwoPi / b;
         measured = true;
       }
       const double fade = std::exp(-(t - last) / kMemory);

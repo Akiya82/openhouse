@@ -183,7 +183,7 @@ msgid "%s failed"
 msgstr "%s に失敗しました"
 
 #: apps/openhouse-overlay/ui.cpp:292
-#: apps/openhouse-overlay/ui.cpp:1815
+#: apps/openhouse-overlay/ui.cpp:1827
 msgid "Your height"
 msgstr "身長"
 
@@ -231,12 +231,12 @@ msgid "Room map"
 msgstr "ルームマップ"
 
 #: apps/openhouse-overlay/ui.cpp:361
-#: apps/openhouse-overlay/ui.cpp:1774
+#: apps/openhouse-overlay/ui.cpp:1786
 msgid "Settings"
 msgstr "設定"
 
 #: apps/openhouse-overlay/ui.cpp:362
-#: apps/openhouse-overlay/ui.cpp:1846
+#: apps/openhouse-overlay/ui.cpp:1858
 msgid "Debug"
 msgstr "デバッグ"
 
@@ -336,12 +336,12 @@ msgid "Room: %s (%d / %d placed)"
 msgstr "ルーム：%s（%d / %d 台の位置確定）"
 
 #: apps/openhouse-overlay/ui.cpp:617
-#: apps/openhouse-overlay/ui.cpp:1731
+#: apps/openhouse-overlay/ui.cpp:1733
 msgid "Ready"
 msgstr "準備完了"
 
 #: apps/openhouse-overlay/ui.cpp:617
-#: apps/openhouse-overlay/ui.cpp:1731
+#: apps/openhouse-overlay/ui.cpp:1733
 msgid "Learning"
 msgstr "学習中"
 
@@ -505,7 +505,7 @@ msgid "Power off %s"
 msgstr "%s の電源を切る"
 
 #: apps/openhouse-overlay/ui.cpp:829
-#: apps/openhouse-overlay/ui.cpp:1827
+#: apps/openhouse-overlay/ui.cpp:1839
 msgid "Enabled"
 msgstr "有効"
 
@@ -1113,257 +1113,267 @@ msgstr "Multi Receiver でペアリング中"
 msgid "Firmware needs an update"
 msgstr "ファームウェアの更新が必要です"
 
-#: apps/openhouse-overlay/ui.cpp:1730
+#: apps/openhouse-overlay/ui.cpp:1732
 msgid "No base stations seen"
 msgstr "ベースステーションが検出されていません"
 
-#: apps/openhouse-overlay/ui.cpp:1731
+#: apps/openhouse-overlay/ui.cpp:1733
 #, c-format
 msgid "%s: %d / %d base stations placed"
 msgstr "%s：%d / %d 台の位置確定"
 
-#: apps/openhouse-overlay/ui.cpp:1740
-#: apps/openhouse-overlay/ui.cpp:1742
-#: apps/openhouse-overlay/ui.cpp:1754
-#: apps/openhouse-overlay/ui.cpp:1754
-msgid "Calibrate floor"
-msgstr "床の高さを補正"
-
-#: apps/openhouse-overlay/ui.cpp:1746
-msgid "Use SteamVR's Room Setup instead"
-msgstr "SteamVR のルームセットアップを使用してください"
+#: apps/openhouse-overlay/ui.cpp:1743
+#: apps/openhouse-overlay/ui.cpp:1744
+msgid "Level the view"
+msgstr "重力に合わせて補正"
 
 #: apps/openhouse-overlay/ui.cpp:1747
+msgid "Turns SteamVR's room to the level openhouse measures from gravity"
+msgstr "SteamVR のルームを、openhouse が測定した重力の向きに合わせます"
+
+#: apps/openhouse-overlay/ui.cpp:1747
+#: apps/openhouse-overlay/ui.cpp:1759
 msgid "The room isn't ready yet"
 msgstr "ルームの準備ができていません"
 
-#: apps/openhouse-overlay/ui.cpp:1757
+#: apps/openhouse-overlay/ui.cpp:1752
+#: apps/openhouse-overlay/ui.cpp:1754
+#: apps/openhouse-overlay/ui.cpp:1766
+#: apps/openhouse-overlay/ui.cpp:1766
+msgid "Calibrate floor"
+msgstr "床の高さを補正"
+
+#: apps/openhouse-overlay/ui.cpp:1758
+msgid "Use SteamVR's Room Setup instead"
+msgstr "SteamVR のルームセットアップを使用してください"
+
+#: apps/openhouse-overlay/ui.cpp:1769
 msgid "Put your controllers on the floor"
 msgstr "コントローラーを床に置いてください"
 
-#: apps/openhouse-overlay/ui.cpp:1791
+#: apps/openhouse-overlay/ui.cpp:1803
 #, c-format
 msgid "%.0f ms"
 msgstr "%.0f ms"
 
-#: apps/openhouse-overlay/ui.cpp:1795
+#: apps/openhouse-overlay/ui.cpp:1807
 msgid "Output"
 msgstr "トラッキング出力"
 
-#: apps/openhouse-overlay/ui.cpp:1796
+#: apps/openhouse-overlay/ui.cpp:1808
 msgid "Position smoothing"
 msgstr "位置の平滑化"
 
-#: apps/openhouse-overlay/ui.cpp:1796
-#: apps/openhouse-overlay/ui.cpp:1797
+#: apps/openhouse-overlay/ui.cpp:1808
+#: apps/openhouse-overlay/ui.cpp:1809
 msgid "Higher is steadier, lower reacts faster"
 msgstr "値を上げると安定し、下げると反応が速くなります"
 
-#: apps/openhouse-overlay/ui.cpp:1797
+#: apps/openhouse-overlay/ui.cpp:1809
 msgid "Rotation smoothing"
 msgstr "回転の平滑化"
 
-#: apps/openhouse-overlay/ui.cpp:1798
+#: apps/openhouse-overlay/ui.cpp:1810
 msgid "Acceleration prediction"
 msgstr "加速度による予測"
 
-#: apps/openhouse-overlay/ui.cpp:1798
+#: apps/openhouse-overlay/ui.cpp:1810
 msgid "Less lag on fast moves"
 msgstr "素早い動きでの遅延を減らします"
 
-#: apps/openhouse-overlay/ui.cpp:1799
+#: apps/openhouse-overlay/ui.cpp:1811
 msgid "Keep covered trackers"
 msgstr "隠れたトラッカーを保持"
 
-#: apps/openhouse-overlay/ui.cpp:1799
+#: apps/openhouse-overlay/ui.cpp:1811
 msgid "A tracker under a blanket stays in place and keeps turning"
 msgstr "毛布などで隠れたトラッカーをその場に保持し、回転は引き続き反映します"
 
-#: apps/openhouse-overlay/ui.cpp:1800
+#: apps/openhouse-overlay/ui.cpp:1812
 msgid "Keep covered controllers"
 msgstr "隠れたコントローラーを保持"
 
-#: apps/openhouse-overlay/ui.cpp:1800
+#: apps/openhouse-overlay/ui.cpp:1812
 msgid "A controller under a blanket stays in place and keeps turning"
 msgstr "毛布などで隠れたコントローラーをその場に保持し、回転は引き続き反映します"
 
-#: apps/openhouse-overlay/ui.cpp:1802
+#: apps/openhouse-overlay/ui.cpp:1814
 msgid "Keep them for"
 msgstr "保持する時間"
 
-#: apps/openhouse-overlay/ui.cpp:1802
+#: apps/openhouse-overlay/ui.cpp:1814
 msgid "Longer covers drift more"
 msgstr "長く隠れるほどずれが大きくなります"
 
-#: apps/openhouse-overlay/ui.cpp:1802
+#: apps/openhouse-overlay/ui.cpp:1814
 #, c-format
 msgid "%.0f s"
 msgstr "%.0f 秒"
 
-#: apps/openhouse-overlay/ui.cpp:1805
+#: apps/openhouse-overlay/ui.cpp:1817
 msgid "Move covered body"
 msgstr "隠れた体を動かす"
 
-#: apps/openhouse-overlay/ui.cpp:1806
+#: apps/openhouse-overlay/ui.cpp:1818
 msgid "A covered chest, waist, knee or foot swings around the joint above it. Needs body roles (Devices page); the waist needs a chest tracker, the chest a headset (a non-lighthouse one under SteamVR only)"
 msgstr "隠れた胸、腰、ひざ、足のトラッカーが、上の関節を中心に回ります。体の部位(デバイスページ)が必要です。腰には胸のトラッカー、胸にはヘッドセットが必要です(Lighthouse 以外のものは SteamVR のみ)"
 
-#: apps/openhouse-overlay/ui.cpp:1810
+#: apps/openhouse-overlay/ui.cpp:1822
 msgid "Move covered arms"
 msgstr "隠れた腕を動かす"
 
-#: apps/openhouse-overlay/ui.cpp:1811
+#: apps/openhouse-overlay/ui.cpp:1823
 msgid "A covered elbow, wrist or controller swings around the joint above it. Needs body roles (Devices page) and a headset (a non-lighthouse one under SteamVR only), or an elbow tracker for the hand"
 msgstr "隠れたひじや手首のトラッカー、コントローラーが、上の関節を中心に回ります。体の部位(デバイスページ)とヘッドセット(Lighthouse 以外のものは SteamVR のみ)が必要です。手はひじのトラッカーでも動きます"
 
-#: apps/openhouse-overlay/ui.cpp:1816
+#: apps/openhouse-overlay/ui.cpp:1828
 msgid "Sizes a covered body's shoulders and arms. Measured when you stand up straight in VR, or taken from Standable"
 msgstr "隠れた体の肩と腕の大きさに使います。VR でまっすぐ立つと測られます。Standable の値も使えます"
 
-#: apps/openhouse-overlay/ui.cpp:1817
+#: apps/openhouse-overlay/ui.cpp:1829
 #, c-format
 msgid "%.0f cm"
 msgstr "%.0f cm"
 
-#: apps/openhouse-overlay/ui.cpp:1820
+#: apps/openhouse-overlay/ui.cpp:1832
 msgid "Hide lost controllers and trackers"
 msgstr "見失ったコントローラーとトラッカーを隠す"
 
-#: apps/openhouse-overlay/ui.cpp:1820
+#: apps/openhouse-overlay/ui.cpp:1832
 msgid "Off keeps them where they were last seen"
 msgstr "オフにすると最後に見えた位置に留まります"
 
-#: apps/openhouse-overlay/ui.cpp:1822
+#: apps/openhouse-overlay/ui.cpp:1834
 msgid "Hide after"
 msgstr "隠すまでの時間"
 
-#: apps/openhouse-overlay/ui.cpp:1822
+#: apps/openhouse-overlay/ui.cpp:1834
 msgid "Short dropouts don't make them blink out"
 msgstr "短い途切れでは消えません"
 
-#: apps/openhouse-overlay/ui.cpp:1824
+#: apps/openhouse-overlay/ui.cpp:1836
 msgid "Show repeaters in SteamVR"
 msgstr "SteamVR にリピーターを表示"
 
-#: apps/openhouse-overlay/ui.cpp:1824
-#: apps/openhouse-overlay/ui.cpp:1839
+#: apps/openhouse-overlay/ui.cpp:1836
+#: apps/openhouse-overlay/ui.cpp:1851
 msgid "Restart SteamVR after changing it"
 msgstr "変更したら SteamVR を再起動してください"
 
-#: apps/openhouse-overlay/ui.cpp:1826
+#: apps/openhouse-overlay/ui.cpp:1838
 msgid "Mixed basestations (experimental)"
 msgstr "ベースステーション 1.0 / 2.0 の混在（実験的）"
 
-#: apps/openhouse-overlay/ui.cpp:1830
+#: apps/openhouse-overlay/ui.cpp:1842
 msgid "Controllers use both kinds"
 msgstr "コントローラーで両方の世代を使用"
 
-#: apps/openhouse-overlay/ui.cpp:1831
+#: apps/openhouse-overlay/ui.cpp:1843
 msgid "Trackers use both kinds"
 msgstr "トラッカーで両方の世代を使用"
 
-#: apps/openhouse-overlay/ui.cpp:1832
+#: apps/openhouse-overlay/ui.cpp:1844
 msgid "Headset times the 2.0 stations"
 msgstr "ヘッドセットでベースステーション2.0のタイミングを測定"
 
-#: apps/openhouse-overlay/ui.cpp:1832
+#: apps/openhouse-overlay/ui.cpp:1844
 msgid "Fewer blips"
 msgstr "トラッキングの一時的な乱れを減らします"
 
-#: apps/openhouse-overlay/ui.cpp:1833
+#: apps/openhouse-overlay/ui.cpp:1845
 msgid "Rotor reference"
 msgstr "ローターの回転補正"
 
-#: apps/openhouse-overlay/ui.cpp:1833
+#: apps/openhouse-overlay/ui.cpp:1845
 msgid "The headset measures the 2.0 rotor wobble for the other devices"
 msgstr "ヘッドセットがベースステーション2.0のローターの揺れを測定し、ほかのデバイスの補正に使います"
 
-#: apps/openhouse-overlay/ui.cpp:1834
+#: apps/openhouse-overlay/ui.cpp:1846
 msgid "1.0 as fallback only"
 msgstr "1.0 は補助としてのみ使用"
 
-#: apps/openhouse-overlay/ui.cpp:1834
+#: apps/openhouse-overlay/ui.cpp:1846
 msgid "Use 1.0 light only when 2.0 doesn't see a device well"
 msgstr "デバイスが 2.0 の光を十分に受信できないときだけ、1.0 を使用します"
 
-#: apps/openhouse-overlay/ui.cpp:1837
+#: apps/openhouse-overlay/ui.cpp:1849
 msgid "Room"
 msgstr "ルーム"
 
-#: apps/openhouse-overlay/ui.cpp:1839
+#: apps/openhouse-overlay/ui.cpp:1851
 msgid "Use SteamVR's rooms"
 msgstr "SteamVR のルーム設定を使用"
 
-#: apps/openhouse-overlay/ui.cpp:1841
-#: apps/openhouse-overlay/ui.cpp:1876
+#: apps/openhouse-overlay/ui.cpp:1853
+#: apps/openhouse-overlay/ui.cpp:1888
 msgid "Updates"
 msgstr "更新"
 
-#: apps/openhouse-overlay/ui.cpp:1842
+#: apps/openhouse-overlay/ui.cpp:1854
 msgid "Disable openhouse updates"
 msgstr "openhouseの更新を無効にする"
 
-#: apps/openhouse-overlay/ui.cpp:1873
+#: apps/openhouse-overlay/ui.cpp:1885
 #, c-format
 msgid "Version: v%s"
 msgstr "バージョン：v%s"
 
-#: apps/openhouse-overlay/ui.cpp:1875
+#: apps/openhouse-overlay/ui.cpp:1887
 #, c-format
 msgid "Driver: %s"
 msgstr "ドライバー：%s"
 
-#: apps/openhouse-overlay/ui.cpp:1877
+#: apps/openhouse-overlay/ui.cpp:1889
 msgid "Disabled (OPENHOUSE_NO_UPDATE_CHECK)"
 msgstr "無効（OPENHOUSE_NO_UPDATE_CHECK）"
 
-#: apps/openhouse-overlay/ui.cpp:1878
+#: apps/openhouse-overlay/ui.cpp:1890
 msgid "Off in Settings"
 msgstr "設定でオフ"
 
-#: apps/openhouse-overlay/ui.cpp:1879
+#: apps/openhouse-overlay/ui.cpp:1891
 msgid "Checking..."
 msgstr "確認中…"
 
-#: apps/openhouse-overlay/ui.cpp:1880
+#: apps/openhouse-overlay/ui.cpp:1892
 msgid "Couldn't check"
 msgstr "更新を確認できませんでした"
 
-#: apps/openhouse-overlay/ui.cpp:1881
+#: apps/openhouse-overlay/ui.cpp:1893
 #, c-format
 msgid "Update available: %s"
 msgstr "更新あり：%s"
 
-#: apps/openhouse-overlay/ui.cpp:1882
+#: apps/openhouse-overlay/ui.cpp:1894
 #, c-format
 msgid "Can't compare this build with %s"
 msgstr "このビルドと %s の新旧を判定できません"
 
-#: apps/openhouse-overlay/ui.cpp:1886
+#: apps/openhouse-overlay/ui.cpp:1898
 msgid "Check"
 msgstr "更新を確認"
 
-#: apps/openhouse-overlay/ui.cpp:1894
+#: apps/openhouse-overlay/ui.cpp:1906
 msgid "Open GitHub Releases"
 msgstr "GitHub のリリースページを開く"
 
-#: apps/openhouse-overlay/ui.cpp:1897
+#: apps/openhouse-overlay/ui.cpp:1909
 msgid "Quit"
 msgstr "終了"
 
-#: apps/openhouse-overlay/views.cpp:409
+#: apps/openhouse-overlay/views.cpp:410
 msgid "Top"
 msgstr "上"
 
-#: apps/openhouse-overlay/views.cpp:411
+#: apps/openhouse-overlay/views.cpp:412
 msgid "Side"
 msgstr "横"
 
-#: apps/openhouse-overlay/views.cpp:414
+#: apps/openhouse-overlay/views.cpp:415
 msgid "Drag: orbit   Right-drag: pan   Scroll: zoom   Double-click: fit   (1 m grid)"
 msgstr "ドラッグ：回転 / 右ドラッグ：移動 / ホイール：拡大縮小 / ダブルクリック：全体表示（方眼 1 m）"
 
-#: apps/openhouse-overlay/views.cpp:415
+#: apps/openhouse-overlay/views.cpp:416
 msgid "Floor estimated: calibrate the floor for accurate coverage"
 msgstr "床は推定値です: 正確なカバー範囲には床をキャリブレーションしてください"
 

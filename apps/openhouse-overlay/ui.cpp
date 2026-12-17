@@ -1724,7 +1724,9 @@ void Ui::Map() {
   int seen = 0, placed = 0;
   for (const auto& b : s.bases) { seen += b.seen; placed += b.seen && (b.origin || b.learned); }
   const float buttonWidth = ImGui::GetFontSize() * 12;
-  const float progressWidth = ImGui::GetContentRegionAvail().x - buttonWidth - ImGui::GetStyle().ItemSpacing.x;
+  const bool level = client_.Connected() && cal.value("level", false);
+  const int buttons = level ? 2 : 1;
+  const float progressWidth = ImGui::GetContentRegionAvail().x - buttons * (buttonWidth + ImGui::GetStyle().ItemSpacing.x);
   char text[256];
   if (!client_.Connected()) std::snprintf(text, sizeof text, TR("Not connected"));
   else if (seen == 0) std::snprintf(text, sizeof text, TR("No base stations seen"));
@@ -1735,6 +1737,16 @@ void Ui::Map() {
   ImGui::PopStyleColor();
   ImGui::SameLine();
 
+  if (level) {
+    // Until the room settles its level can be off by a lot, and the whole view would tilt to it at once.
+    ImGui::BeginDisabled(!s.room.settled);
+    if (BigButton(TR("Level the view"), buttonWidth))
+      Send(R"({"cmd":"level"})", TR("Level the view"));
+    ImGui::EndDisabled();
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+      ImGui::SetTooltip("%s", s.room.settled ? TR("Turns SteamVR's room to the level openhouse measures from gravity") : TR("The room isn't ready yet"));
+    ImGui::SameLine();
+  }
   const bool steamvr = st.value("steamvr", false);
   ImGui::BeginDisabled(!available || floorAt_ > 0);
   if (BigButton(TR("Calibrate floor"), buttonWidth)) {

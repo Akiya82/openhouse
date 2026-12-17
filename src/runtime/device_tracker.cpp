@@ -1,6 +1,7 @@
 #include "device_tracker.hpp"
 #include "mixed_light.hpp"
 
+#include "lh/angles.hpp"
 #include "tracking/lighthouse_model.hpp"
 
 #include <algorithm>
@@ -390,7 +391,6 @@ void DeviceTracker::LogLightDiagnostics(bool force) {
 
 // runtime::ForeignSweeps on a 1.0 frame: each sample against where the pose puts the frame's station's sweep.
 void DeviceTracker::DropForeignSweeps(OpticalFrame* f) {
-  constexpr double kTwoPi = 6.283185307179586;
   std::vector<size_t> order(f->samples.size());
   for (size_t i = 0; i < order.size(); ++i) order[i] = i;
   std::sort(order.begin(), order.end(), [&](size_t a, size_t b) { return f->samples[a].time < f->samples[b].time; });
@@ -466,7 +466,10 @@ void DeviceTracker::HandleFrame(const OpticalFrame& incoming) {
   const OpticalFrame& frame = check ? checked : original;
   const bool wasTracking = filter_->Bootstrapped();
 
-  if (frame.baseSerial) lastFrame_[frame.baseSerial] = frame.syncTime;
+  if (frame.baseSerial) {
+    lastFrame_[frame.baseSerial] = frame.syncTime;
+    room_->OnBaseLight(frame.baseSerial);
+  }
   // Frames carry the time between their base's sweeps in idealPeriod (1/60 stock).
   sweepInterval_ = frame.idealPeriod > 0 ? frame.idealPeriod : sweepInterval_;
   multiRoom_ |= frame.idealPeriod > 0.02;  // multi-station frames carry N/60
@@ -771,7 +774,7 @@ void DeviceTracker::SyncRoom() {
     calibratedLogged_ = true;
     char text[160];
     std::snprintf(text, sizeof text, "----- CALIBRATED base %08X at pitch %.2f deg roll %.2f deg -----", primary,
-                  f.x[16] * 57.29577951308232, f.x[17] * 57.29577951308232);
+                  f.x[16] * kDegreesPerRadian, f.x[17] * kDegreesPerRadian);
     Log(text);
   }
   // The origin is set as soon as a device tracks a base (tilt from the base's own
@@ -1105,13 +1108,13 @@ void DeviceTracker::CheckHealth() {
     char details[192];
     const double alignment = std::sqrt(f.x[28]*f.x[28] + f.x[29]*f.x[29] + f.x[30]*f.x[30]);
     std::snprintf(details, sizeof details, "discarding rejected IMU calibration (gravity=%.6g alignment=%.3f deg updates=%llu)",
-                  f.x[18], alignment * 57.29577951308232, static_cast<unsigned long long>(f.updateCount));
+                  f.x[18], alignment * kDegreesPerRadian, static_cast<unsigned long long>(f.updateCount));
     Log(details);
     // The light and the IMU 10+ deg apart, again and again on the same base: that base's pose in the room is
     // the likely culprit (one learned from little light, placed half a metre and ~16 deg off, sent every device
     // that leaned on it flying off once it lost the light). Refining loosens it for the room solver; a base
     // that was right is solved back where it was.
-    constexpr double kMisalignRad = 10 * 0.017453292519943295, kMisalignWindow = 60;
+    constexpr double kMisalignRad = 10 * kRadiansPerDegree, kMisalignWindow = 60;
     constexpr int kMisalignStrikes = 3;
     const uint32_t primary = filter_->BaseSerial(0);
     const RoomBase* b = primary ? room_->Base(primary) : nullptr;
@@ -1121,7 +1124,7 @@ void DeviceTracker::CheckHealth() {
       }
       if (++misalignStrikes_ >= kMisalignStrikes) {
         char why[96];
-        std::snprintf(why, sizeof why, "%s's IMU disagrees with its light by %.0f deg", id_.c_str(), alignment * 57.29577951308232);
+        std::snprintf(why, sizeof why, "%s's IMU disagrees with its light by %.0f deg", id_.c_str(), alignment * kDegreesPerRadian);
         room_->Refine(primary, why);
         misalignStrikes_ = 0; misalignSince_ = Now();
       }

@@ -1,4 +1,5 @@
 #include "common/i18n.hpp"
+#include "lh/angles.hpp"
 #include "views.hpp"
 
 #include <algorithm>
@@ -254,7 +255,7 @@ struct Camera {
   }
 };
 
-constexpr double kDeg = 0.017453292519943295;
+constexpr double kDeg = lh::kRadiansPerDegree;
 
 // Whether a base sees a point in its own frame (looks along -z, x horizontal, y the rotor axis):
 // Valve's 7 m reach and FOV, LH2 per sweep plane (lighthouse_model.hpp Lh2Angle, no calibration terms).

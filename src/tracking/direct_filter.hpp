@@ -17,6 +17,7 @@
 #include <functional>
 #include <vector>
 
+#include "lh/angles.hpp"
 #include "residuals.hpp"
 
 namespace lh::direct {
@@ -74,7 +75,7 @@ inline RejectUnits RejectUnitsFor(int reason) {
   switch (reason) {
     case kRejectImuRot:
     case kRejectGravTilt:
-    case kRejectAltBaseRot: return {57.29577951308232, "deg"};  // rad -> deg
+    case kRejectAltBaseRot: return {kDegreesPerRadian, "deg"};
     case kRejectAltBaseTrans: return {100.0, "cm"};             // m -> cm
     case kRejectGravMag: return {1.0, "m/s2"};
     case kRejectOmega: return {1.0, "rad/s"};

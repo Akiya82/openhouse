@@ -19,6 +19,7 @@
 #include <nlohmann/json.hpp>
 #include <optional>
 
+#include "lh/angles.hpp"
 #include "lh/input_sink.hpp"
 #include "lh/session.hpp"
 #include "runtime/covered_legs.hpp"
@@ -209,7 +210,7 @@ std::string ReadFile(const std::string& path) {
 
 Eigen::Isometry3d Pose(double x, double y, double z, double yawDeg) {
   Eigen::Isometry3d t = Eigen::Isometry3d::Identity();
-  t.linear() = Eigen::AngleAxisd(yawDeg * M_PI / 180, Eigen::Vector3d::UnitY()).toRotationMatrix();
+  t.linear() = Eigen::AngleAxisd(yawDeg * kRadiansPerDegree, Eigen::Vector3d::UnitY()).toRotationMatrix();
   t.translation() = Eigen::Vector3d(x, y, z);
   return t;
 }
@@ -532,7 +533,7 @@ TEST(RoomMap, LevelAndSolverCorrectionsAreNeverSteps) {
   room.Observe("dev", 1, 2, Pose(3, 0.5, -2, 40).inverse() * room.Base(1)->worldFromBase, 1e-5, 1e-6, 0.0);
   ASSERT_NE(room.Base(2), nullptr);
   auto angle = [&] { return Eigen::AngleAxisd(room.Base(1)->worldFromBase.rotation()).angle(); };
-  const double tilt = 2.0 * M_PI / 180;
+  const double tilt = 2.0 * kRadiansPerDegree;
   double t = 0, largest = 0, last = angle();
   for (; t < 3; t += 0.01) {
     room.RefineOriginTilt(1, {tilt, 0}, 1e-5, t);
@@ -540,11 +541,11 @@ TEST(RoomMap, LevelAndSolverCorrectionsAreNeverSteps) {
     last = angle();
   }
   EXPECT_NEAR(angle(), tilt, 1e-6) << "the first level arrives within ~1 s";
-  EXPECT_LT(largest, 2.01 * M_PI / 180 * 0.01 + 1e-9) << "at most 2 deg/s";
+  EXPECT_LT(largest, 2.01 * kRadiansPerDegree * 0.01 + 1e-9) << "at most 2 deg/s";
   // A later, better estimate 1 deg away: 0.05 deg/s.
   const double before = angle();
-  for (int i = 0; i < 100; ++i, t += 0.01) room.RefineOriginTilt(1, {tilt + M_PI / 180, 0}, 1e-6, t);
-  EXPECT_NEAR(angle() - before, 0.05 * M_PI / 180, 1e-4);
+  for (int i = 0; i < 100; ++i, t += 0.01) room.RefineOriginTilt(1, {tilt + kRadiansPerDegree, 0}, 1e-6, t);
+  EXPECT_NEAR(angle() - before, 0.05 * kRadiansPerDegree, 1e-4);
   // A solver refinement 3 cm off: glides, not jumps.
   const Eigen::Isometry3d at = room.Base(2)->worldFromBase;
   room.ApplySolved(2, Eigen::Translation3d(0.03, 0, 0) * at, 1e-6, 1e-7, 10, 1e-4);  // first solve: placed at once
@@ -710,7 +711,7 @@ TEST(RoomMap, SmallTurnAgainstSavedGravityIsNotABump) {
   const auto path = (std::filesystem::temp_directory_path() / ("lh-test-coldstart-" + std::to_string(lh::platform::ProcessId()) + ".json")).string();
   const auto tilted = [](double deg) {
     BaseDynamicState d;
-    const double r = deg * 0.017453292519943295;
+    const double r = deg * kRadiansPerDegree;
     d.accelDir = {0.f, float(std::cos(r)), float(std::sin(r))};
     d.sysUnlockCount = 7;
     return d;
@@ -756,7 +757,7 @@ TEST(RoomMap, SmallTurnKeepsTheSavedLevel) {
   const auto path = (std::filesystem::temp_directory_path() / ("lh-test-keptlevel-" + std::to_string(lh::platform::ProcessId()) + ".json")).string();
   const auto tilted = [](double deg) {
     BaseDynamicState d;
-    const double r = deg * 0.017453292519943295;
+    const double r = deg * kRadiansPerDegree;
     d.accelDir = {0.f, float(std::cos(r)), float(std::sin(r))};
     d.sysUnlockCount = 7;
     return d;
@@ -765,7 +766,7 @@ TEST(RoomMap, SmallTurnKeepsTheSavedLevel) {
     RoomMap r;
     EXPECT_TRUE(r.Load(path));
     const auto& g = r.KnownConfigs().at(2u).second.accelDir;
-    return std::atan2(double(g[2]), double(g[1])) * 57.29577951308232;
+    return std::atan2(double(g[2]), double(g[1])) * kDegreesPerRadian;
   };
   {
     RoomMap r;
@@ -1992,30 +1993,37 @@ TEST(RoomMap, PersistsRoomsConfigsAndOotxFrames) {
 namespace {
 double testNow = 1e9;
 double TestClock() { return testNow; }
-}  // namespace
 
-// Two rooms, a base in each: walking from one into the other moves to it once the first room's
-// base is out of sight, and back again (it stayed in the first room for good).
-TEST(RoomMap, MovesToTheRoomWhoseBasesAreInView) {
+// A room map file with two rooms, base 0x11 the origin of one and 0x22 of the other. Call with the test clock set.
+std::string WriteTwoRooms() {
   const auto dir = std::filesystem::temp_directory_path();
   const auto pid = std::to_string(lh::platform::ProcessId());
   const auto a = (dir / ("lh-test-rooma-" + pid + ".json")).string(), b = (dir / ("lh-test-roomb-" + pid + ".json")).string();
-  RoomMap::SetClockForTest(&TestClock);
   {
     RoomMap room;
     room.OnBaseSeen(Config(0x11), {});
     room.EstablishOrigin(0x11, {0.0, 0.0}, 1e-6);
-    ASSERT_TRUE(room.Save(a));
+    EXPECT_TRUE(room.Save(a));
     testNow += 10;
     RoomMap other;
     other.OnBaseSeen(Config(0x22), {});
     other.EstablishOrigin(0x22, {0.0, 0.0}, 1e-6);
-    ASSERT_TRUE(other.Save(b));
+    EXPECT_TRUE(other.Save(b));
   }
   auto ja = nlohmann::json::parse(ReadFile(a)), jb = nlohmann::json::parse(ReadFile(b));
   for (auto& r : jb["rooms"]) ja["rooms"].push_back(r);
   for (auto& c : jb["baseStations"]) ja["baseStations"].push_back(c);
   std::ofstream(a) << ja.dump();
+  std::filesystem::remove(b);
+  return a;
+}
+}  // namespace
+
+// Two rooms, a base in each: walking from one into the other moves to it once the first room's
+// base is out of sight, and back again (it stayed in the first room for good).
+TEST(RoomMap, MovesToTheRoomWhoseBasesAreInView) {
+  RoomMap::SetClockForTest(&TestClock);
+  const auto a = WriteTwoRooms();
   RoomMap room;
   ASSERT_TRUE(room.Load(a));
   room.OnBaseSeen(Config(0x11), {});
@@ -2033,7 +2041,82 @@ TEST(RoomMap, MovesToTheRoomWhoseBasesAreInView) {
   EXPECT_EQ(room.Active()->id, first);
   RoomMap::SetClockForTest(nullptr);
   std::filesystem::remove(a);
-  std::filesystem::remove(b);
+}
+
+// A replay runs faster than the wall clock, by however much the machine allows: the room choice goes by the
+// session's host time, or the same replay switched rooms at different moments.
+TEST(RoomMap, ChoosesTheRoomByTheSessionsClock) {
+  RoomMap::SetClockForTest(&TestClock);
+  const auto a = WriteTwoRooms();
+  RoomMap room;
+  ASSERT_TRUE(room.Load(a));
+  double host = 500;
+  room.SetClock(host);
+  room.OnBaseSeen(Config(0x11), {});
+  ASSERT_NE(room.Active(), nullptr);
+  const std::string first = room.Active()->id;
+  room.SetClock(host += 60);
+  room.OnBaseSeen(Config(0x22), {});
+  EXPECT_NE(room.Active()->id, first);
+  room.SetClock(host += 60);
+  room.OnBaseSeen(Config(0x11), {});
+  EXPECT_EQ(room.Active()->id, first);
+  RoomMap::SetClockForTest(nullptr);
+  std::filesystem::remove(a);
+}
+
+// Walking into the other room, its base's light switches to it 2 s after the first room's light stops, long
+// before the first room's OOTX is kVisibleFor old (18 s untracked), and back the same way.
+TEST(RoomMap, MovesToTheOtherRoomOnceTheFirstRoomsLightIsGone) {
+  RoomMap::SetClockForTest(&TestClock);
+  const auto a = WriteTwoRooms();
+  RoomMap room;
+  ASSERT_TRUE(room.Load(a));
+  room.OnBaseSeen(Config(0x11), {});
+  room.OnBaseLight(0x11);
+  ASSERT_NE(room.Active(), nullptr);
+  const std::string first = room.Active()->id;
+  testNow += 1;
+  room.OnBaseLight(0x22);
+  EXPECT_EQ(room.Active()->id, first) << "the first room's light came 1 s ago";
+  testNow += 1.5;
+  room.OnBaseLight(0x22);
+  EXPECT_NE(room.Active()->id, first);
+  const std::string second = room.Active()->id;
+  testNow += 0.5;
+  room.OnBaseSeen(Config(0x11), {});
+  EXPECT_EQ(room.Active()->id, second) << "an OOTX of the first room's base while the second's light comes";
+  testNow += 0.5;
+  room.OnBaseLight(0x11);
+  EXPECT_EQ(room.Active()->id, second);
+  testNow += 2.5;
+  room.OnBaseLight(0x11);
+  EXPECT_EQ(room.Active()->id, first);
+  RoomMap::SetClockForTest(nullptr);
+  std::filesystem::remove(a);
+}
+
+// A stored room whose origin was turned is replaced by a new one, empty until its origin is placed. The next light
+// of the same base went straight back to the stale room.
+TEST(RoomMap, LightDoesNotGoBackToAStaleRoom) {
+  RoomMap::SetClockForTest(&TestClock);
+  const auto a = WriteTwoRooms();
+  testNow += 10;  // rooms are named by the time they were made
+  RoomMap room;
+  ASSERT_TRUE(room.Load(a));
+  BaseDynamicState turned;
+  turned.accelDir = {1, 0, 0};  // on its side: the stored room has it upright
+  room.OnBaseSeen(Config(0x11), turned);
+  ASSERT_NE(room.Active(), nullptr);
+  const std::string fresh = room.Active()->id;
+  ASSERT_TRUE(room.Active()->bases.empty()) << "the stored room was kept";
+  room.OnBaseLight(0x11);
+  EXPECT_EQ(room.Active()->id, fresh);
+  room.EstablishOrigin(0x11, {0.0, 0.0}, 1e-6);
+  room.OnBaseLight(0x11);
+  EXPECT_EQ(room.Active()->id, fresh);
+  RoomMap::SetClockForTest(nullptr);
+  std::filesystem::remove(a);
 }
 
 struct ReplayResult {
@@ -2303,7 +2386,7 @@ TEST(RoomSolver, RecoversPerturbedBaseFromSimulatedSweeps) {
   // Base A at the origin looking down -Z; base B 4 m away, facing back toward A's area.
   const Eigen::Isometry3d worldFromA = Eigen::Isometry3d::Identity();
   Eigen::Isometry3d worldFromB = Eigen::Isometry3d::Identity();
-  worldFromB.linear() = Eigen::AngleAxisd(M_PI * 0.9, Eigen::Vector3d::UnitY()).toRotationMatrix();
+  worldFromB.linear() = Eigen::AngleAxisd(std::numbers::pi * 0.9, Eigen::Vector3d::UnitY()).toRotationMatrix();
   worldFromB.translation() = Eigen::Vector3d(0.8, 0.2, -4.0);
   std::mt19937 rng(7);
   std::normal_distribution<double> noise(0, 5e-5);
@@ -2318,7 +2401,7 @@ TEST(RoomSolver, RecoversPerturbedBaseFromSimulatedSweeps) {
     Eigen::Isometry3d worldFromDevice = Eigen::Isometry3d::Identity();
     worldFromDevice.translation() = Eigen::Vector3d(0.6 * u(rng), 0.4 * u(rng), -2.0 + 0.5 * u(rng));
     // Mostly turned so sensors face both bases (they sit on opposite sides).
-    worldFromDevice.linear() = (Eigen::AngleAxisd(M_PI / 2 + 0.6 * u(rng), Eigen::Vector3d::UnitY()) *
+    worldFromDevice.linear() = (Eigen::AngleAxisd(std::numbers::pi / 2 + 0.6 * u(rng), Eigen::Vector3d::UnitY()) *
                                 Eigen::AngleAxisd(0.4 * u(rng), Eigen::Vector3d::UnitX())).toRotationMatrix();
     auto kf = std::make_shared<Keyframe>();
     kf->device = "dev";

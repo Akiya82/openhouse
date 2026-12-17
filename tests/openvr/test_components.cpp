@@ -27,6 +27,7 @@
 #include "openvr/device_abi.hpp"
 #include "openvr/stock_hmd.hpp"
 #include "openvr/pairing_mailbox.hpp"
+#include "lh/angles.hpp"
 #include "lh/session.hpp"
 #include <cstring>
 #include <deque>
@@ -412,6 +413,51 @@ TEST(RawAlignment, ALargeLevelIsTakenOnlyWhenASecondLookAgrees) {
   EXPECT_LT(tilt(), 1e-6);
 }
 
+// openhouse-level: the frame takes our room's level on the next update, before our level has settled;
+// once it settles, the frame glides to the settled level and holds it.
+TEST(RawAlignment, LevelNowTakesOurLevelAtOnce) {
+  const auto path = (std::filesystem::temp_directory_path() / ("lh-test-rawalign7-" + std::to_string(lh::platform::ProcessId()) + ".json")).string();
+  {
+    std::ofstream f(path);
+    f << R"({"known_universes": [{"id": "77", "tilt": {"pitch": 0.035, "roll": 0.0},
+             "base_stations": [{"base_serial_number": 1,
+               "target_pose": {"pose": [0, 0, 0, 1, 1, 2, 3], "variance": 0}}]}],
+           "base_stations": [{"config": {"serialNumber": 1, "baseCalibration": [0,0,0,0,0,0,0,0,0,0,0,0,0,0]},
+             "dynamic_states": [{"dynamic_state": {"reset_count": 1}}]}]})";
+  }
+  lh::openvr::RawAlignment alignment;
+  std::string error;
+  ASSERT_TRUE(alignment.Load(path, &error)) << error;
+  std::filesystem::remove(path);
+  EXPECT_FALSE(alignment.LevelNow()) << "no anchor yet";
+  lh::SessionSnapshot snapshot;
+  lh::BaseStationState base;
+  base.id = 1; base.known = base.seen = base.origin = true;
+  base.worldFromBase.orientation = {1, 0, 0, 0};
+  snapshot.bases.push_back(base);
+  const auto tilt = [&] { return std::acos(std::clamp((alignment.RawFromWorld().rotation() * Eigen::Vector3d::UnitY()).y(), -1.0, 1.0)); };
+  ASSERT_TRUE(alignment.Update(snapshot));
+  ASSERT_GT(tilt(), 0.03);
+  const Eigen::Vector3d originInWorld = alignment.RawFromWorld().inverse() * Eigen::Vector3d::Zero();
+  ASSERT_TRUE(alignment.LevelNow());
+  snapshot.hostTime = 0.1;
+  ASSERT_TRUE(alignment.Update(snapshot));
+  EXPECT_LT(tilt(), 1e-6);
+  EXPECT_LT((alignment.RawFromWorld() * originInWorld).norm(), 1e-9) << "about SteamVR's origin, like the trim";
+  // our level settles 1 deg away from the accelerometer's
+  snapshot.levelSettled = true;
+  const Eigen::Quaterniond relevel(Eigen::AngleAxisd(0.0175, Eigen::Vector3d::UnitX()));
+  snapshot.bases[0].worldFromBase.orientation = {relevel.w(), relevel.x(), relevel.y(), relevel.z()};
+  for (int i = 2; i <= 300; ++i) { snapshot.hostTime = 0.1 * i; ASSERT_TRUE(alignment.Update(snapshot)); }
+  EXPECT_LT(tilt(), 1e-6);
+  EXPECT_EQ(alignment.LevelTrimDecisions(), 2);
+  // pressed again with the level settled: held from then on
+  ASSERT_TRUE(alignment.LevelNow());
+  for (int i = 301; i <= 400; ++i) { snapshot.hostTime = 0.1 * i; ASSERT_TRUE(alignment.Update(snapshot)); }
+  EXPECT_LT(tilt(), 1e-6);
+  EXPECT_EQ(alignment.LevelTrimDecisions(), 3);
+}
+
 // A room whose level never settles still gets SteamVR's frame levelled, after a wait.
 TEST(RawAlignment, LevelsAfterAWaitWhenOurLevelNeverSettles) {
   const auto path = (std::filesystem::temp_directory_path() / ("lh-test-rawalign3-" + std::to_string(lh::platform::ProcessId()) + ".json")).string();
@@ -577,7 +623,7 @@ TEST(HostFrame, PinsTheOriginAcrossRelevelsAndSessions) {
     s.roomId = "room-1";
     lh::BaseStationState o;
     o.serial = "LHB-00000001"; o.origin = o.known = o.seen = true;
-    const Eigen::Quaterniond q(Eigen::AngleAxisd(tiltDeg * M_PI / 180, Eigen::Vector3d::UnitX()) *
+    const Eigen::Quaterniond q(Eigen::AngleAxisd(tiltDeg * lh::kRadiansPerDegree, Eigen::Vector3d::UnitX()) *
                                Eigen::AngleAxisd(0.6, Eigen::Vector3d::UnitY()));
     o.worldFromBase.orientation = {q.w(), q.x(), q.y(), q.z()};
     o.worldFromBase.position = {0, 0, 0};
@@ -1226,11 +1272,11 @@ TEST(Skeleton, OpenHandRestsByHowTheControllerIsHeld) {
       const Eigen::Quaterniond qb(b[i].orientation.w, b[i].orientation.x, b[i].orientation.y, b[i].orientation.z);
       worst = std::max(worst, qa.angularDistance(qb));
     }
-    return worst * 57.29577951308232;
+    return worst * lh::kDegreesPerRadian;
   };
   const auto level = settled(Eigen::Quaterniond::Identity());
-  const auto up = settled(Eigen::Quaterniond(Eigen::AngleAxisd(M_PI / 2, Eigen::Vector3d::UnitX())));
-  const auto rolled = settled(Eigen::Quaterniond(Eigen::AngleAxisd(M_PI / 2, Eigen::Vector3d::UnitZ())));
+  const auto up = settled(Eigen::Quaterniond(Eigen::AngleAxisd(std::numbers::pi / 2, Eigen::Vector3d::UnitX())));
+  const auto rolled = settled(Eigen::Quaterniond(Eigen::AngleAxisd(std::numbers::pi / 2, Eigen::Vector3d::UnitZ())));
   EXPECT_GT(spread(level, up), 2.0);
   EXPECT_GT(spread(level, rolled), 2.0);
   // One step after turning: still close to where it was (a spring, not a jump).
@@ -1300,4 +1346,42 @@ TEST(LostHold, SteamVrHidesOnlyAfterTheGrace) {
   EXPECT_FALSE(LostPoseValid(false, true, 0.15, 0.15));
   EXPECT_TRUE(LostPoseValid(true, true, 5.0, 0.0));   // the headset
   EXPECT_TRUE(LostPoseValid(false, false, 5.0, 0.0));  // Monado, WiVRn, or hideLostDevices off
+}
+
+// Wired headsets are found from what the system knows of the USB devices, not by asking them.
+TEST(StockHmd, FindsTheHeadsetAmongUsbDevices) {
+  using lh::openvr::HeadsetIn;
+  using Presence = lh::openvr::StockHmd::Presence;
+  const auto device = [](uint16_t pid, const wchar_t* serial, const wchar_t* product) {
+    lh::usb::HidEntry e;
+    e.vid = 0x28de;
+    e.pid = pid;
+    e.serial = serial;
+    e.product = product;
+    return e;
+  };
+  std::string which;
+  std::vector<std::string> maybe;
+  EXPECT_EQ(HeadsetIn({}, &which, &maybe), Presence::No);
+  // Dongles and a controller on a cable: no headset, nothing to ask.
+  std::vector<lh::usb::HidEntry> devices = {device(0x2101, L"D0NGLE0001", L"Watchman Dongle"), device(0x2102, L"D0NGLE0002-1YX", L"Valve VR Radio"),
+                                            device(0x2300, L"LHR-00000001", L"Valve Index Controller")};
+  EXPECT_EQ(HeadsetIn(devices, &which, &maybe), Presence::No);
+  EXPECT_TRUE(which.empty());
+  EXPECT_TRUE(maybe.empty());
+  // A Beyond calls itself a Tundra Tracker: its config tells. Listed once, however many interfaces it has.
+  devices.push_back(device(0x2300, L"LHR-00000002", L"Tundra Tracker"));
+  devices.push_back(device(0x2300, L"LHR-00000002", L"Tundra Tracker"));
+  EXPECT_EQ(HeadsetIn(devices, &which, &maybe), Presence::Maybe);
+  EXPECT_EQ(which, "28de:2300 Tundra Tracker");
+  EXPECT_EQ(maybe, std::vector<std::string>{"LHR-00000002"});
+  // No name or serial known: still a maybe, with nothing to look up.
+  maybe.clear();
+  EXPECT_EQ(HeadsetIn({device(0x2300, L"", L"")}, nullptr, &maybe), Presence::Maybe);
+  EXPECT_TRUE(maybe.empty());
+  devices.push_back(device(0x2000, L"LHR-00000003", L"Index HMD"));
+  EXPECT_EQ(HeadsetIn(devices, &which, &maybe), Presence::Yes);
+  EXPECT_EQ(which, "28de:2000 Index HMD");
+  EXPECT_EQ(maybe, std::vector<std::string>{"LHR-00000002"});
+  EXPECT_EQ(HeadsetIn(devices, nullptr, nullptr), Presence::Yes);
 }

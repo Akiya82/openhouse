@@ -113,6 +113,9 @@ To read more about doorman, head to [docs/doorman.md](docs/doorman.md)!
 | SlimeVR nRF52840/nRF52833 based dongles | SlimeVR receivers (Butterfly, FoxDongle, NekoNya, Dawn Tracker Receiver, SK Cheesecake, AeroRX, Estenova, Styria, etee and others). The installer finds them by itself and puts them into DFU mode |
 | Valve Index | One of the Index's two radios is used as a Doorman dongle, so you don't need a separate dongle. **Only for the Valve Index** |
 
+> [!NOTE]
+> **You can't flash Doorman to Vive Tracker dongles (or any other Watchman dongle)!** Their chip is too old to run it, so you need one of the dongles above. If you don't want to use Doorman, you can keep using your Vive dongles with openhouse without any change!
+
 | Device radio | Doorman firmware |
 |---|---|
 | Valve Index Controllers (including EV2) | Supported |

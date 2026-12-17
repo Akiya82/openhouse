@@ -2,6 +2,7 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <numbers>
 
 #include "tracking/rotor_wobble.hpp"
 
@@ -43,7 +44,7 @@ TEST(RotorWobble, FollowsAWanderingRotorFrameByFrame) {
   double worst = 0;
   for (int i = 0; i < 500; ++i) {
     const double t = 10.0 + 0.01 * i;
-    const double truth = 0.15e-3 * std::sin(2 * 3.141592653589793 * 2.5 * t);  // 2.5 Hz, as the rotors do
+    const double truth = 0.15e-3 * std::sin(2 * std::numbers::pi * 2.5 * t);  // 2.5 Hz, as the rotors do
     w.Predict(t, kSpread, kMemory);
     ASSERT_TRUE(w.Update(truth, 0.03e-3 * 0.03e-3, kNoise));
     if (i > 50) worst = std::max(worst, std::fabs(truth - w.value));

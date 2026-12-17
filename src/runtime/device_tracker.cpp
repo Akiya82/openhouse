@@ -158,7 +158,7 @@ void DeviceTracker::EndHoldDark(const std::string& why) {
   // The restarts tell which check kept it from rest; the noise (per axis), the accelerometer's filter setting.
   std::snprintf(text, sizeof text, "%s: hold ended (%s) after %.1f s, turned %.1f deg, bias moved %.2f deg/s, rested %.1f s "
                 "(restarts: gyro %d, accel %d, saturated %d, turning %d; accel noise %.1f mg)",
-                darkKind_, why.c_str(), Now() - darkSince_, darkTurn_ * 57.29577951308232, (darkBias_ - darkBias0_).norm() * 57.29577951308232,
+                darkKind_, why.c_str(), Now() - darkSince_, darkTurn_ * kDegreesPerRadian, (darkBias_ - darkBias0_).norm() * kDegreesPerRadian,
                 darkRested_, darkRestarts_[0], darkRestarts_[1], darkRestarts_[2], darkRestarts_[3],
                 darkSamples_ ? std::sqrt(darkAccelSq_ / (3.0 * darkSamples_)) / 9.80665 * 1000 : 0.0);
   Log(text);
@@ -259,7 +259,7 @@ void DeviceTracker::HoldDarkStep(const ImuSample& sample, double dt, const Eigen
     if (slideFrom_) EndSlide(sample.time, true);
     darkRested_ += dt;
     // At rest the gyro reads only its bias: learn it (10 s), within 0.2 deg/s of the carried one.
-    constexpr double kBiasMove = 0.2 * 0.017453292519943295;
+    constexpr double kBiasMove = 0.2 * kRadiansPerDegree;
     darkBias_ += std::min(1.0, dt / 10) * (gyro - darkBias_);
     const Eigen::Vector3d moved = darkBias_ - darkBias0_;
     if (moved.norm() > kBiasMove) darkBias_ = darkBias0_ + moved.normalized() * kBiasMove;
@@ -1250,7 +1250,7 @@ void DeviceTracker::UpdateOutput() {
       // start pose would have missed by, the same as the correction unless the session moved the pose.
       char text[160];
       std::snprintf(text, sizeof text, "light back, correction %.1f cm (%.1f cm up) %.1f deg, plain hold %.1f cm", offsetP_.norm() * 100,
-                    0.0 - offsetP_.y() * 100, Eigen::AngleAxisd(offsetQ_).angle() * 57.29577951308232,
+                    0.0 - offsetP_.y() * 100, Eigen::AngleAxisd(offsetQ_).angle() * kDegreesPerRadian,
                     (darkStart_.translation() - p).norm() * 100);
       EndHoldDark(text);
     }
@@ -1365,7 +1365,7 @@ TrackerOutput DeviceTracker::Output() const {
 // Covered (SetHoldDark): the reset filter knows nothing, so the hold's bias; and a mean rate over 0.3
 // deg/s is a slow turn, not rest. One slower reads as rest: the known floor.
 void DeviceTracker::TrackStillness(const ImuSample& s, double dt) {
-  constexpr double kGyro = 0.015, kSettle = 0.5, kHeldTurn = 0.3 * 0.017453292519943295;
+  constexpr double kGyro = 0.015, kSettle = 0.5, kHeldTurn = 0.3 * kRadiansPerDegree;
   const auto& x = filter_->Filter().x;
   const bool holding = darkPose_ && carry_;
   const bool calibrated = holding || (filter_->Bootstrapped() && filter_->Filter().updateCount > 200);

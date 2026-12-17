@@ -1445,7 +1445,9 @@ void SessionImpl::MoveCoveredBody(Device& d) {
   const bool headRef = pivot == P::Head || pivot == P::HeadShoulder || pivot == P::HeadElbow;
   const bool none = headRef ? !headPose : !ref;
   const std::string refName = none ? std::string() : headRef ? (head ? head->info.serial : "headset") : ref->info.serial;
-  if (none || PickupStale(d.bodyRef, d.bodyRole, refName, role)) d.bodyPivot0.reset();
+  // A new reference or role is a new pickup: together they decide the pivot's kind and side (the headset and the chest
+  // tracker each carry several).
+  if (none || d.bodyRef != refName || d.bodyRole != role) d.bodyPivot0.reset();
   if (none) return;
   // The headset carries its pivots on a point in the head, not its IMU, which a head turn swings 14 cm.
   const auto headPoint = [&] { return *headPose * Eigen::Translation3d(0, 0, kHeadPointBack); };

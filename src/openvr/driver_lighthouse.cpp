@@ -3256,7 +3256,7 @@ class Provider : public IServerTrackedDeviceProvider {
       const auto& w = u.pose.angularVelocity;
       const auto& v = u.pose.velocity;
       if (!u.pose.valid || u.pose.result != lh::TrackingResult::RunningOk || !ok(raw[d->second->Id()]) ||
-          Eigen::Vector3d(w[0], w[1], w[2]).norm() > 30 * M_PI / 180 || Eigen::Vector3d(v[0], v[1], v[2]).norm() > 0.1)
+          Eigen::Vector3d(w[0], w[1], w[2]).norm() > 30 * lh::kRadiansPerDegree || Eigen::Vector3d(v[0], v[1], v[2]).norm() > 0.1)
         continue;
       spaceOffset_ = lh::runtime::SpaceOffset(iso(raw[d->second->Id()].mDeviceToAbsoluteTracking), rawFromWorld_, lh::runtime::IsometryFromPose(u.pose.worldFromHead));
       break;

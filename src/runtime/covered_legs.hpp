@@ -38,7 +38,7 @@ struct ShoulderSize {
   double side, down, forward;
 };
 // Under a head (no chest tracker in use): an adult guess. Under a chest tracker: fitted from one user's recording
-// (#219 phase 7), behind the neck base along the neck-to-chest line, which leans forward.
+// (#219), behind the neck base along the neck-to-chest line, which leans forward.
 inline constexpr ShoulderSize kHeadShoulder{0.175, 0.08, 0}, kChestShoulder{0.1575, 0.1455, -0.075};
 
 // A shoulder, `size` from the neck base, times scale (the body height over 1.75 m). down and forward need not be unit
@@ -49,7 +49,7 @@ inline Eigen::Vector3d ShoulderPoint(const Eigen::Vector3d& neckBase, const Eige
   return neckBase + scale * ((left ? size.side : -size.side) * l + size.down * d + size.forward * d.cross(l));
 }
 
-// A covered foot under its knee tracker (phase 4): at its covered height y0 and its distance L from the knee, in
+// A covered foot under its knee tracker: at its covered height y0 and its distance L from the knee, in
 // the direction the unclamped swing put it (the knee is real, not drift, and L keeps the foot near it). Raising the
 // knee slides the foot towards the hip, and pointing the foot (the ankle) no longer swings it. Out of reach
 // (|h| >= L), or right under the knee: the fallback, CoveredLegPosition's clamped estimate.
@@ -66,7 +66,7 @@ inline Eigen::Vector3d CoveredFootOnFloor(const Eigen::Vector3d& swing, const Ei
 // What a covered device swings around. The shoulder hangs off the head's neck, so it needs the headset.
 // A pivot is usable lit, or held and moved itself; a held one that nothing moves would only pass its drift on.
 // None: the plain hold, and the pickup cleared, so a pivot that comes back is picked up late, from the pose then,
-// without a jump. A different pivot is picked up afresh the same way (PickupStale).
+// without a jump. A different pivot is picked up afresh the same way.
 enum class CoveredPivot { None, Head, LowerBack, Waist, EstimatedKnee, Knee, ChestShoulder, HeadShoulder, Elbow, ChestElbow, HeadElbow };
 struct PivotCandidate {
   bool live = false, held = false, moved = false;
@@ -90,11 +90,6 @@ inline CoveredPivot CoveredPivotChoice(BodyRole role, const PivotCandidates& c, 
       return !controller || !c.head.Usable() ? P::None : c.chest.Usable() ? P::ChestElbow : P::HeadElbow;
     default: return P::None;
   }
-}
-// The pickup is stale when the reference device or the role changes: together they decide the pivot's kind and side
-// (the headset and the chest tracker each carry several).
-inline bool PickupStale(const std::string& storedRef, BodyRole storedRole, const std::string& ref, BodyRole role) {
-  return storedRef != ref || storedRole != role;
 }
 inline bool ArmRole(BodyRole role) { return role >= BodyRole::LeftElbow; }
 inline bool LeftRole(BodyRole role) {

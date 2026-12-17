@@ -1172,7 +1172,7 @@ TEST(DeviceRecovery, CoveredTrackerHoldsOnItsGyro) {
     EXPECT_TRUE(logged(*t, "hold ended (light back, correction 20.0 cm"));
     EXPECT_GT((t->Output().worldFromImu.translation() - held.translation()).norm(), 0.15);
   }
-  // At rest (Phase 2): the rotation stops, the gyro's bias is learnt, the pose is levelled.
+  // At rest: the rotation stops, the gyro's bias is learnt, the pose is levelled.
   constexpr double kDeg = M_PI / 180;
   {  // 0.1 deg/s off the carried bias: learnt in 30 s at rest; then shaken (not at rest) it barely turns
     auto t = covered(true, true, 60);
@@ -1226,7 +1226,7 @@ TEST(DeviceRecovery, CoveredTrackerHoldsOnItsGyro) {
     const Eigen::Quaterniond change(end * start.transpose());
     EXPECT_LT(2 * std::abs(std::atan2(change.y(), change.w())), 0.01 * kDeg);  // no turn about world up
   }
-  // The slide (phase 4, slideCoveredDevices; the room's level is settled from here on). 1 kHz, the accelerometer
+  // The slide (slideCoveredDevices; the room's level is settled from here on). 1 kHz, the accelerometer
   // reading gravity plus `a` (world) in the held pose's frame, turning at `w` about the IMU's x (0: at rest).
   auto slid = [&](DeviceTracker& t, double from, double to, Eigen::Vector3d a = Eigen::Vector3d::Zero(), double w = 0) {
     for (int k = 1; from + 0.001 * k <= to + 1e-9; ++k) {
@@ -1291,7 +1291,7 @@ TEST(DeviceRecovery, CoveredTrackerHoldsOnItsGyro) {
     EXPECT_NEAR(rested.x() - p0.x(), 0.017, 0.004);
     EXPECT_LT((t->Output().worldFromImu.translation() - rested).norm(), 0.005);  // glided there
   }
-  // Rest while held (phase 4): the ICM-20602's unfiltered noise (0.37 deg/s, 3.3 mg per axis) at 1 kHz,
+  // Rest while held: the ICM-20602's unfiltered noise (0.37 deg/s, 3.3 mg per axis) at 1 kHz,
   // 20 s covered: at rest, a 0.5 deg/s turn, or sliding 10 cm back and forth each second (no turn).
   auto rested = [&](double rate, double slide) {
     auto t = covered(true, true, 60);
@@ -1368,7 +1368,7 @@ TEST(CoveredLegs, PivotChoice) {
   EXPECT_EQ(choice(foot, lit, lit), CoveredPivot::Knee);
   // either way the new pickup starts from the pose at that moment: no jump (SwingsAroundThePivot)
 
-  // phase 5: the chest hangs off the head; the waist off the chest tracker, or nothing
+  // the upper body: the chest hangs off the head; the waist off the chest tracker, or nothing
   EXPECT_EQ(CoveredPivotChoice(BodyRole::Chest, {.head = lit}), CoveredPivot::Head);
   EXPECT_EQ(CoveredPivotChoice(BodyRole::Chest, {}), CoveredPivot::None);
   EXPECT_EQ(CoveredPivotChoice(BodyRole::Waist, {.head = lit, .chest = heldMoved}), CoveredPivot::LowerBack);
@@ -1384,15 +1384,6 @@ TEST(CoveredLegs, PivotChoice) {
   EXPECT_EQ(CoveredPivotChoice(BodyRole::RightHand, {.head = lit}, true), CoveredPivot::HeadElbow);
   EXPECT_EQ(CoveredPivotChoice(BodyRole::RightHand, {.chest = lit}, true), CoveredPivot::None);
   EXPECT_EQ(CoveredPivotChoice(BodyRole::RightHand, {.head = lit, .chest = lit}), CoveredPivot::None);
-}
-
-// A new pickup when the reference or the role changes: the headset and the chest tracker carry several pivots.
-TEST(CoveredLegs, PickupStale) {
-  EXPECT_FALSE(PickupStale("LHR-1", BodyRole::Chest, "LHR-1", BodyRole::Chest));
-  EXPECT_TRUE(PickupStale("LHR-1", BodyRole::Chest, "LHR-1", BodyRole::LeftElbow));
-  EXPECT_TRUE(PickupStale("LHR-1", BodyRole::LeftElbow, "LHR-1", BodyRole::RightElbow));
-  EXPECT_TRUE(PickupStale("LHR-W", BodyRole::LeftKnee, "LHR-W", BodyRole::LeftFoot));  // a knee re-roled a foot, same waist
-  EXPECT_TRUE(PickupStale("LHR-1", BodyRole::LeftElbow, "LHR-2", BodyRole::LeftElbow));
 }
 
 // A pivot fixed to its reference: rigid on the chest tracker, or carried by the reference's translation only.
@@ -1442,7 +1433,7 @@ TEST(CoveredLegs, ShoulderPoint) {
   EXPECT_LT((ShoulderPoint(neck, chest - neck, -strapped.col(2), true, 0.9, kChestShoulder) - (neck + 0.9 * (fromChest - neck))).norm(), 1e-12);
 }
 
-// A foot under its knee tracker stays on the floor (phase 4): at its covered height and its distance from the knee.
+// A foot under its knee tracker stays on the floor: at its covered height and its distance from the knee.
 TEST(CoveredLegs, FootOnTheFloor) {
   // lying down: the knee 0.2 m over the bed, the foot on it 0.4 m out, L = 0.447 m
   const Eigen::Vector3d knee(0, 0.2, 0), foot(0.4, 0, 0);
@@ -1451,7 +1442,7 @@ TEST(CoveredLegs, FootOnTheFloor) {
   const Eigen::Vector3d raised = CoveredFootOnFloor(Eigen::Vector3d(0.4, 0.1, 0), Eigen::Vector3d(0.4, 0.1, 0), Eigen::Vector3d(0, 0.2, 0), 0, 0.45);
   EXPECT_NEAR(raised.y(), 0, 1e-12);
   EXPECT_NEAR(raised.x(), std::sqrt(0.45 * 0.45 - 0.2 * 0.2), 1e-12);
-  // the knee out of reach (|h| >= L): the phase 3 estimate as it is
+  // the knee out of reach (|h| >= L): the fallback, CoveredLegPosition's clamped estimate, as it is
   const Eigen::Vector3d estimate(0.3, 0.25, 0.1);
   EXPECT_EQ(CoveredFootOnFloor(estimate, estimate, Eigen::Vector3d(0, 0.5, 0), 0, 0.45), estimate);
   EXPECT_EQ(CoveredFootOnFloor(estimate, estimate, Eigen::Vector3d(0, -0.45, 0), 0, 0.45), estimate);
@@ -2692,7 +2683,7 @@ TEST(MixedLight, TheCommandLineWins) {
   EXPECT_TRUE(MixedFromSettings(R"({"mixedLight": false})", true).enabled);
 }
 
-// Per-device opt-out of the covered hold (#219 phase 4): settings.json "holdCoveredExcept", read, and saved only
+// Per-device opt-out of the covered hold (#219): settings.json "holdCoveredExcept", read, and saved only
 // when non-empty or already there.
 TEST(CoveredHold, ExceptListIsReadAndSaved) {
   const auto path = (std::filesystem::temp_directory_path() /

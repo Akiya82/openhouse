@@ -10,9 +10,12 @@ extern char** environ;
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
+#include <fstream>
 
 #include "lh/github.hpp"
 #include "lh/version.hpp"
+#include <nlohmann/json.hpp>
+#include "platform/platform.hpp"
 
 #ifdef _WIN32
 #include <windows.h>
@@ -39,8 +42,15 @@ UpdateCheck::~UpdateCheck() {
 
 bool UpdateCheck::Disabled() const { return std::getenv("OPENHOUSE_NO_UPDATE_CHECK") != nullptr; }
 
+bool IgnoreUpdates() {
+  std::ifstream in(lh::platform::FsPath(lh::platform::ConfigDirectory() + "/settings.json"));
+  if (!in) return false;
+  const nlohmann::json j = nlohmann::json::parse(in, nullptr, false);
+  return j.is_object() && j.contains("ignoreUpdates") && j["ignoreUpdates"].is_boolean() && j["ignoreUpdates"].get<bool>();
+}
+
 void UpdateCheck::Start() {
-  if (busy_ || Disabled()) return;
+  if (busy_ || Disabled() || IgnoreUpdates()) return;
   if (thread_.joinable()) thread_.join();
   busy_ = true;
   done_ = false;

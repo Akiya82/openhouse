@@ -36,6 +36,7 @@ openhouse-overlay's Settings page changes it for you, but you can also edit it b
   "predictWithAcceleration": true,
   "useSteamVRRooms": true,
   "showRepeatersInSteamVR": true,
+  "ignoreUpdates": false,
   "baseStations": { "manage": true, "autoPower": true, "sleep": "standby" },
   "mixedLight": { "enabled": true, "controllers": true, "trackers": true, "scout": true, "rotorReference": true, "preferLh2": false }
 }
@@ -53,6 +54,7 @@ openhouse-overlay's Settings page changes it for you, but you can also edit it b
 | `predictWithAcceleration` | Helps SteamVR predict where your controllers will be during fast motion. On by default |
 | `useSteamVRRooms` | See [below](#use-steamvrs-rooms). On by default |
 | `showRepeatersInSteamVR` | Lists Doorman repeaters in SteamVR's device list, for their status. On by default. Restart SteamVR after changing it |
+| `ignoreUpdates` | Off by default. On: no release update check (openhouse-overlay's About page and its startup check), and Doorman dongle and device radio firmware is left as it is — no "not this openhouse's" warnings, no update prompts (the overlay's firmware check), and the Doorman Firmware Updater is not started |
 | `baseStations` | Turning base stations on and off over Bluetooth: `manage` turns it on, `autoPower` turns them on and off with SteamVR/Monado, `sleep` is `standby` or `off` for 2.0 base stations. See [Base stations](basestations.md#turning-base-stations-on-and-off) |
 | `mixedLight` | Mixed 1.0 and 2.0 base stations, off by default. `"mixedLight": true` is enough to turn it on. See [Base stations](basestations.md#mixed-10-and-20-base-stations-experimental) |
 

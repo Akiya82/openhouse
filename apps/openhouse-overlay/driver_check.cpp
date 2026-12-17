@@ -2,6 +2,7 @@
 #include "common/i18n.hpp"
 #include "driver_check.hpp"
 #include "telemetry_client.hpp"
+#include "update_check.hpp"
 
 #include <lh/github.hpp>
 #include <lh/telemetry.hpp>
@@ -337,6 +338,7 @@ void Dialog() {
 // A newer release on GitHub than this build.
 std::string NewerRelease() {
   if (std::getenv("OPENHOUSE_NO_UPDATE_CHECK")) { Log("update check off (OPENHOUSE_NO_UPDATE_CHECK)"); return {}; }
+  if (IgnoreUpdates()) { Log("update check off (ignoreUpdates)"); return {}; }
   // OPENHOUSE_TEST_NEWER=v9.9.9 (testing): as if that release were out.
   if (const char* test = std::getenv("OPENHOUSE_TEST_NEWER"); test && *test) { Log(std::string("test release ") + test); return test; }
   const std::string tag = TagName(lh::GithubGet("/repos/YusufOzmen01/openhouse/releases/latest"));

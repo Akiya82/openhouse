@@ -997,6 +997,7 @@ std::vector<NekoVrRadio> FindNekoVrRadios(const std::vector<std::string>& stock,
   std::vector<NekoVrRadio> out;
   const auto add = [&](uint16_t vid, uint16_t pid, NekoVrRadio r) {
     r.port = lh::dfu::NekoVrHubPort(vid, pid, r.serial, &r.hub);
+    r.tundra = r.port && lh::dfu::TundraHub(r.hub);
     if (r.port) out.push_back(r);
   };
   // NekoVR's app names itself "<chip>-<port>YX", Valve's Index app (Restore's) "<chip>-RYB". Any other 28DE:2102 (Valve's
@@ -1028,7 +1029,7 @@ std::vector<NekoVrRadio> FindNekoVrRadios(const std::vector<std::string>& stock,
     // The receiver hubs are generic (WCH CH334 1A86:8091, ...): another board's dongle isn't a radio. One that didn't answer (no
     // firmware read) is an Index or NekoVR build by its product string. (Board 0 can't say it: that's also the UF2 board's id.)
     const bool busy = d.firmware == 0 && (d.product == "Doorman Valve Index Radio" || d.product == "Doorman NekoVR Radio" ||
-                                          d.product == "Doorman NekoVR Sync Radio");
+                                          d.product == "Doorman NekoVR Sync Radio" || d.product == "Doorman Tundra Radio");
     if (!d.IndexRadio() && !d.NekoRadio() && !busy) continue;
     NekoVrRadio r;
     r.serial = d.serial;

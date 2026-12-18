@@ -16,6 +16,7 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <thread>
 
 #include "common/dongle_bank.hpp"
 #include "common/dongle_firmware.hpp"
@@ -27,6 +28,14 @@
 #include "lh/telemetry.hpp"
 #include "lh/version.hpp"
 #include "update_check.hpp"
+
+#ifndef _WIN32
+#include <fcntl.h>
+#include <spawn.h>
+#include <sys/wait.h>
+#include <unistd.h>
+extern char** environ;
+#endif
 
 #ifdef _WIN32
 #include <numbers>
@@ -664,10 +673,73 @@ void Ui::StatusBar() {
   ImGui::AlignTextToFramePadding();
   if (!toast_.empty() && now_ < toastUntil_) ImGui::TextColored(toastError_ ? kBad : kGood, "%s", toast_.c_str());
   else ImGui::TextDisabled(TR("openhouse %s"), lh::kVersion);
+
+  static const fs::path installer = []() -> fs::path {
+#ifdef _WIN32
+    constexpr const char* kInstaller = "openhouse-installer.exe";
+#else
+    constexpr const char* kInstaller = "openhouse-installer";
+#endif
+    const fs::path here = []() -> fs::path {
+#ifdef _WIN32
+      wchar_t buf[MAX_PATH * 2]{};
+      const DWORD n = GetModuleFileNameW(nullptr, buf, DWORD(std::size(buf)));
+      return n ? fs::path(buf).parent_path() : fs::path{};
+#else
+      std::error_code ec;
+      const fs::path exe = fs::read_symlink("/proc/self/exe", ec);
+      return ec ? fs::path{} : exe.parent_path();
+#endif
+    }();
+    std::error_code ec;
+    for (const fs::path& p : {here / "package" / kInstaller, here / kInstaller, here.parent_path() / kInstaller})
+      if (fs::exists(p, ec)) return p;
+    return {};
+  }();
+
   {
     const float gap = ImGui::GetStyle().ItemSpacing.x;
-    const float w = lh::ui::LanguageComboWidth() + (drawScale_ ? gap + lh::ui::ScaleComboWidth() : 0);
+    const char* instLabel = TR("Open openhouse installer");
+    const float instW = installer.empty() ? 0 : (ImGui::CalcTextSize(instLabel).x + ImGui::GetStyle().FramePadding.x * 2 + gap);
+    const float w = instW + lh::ui::LanguageComboWidth() + (drawScale_ ? gap + lh::ui::ScaleComboWidth() : 0);
     ImGui::SameLine(std::max(ImGui::GetCursorPosX(), ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x - w));
+    if (!installer.empty()) {
+      ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.18f, 0.36f, 0.62f, 1));
+      ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.24f, 0.44f, 0.74f, 1));
+      const bool open = ImGui::Button(instLabel);
+      ImGui::PopStyleColor(2);
+      if (open) {
+#ifdef _WIN32
+        const fs::path exe = installer;
+        std::thread([exe] {
+          std::wstring cmd = L"\"" + exe.wstring() + L"\"";
+          const std::wstring dir = exe.parent_path().wstring();
+          STARTUPINFOW si{sizeof si};
+          PROCESS_INFORMATION pi{};
+          if (CreateProcessW(exe.c_str(), cmd.data(), nullptr, nullptr, FALSE, CREATE_NEW_PROCESS_GROUP, nullptr,
+                             dir.empty() ? nullptr : dir.c_str(), &si, &pi)) {
+            CloseHandle(pi.hThread);
+            CloseHandle(pi.hProcess);
+          }
+        }).detach();
+#else
+        std::string path = installer.string();
+        char* argv[] = {path.data(), nullptr};
+        posix_spawn_file_actions_t files;
+        posix_spawn_file_actions_init(&files);
+        for (int fd : {0, 1, 2}) posix_spawn_file_actions_addopen(&files, fd, "/dev/null", fd ? O_WRONLY : O_RDONLY, 0);
+        posix_spawnattr_t attr;
+        posix_spawnattr_init(&attr);
+        posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETSID);
+        pid_t pid = 0;
+        if (posix_spawn(&pid, path.c_str(), &files, &attr, argv, environ) == 0)
+          std::thread([pid] { int status = 0; waitpid(pid, &status, 0); }).detach();
+        posix_spawnattr_destroy(&attr);
+        posix_spawn_file_actions_destroy(&files);
+#endif
+      }
+      ImGui::SameLine(0, gap);
+    }
     lh::ui::LanguageCombo();
     if (drawScale_) {
       ImGui::SameLine(0, gap);
@@ -1167,7 +1239,7 @@ void Ui::ReceiverOverview(const std::vector<RadioView>& radios) {
   // The synced build's name if any radio runs it (a radio that lost its label may still be on the Index HMD one).
   const auto synced = std::find_if(radios.begin(), radios.end(), [](const RadioView& rv) { return rv.state.NekoSync(); });
   const auto* board = radios.empty() ? nullptr : (synced != radios.end() ? *synced : radios.front()).state.FirmwareBoard();
-  Title(board ? board->display : TR("Multi Receiver"), lh::ui::Icon::Overview);
+  Title(board ? board->display : TR("NekoVR Receiver"), lh::ui::Icon::Overview);
   ReceiverPairBar(radios);
   int joined = 0, paired = 0, n = 0, inStep = 0;
   double kbps = 0, loss = 0;
@@ -1346,7 +1418,7 @@ void Ui::ReceiverFirmware(const std::vector<RadioView>& radios) {
   ImGui::Spacing();
   ImGui::SeparatorText(TR("Update"));
   if (installer) {
-    ImGui::TextWrapped(TR("Update it from openhouse-installer: Update Dongles"));
+    ImGui::TextWrapped(TR("Update it from openhouse-installer: Update Devices"));
   } else {
     if (!have) ImGui::TextColored(kWarn, TR("Firmware not found next to the app"));
     else if (packaged) ImGui::TextDisabled("%s", lh::i18n::Fmt(TR("Packaged firmware %d"), packaged).c_str());
@@ -2026,7 +2098,7 @@ void Ui::Channels(const DongleState& d) {
   if (ImGui::Checkbox(TR("Split channels four ways (4 channels each instead of 3 shared blocks)"), &channelPolicy_.fourWaySplit))
     ApplyChannelPolicy(channelPolicy_.fourWaySplit ? TR("Four-way channel split on") : TR("Three-way channel split restored"));
   if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip))
-    ImGui::SetTooltip("%s", TR("For a receiver with 4 or more radios carrying devices (a Multi Receiver). Each radio gets 4 "
+    ImGui::SetTooltip("%s", TR("For a receiver with 4 or more radios carrying devices (NekoVR and similar). Each radio gets 4 "
                                "channels of its own, but has no spare to drop when Wi-Fi hits one. Needs dongle firmware 0x003A; "
                                "older dongles keep all 16 channels until updated."));
   if (channelPolicy_.fourWaySplit && d.firmware > 0 && d.firmware < 0x003A)
@@ -4249,7 +4321,7 @@ void Ui::Firmware(const DongleState& d) {
   if (d.board < 0) {
     ImGui::TextDisabled(TR("Waiting for dongle information"));
   } else if (d.ValveSingleImage()) {
-    ImGui::TextWrapped(TR("Update it from openhouse-installer: Update Dongles"));
+    ImGui::TextWrapped(TR("Update it from openhouse-installer: Update Devices"));
   } else if (d.Banked()) {
     // Updates itself: the packaged firmware (its board's zip) for the bank that isn't running.
     const fs::path dir = PackagedDongleDir();

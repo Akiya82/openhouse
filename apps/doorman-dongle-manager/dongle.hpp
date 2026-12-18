@@ -147,6 +147,10 @@ struct DongleState {
     const auto* b = lh::doorman_boards::Find(board, softdeviceVariant);
     return b && b->nekoSync;
   }
+  bool Tundra() const {   // a Tundra receiver's build
+    const auto* b = lh::doorman_boards::Find(board, softdeviceVariant);
+    return b && b->tundra;
+  }
   // An Index or NekoVR radio from before their bank build: it moves onto the banks once through Valve's bootloader
   // (openhouse-updater or openhouse-installer), then updates itself like every dongle.
   bool ValveSingleImage() const { return SingleImageRadio() && !Banked(); }

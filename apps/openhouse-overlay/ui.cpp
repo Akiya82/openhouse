@@ -594,10 +594,21 @@ void Ui::StatusBar() {
     ImGui::AlignTextToFramePadding();
     ImGui::TextUnformatted("");
   }
+  // The installer's menu (flashing, updates, tools), easy to find again: bottom right, as in the dongle manager.
+  const float gap = ImGui::GetStyle().ItemSpacing.x;
+  const char* instLabel = TR("Open openhouse installer");
+  const float instW = ImGui::CalcTextSize(instLabel).x + ImGui::GetStyle().FramePadding.x * 2;
+  const float w = instW + (inVR_ ? 0 : gap + lh::ui::LanguageComboWidth() + (drawScale_ ? gap + lh::ui::ScaleComboWidth() : 0));
+  ImGui::SameLine(std::max(ImGui::GetCursorPosX(), ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x - w));
+  ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.18f, 0.36f, 0.62f, 1));
+  ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.24f, 0.44f, 0.74f, 1));
+  if (ImGui::Button(instLabel)) {
+    std::string error;
+    if (!OpenInstaller(&error)) Toast(error, true);
+  }
+  ImGui::PopStyleColor(2);
   if (!inVR_) {
-    const float gap = ImGui::GetStyle().ItemSpacing.x;
-    const float w = lh::ui::LanguageComboWidth() + (drawScale_ ? gap + lh::ui::ScaleComboWidth() : 0);
-    ImGui::SameLine(std::max(ImGui::GetCursorPosX(), ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x - w));
+    ImGui::SameLine(0, gap);
     lh::ui::LanguageCombo();
     if (drawScale_) {
       ImGui::SameLine(0, gap);
@@ -1258,7 +1269,8 @@ const char* BoardName(int board) {
     case 2: return TR("PCA10059");
     case 3: return TR("Kuroshin");
     case 23:
-    case 24: return TR("Multi Receiver");
+    case 24: return TR("NekoVR Receiver");
+    case 25: return TR("Tundra Receiver");
     default: return TR("Dongle");
   }
 }
@@ -1599,7 +1611,11 @@ void Ui::ReceiverCard(const std::string& hub, const std::vector<std::string>& ra
   }
   ImGui::PushID(hub.c_str());
   char head[256];
-  const std::string name = TR("Multi Receiver");
+  // Named after its radios' board: a Tundra receiver's build says so (stock-firmware radios don't show here).
+  bool tundra = false;
+  for (const auto& dongle : radios)
+    if (const auto it = s.dongles.find(dongle); it != s.dongles.end()) tundra |= it->second.board == 25;
+  const std::string name = tundra ? TR("Tundra Receiver") : TR("NekoVR Receiver");
   if (linked) std::snprintf(head, sizeof head, TR("%s   %d connected, %.1f kB/s###card"), name.c_str(), linked, kbps);
   else std::snprintf(head, sizeof head, TR("%s   none connected###card"), name.c_str());
   if (!ImGui::CollapsingHeader(head, ImGuiTreeNodeFlags_DefaultOpen)) { ImGui::PopID(); return; }
@@ -1667,7 +1683,7 @@ void Ui::ReceiverCard(const std::string& hub, const std::vector<std::string>& ra
   if (pairOn) {
     ImGui::SameLine();
     if (ImGui::SmallButton(TR("Pair")))
-      Send(json{{"cmd", "pair"}, {"receiver", pairOn->serial}, {"seconds", 30}}.dump(), TR("Pairing on the Multi Receiver"));
+      Send(json{{"cmd", "pair"}, {"receiver", pairOn->serial}, {"seconds", 30}}.dump(), tundra ? TR("Pairing on the Tundra Receiver") : TR("Pairing on the NekoVR Receiver"));
     Tip(TR("Hold the device's power button until it blinks"));
   }
   if (old) ImGui::TextColored(kWarn, "%s", TR("Firmware needs an update"));

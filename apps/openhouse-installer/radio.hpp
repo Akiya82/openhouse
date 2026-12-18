@@ -113,6 +113,7 @@ struct DoormanDongleInfo {
   bool IndexRadio() const { const auto* b = Board(); return b && b->indexRadio; }
   bool NekoRadio() const { const auto* b = Board(); return b && b->nekoRadio; }
   bool NekoSync() const { const auto* b = Board(); return b && b->nekoSync; }   // the synced receiver's build
+  bool Tundra() const { const auto* b = Board(); return b && b->tundra; }       // a Tundra receiver's build
   // Either single-image (valve-serial) radio build: flashed and restored the same way (through Valve's bootloader).
   bool SingleImageRadio() const { return IndexRadio() || NekoRadio(); }
   // One from before their bank build: it needs the bank build's install whatever its version says.
@@ -163,6 +164,7 @@ struct NekoVrRadio {
   // it): it counts toward its receiver, but can't be flashed until it answers.
   enum class State { NekoVr, Valve, Bootloader, Doorman, Busy } state = State::NekoVr;
   std::string hub;          // the receiver's hub: radios group by it
+  bool tundra = false;     // the hub is a Tundra receiver's (lh::dfu::TundraHub): its own page and build
   int port = 0;             // its hub port: the radio's number
   std::string serial;       // its USB serial: Valve's (28DE:2102 or 2104, flashed by it) or the Doorman dongle's
   DoormanDongleInfo dongle; // Doorman: its firmware, and how it restarts into the bootloader

@@ -381,6 +381,7 @@ class SessionImpl final : public Session, public InputSinkBase {
     Eigen::Isometry3d bodyStart = Eigen::Isometry3d::Identity();
     std::optional<Eigen::Vector3d> bodyPivot0;
     Eigen::Isometry3d bodyRef0 = Eigen::Isometry3d::Identity();
+    HeadCarry headCarry;  // a pivot on the headset: how far it carried it (CarryHead)
     std::string bodyRef;
     BodyRole bodyRole = BodyRole::None;
     BodyRole handLogged = BodyRole::None;  // a controller's hand role, as last logged
@@ -509,7 +510,7 @@ class SessionImpl final : public Session, public InputSinkBase {
   bool reportAcceleration_ = true;
   bool holdCoveredTrackers_ = false, holdCoveredControllers_ = false;  // SetHoldCovered
   std::set<std::string> holdCoveredExcept_;  // settings.json: these aren't (SetDeviceHoldCovered)
-  double holdCoveredSeconds_ = 10;
+  double holdCoveredSeconds_ = 120;
   std::atomic<double> coveredHoldSeconds_{0};  // holdCoveredSeconds_ with any hold on, else 0 (CoveredHoldSeconds)
   std::set<std::string> slideCoveredDevices_;  // settings.json: these slide on the accelerometer while held (DeviceTracker)
   void ApplyHold(Device& d) const {
@@ -1419,7 +1420,7 @@ void SessionImpl::MoveCoveredBody(Device& d) {
   };
   for (auto& [other, o] : devices_)
     if (o.info.role == DeviceRole::Hmd && live(other, o)) head = &o;
-  // Our headset, else the host's (SetHostHead: a Quest under SteamVR, say), with no device of ours behind it.
+  // Our headset, else the host's (SetHostHead: a streamed headset under SteamVR), with no device of ours behind it.
   const std::optional<Eigen::Isometry3d> headPose =
       head ? std::optional<Eigen::Isometry3d>(head->tracker->Output().worldFromImu * head->imuFromHead) : hostHead_;
   const auto candidate = [](const Device* o) {
@@ -1436,13 +1437,13 @@ void SessionImpl::MoveCoveredBody(Device& d) {
   Device* ref = nullptr;
   switch (pivot) {
     case P::None: break;
-    case P::Head: case P::HeadShoulder: case P::HeadElbow: ref = head; break;
+    case P::Head: case P::HeadLowerBack: case P::HeadShoulder: case P::HeadElbow: ref = head; break;
     case P::LowerBack: case P::ChestShoulder: case P::ChestElbow: ref = chest; break;
     case P::Waist: case P::EstimatedKnee: ref = waist; break;
     case P::Knee: ref = knee; break;
     case P::Elbow: ref = elbow; break;
   }
-  const bool headRef = pivot == P::Head || pivot == P::HeadShoulder || pivot == P::HeadElbow;
+  const bool headRef = pivot == P::Head || pivot == P::HeadLowerBack || pivot == P::HeadShoulder || pivot == P::HeadElbow;
   const bool none = headRef ? !headPose : !ref;
   const std::string refName = none ? std::string() : headRef ? (head ? head->info.serial : "headset") : ref->info.serial;
   // A new reference or role is a new pickup: together they decide the pivot's kind and side (the headset and the chest
@@ -1451,9 +1452,10 @@ void SessionImpl::MoveCoveredBody(Device& d) {
   if (none) return;
   // The headset carries its pivots on a point in the head, not its IMU, which a head turn swings 14 cm.
   const auto headPoint = [&] { return *headPose * Eigen::Translation3d(0, 0, kHeadPointBack); };
-  // A chest swings around the neck, at the neck base under the head point.
+  // A chest swings around the neck, at the neck base under the head point; a waist with no chest tracker around a
+  // lower back point under the neck base.
   const auto refPose = [&]() -> Eigen::Isometry3d {
-    if (headRef) return pivot == P::Head ? headPoint() * Eigen::Translation3d(0, -kNeck * s, 0) : headPoint();
+    if (headRef) return pivot == P::Head || pivot == P::HeadLowerBack ? headPoint() * Eigen::Translation3d(0, -kNeck * s, 0) : headPoint();
     return ref->tracker->Output().worldFromImu;
   };
   const Eigen::Isometry3d& now = hold->second;
@@ -1462,10 +1464,12 @@ void SessionImpl::MoveCoveredBody(Device& d) {
     d.bodyRef = refName;
     d.bodyRole = role;
     d.bodyRef0 = refPose();
+    d.headCarry = HeadCarry{};
+    if (headRef) CarryHead(d.headCarry, d.bodyRef0.translation(), now_);
     const Eigen::Vector3d r0 = d.bodyRef0.translation(), self = now.translation();
     const char* estimated = nullptr;
     switch (pivot) {
-      case P::LowerBack: d.bodyPivot0 = r0 + kLowerBack * (self - r0), estimated = "lower back"; break;
+      case P::LowerBack: case P::HeadLowerBack: d.bodyPivot0 = r0 + kLowerBack * (self - r0), estimated = "lower back"; break;
       case P::EstimatedKnee: d.bodyPivot0 = self + kKneeUp * (r0 - self), estimated = "knee"; break;
       case P::ChestShoulder: case P::HeadShoulder: {
         // Chest frame (its mounting face points along its head -z, as a headset's view does) when the chest is
@@ -1487,7 +1491,9 @@ void SessionImpl::MoveCoveredBody(Device& d) {
          (pivot == P::Head ? std::string("the neck") : estimated ? std::string("an estimated ") + estimated : d.bodyRef));
   }
   const Eigen::Isometry3d refNow = refPose();
-  const Eigen::Vector3d pivotNow = CarriedPoint(*d.bodyPivot0, d.bodyRef0, refNow, !headRef && ref == chest);
+  // On the headset: only what a body can do with it is carried (CarryHead), so a glitch in its pose isn't passed on.
+  const Eigen::Vector3d pivotNow = headRef ? Eigen::Vector3d(*d.bodyPivot0 + CarryHead(d.headCarry, refNow.translation(), now_))
+                                           : CarriedPoint(*d.bodyPivot0, d.bodyRef0, refNow, ref == chest);
   const Eigen::Vector3d p = CoveredLegPosition(d.bodyStart.translation(), *d.bodyPivot0, pivotNow, d.bodyStart.linear(), now.linear());
   if (pivot != P::Knee) return d.tracker->MoveHeld(p);
   // unclamped: the clamped direction lags past ~72 deg of shin turn and flips past ~90 deg

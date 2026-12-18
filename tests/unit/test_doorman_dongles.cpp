@@ -2667,7 +2667,7 @@ TEST_F(Doorman, WandAnalogTriggerFromQFrames) {
 }
 
 // With the hold on (300 s here), a device that had light on this link and then lost it is covered
-// (#219), not stuck: no rejoin until the hold and 30 s are over, then one every 330 s, and the dongle
+// not stuck: no rejoin until the hold and 30 s are over, then one every 330 s, and the dongle
 // is never restarted.
 TEST_F(Doorman, ADeviceCoveredAfterHavingLightWaitsOutTheHoldAndNeverRestartsTheDongle) {
   sink.holdSeconds = 300;
@@ -2729,7 +2729,7 @@ TEST_F(Doorman, ADeviceCoveredAfterHavingLightWaitsOutTheHoldAndNeverRestartsThe
   EXPECT_EQ(sink.CountContaining("(" + Serial(kB1) + "): IMU but no light for 15 s"), 1u);
 }
 
-// A dongle that dropped off USB and reopened has new links (#219): a device lit before the drop that
+// A dongle that dropped off USB and reopened has new links: a device lit before the drop that
 // comes back with IMU but no light is a stuck radio, not covered, and rejoins at 15 s, not after the hold.
 TEST_F(Doorman, ADeviceLitBeforeTheDongleReopenedIsNotCoveredAfterIt) {
   sink.holdSeconds = 300;

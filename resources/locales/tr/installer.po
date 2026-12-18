@@ -134,6 +134,10 @@ msgstr "dongle açılamadı, SteamVR'ı ve doorman-dongle-manager'ı kapat"
 msgid "writing the firmware failed"
 msgstr "firmware yazılamadı"
 
+#: apps/openhouse-installer/ui.cpp:98
+msgid "USB"
+msgstr "USB"
+
 #: apps/openhouse-installer/ui.cpp:111
 msgid "GND"
 msgstr "GND"
@@ -211,13 +215,6 @@ msgstr "Doğrulanıyor"
 #, c-format
 msgid "%s is working (firmware %04X)"
 msgstr "%s çalışıyor (firmware %04X)"
-
-#: apps/openhouse-installer/ui.cpp:770
-#: apps/openhouse-installer/ui.cpp:1006
-#: apps/openhouse-installer/ui.cpp:1832
-#: apps/openhouse-installer/ui.cpp:2528
-msgid "Done"
-msgstr "Tamam"
 
 #: apps/openhouse-installer/ui.cpp:776
 msgid "the dongle showed up with an unexpected state or didn't answer, replug it and try again"

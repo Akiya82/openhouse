@@ -2929,11 +2929,11 @@ void Ui::Repeater(const DongleState& d) {
     const float fh = ImGui::GetFrameHeight(), tlh = TitleHeight();
     ImGui::SetCursorPos(ImVec2(titlePos.x + availW - bw, titlePos.y + std::max(0.f, (tlh - fh) / 2)));
     if (TintButton(label, placementOpen_ ? kInfo : kMuted, bw)) placementOpen_ = !placementOpen_;
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", TR("Show repeater placement and LED guide"));
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", TR("Where to place a repeater and what its LED means"));
   }
   ImGui::SetCursorPos(afterTitle);
   ImGui::PushStyleColor(ImGuiCol_Text, kMuted);
-  ImGui::TextWrapped("%s", TR("A spare dongle boosts range by relaying missed tracker packets. Plug it into a USB charger across the room — no PC needed."));
+  ImGui::TextWrapped("%s", TR("A spare dongle relays packets the main misses. It only needs a USB charger."));
   ImGui::PopStyleColor();
   RepeaterModals();
   if (placementOpen_) {
@@ -2978,7 +2978,7 @@ void Ui::Repeater(const DongleState& d) {
       if (const auto dongle = Current())
         dongle->SetLedAlwaysOn(always, [this](bool ok, const std::string& msg) { Post(ok ? msg : lh::i18n::Fmt(TR("Failed: %s"), msg.c_str()), ok); });
     }
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", TR("Keep the dongle LED lit instead of dimming off after 60 s idle"));
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", TR("Don't turn the LED off after 60 s idle"));
     ImGui::SameLine();
     ImGui::SetCursorPosY(rowY);
   }
@@ -3486,7 +3486,7 @@ void Ui::RepeaterSpare(const DongleState& d) {
   ImGui::Spacing();
   ImGui::PushStyleColor(ImGuiCol_Text, kMuted);
   ImGui::TextWrapped("%s", d.repeaterEnabled
-                               ? TR("Nothing connected — automatically switches to repeater mode when a nearby main has a tracker turned on.")
+                               ? TR("Nothing connected. Becomes a repeater when a main nearby has a device on.")
                                : TR("Nothing connected. Repeater mode is off."));
   ImGui::PopStyleColor();
 }
@@ -3503,8 +3503,8 @@ void Ui::RepeaterSelf(const DongleState& d) {
     ImGui::Spacing();
     ImGui::PushStyleColor(ImGuiCol_Text, kMuted);
     ImGui::TextWrapped("%s", d.autoRepeater
-                                 ? TR("This dongle is automatically relaying for a remote main (other PC). Turn on one of its own trackers or disable repeater mode to switch it back.")
-                                 : TR("This dongle is relaying for a remote main (other PC)."));
+                                 ? TR("Relaying for a main on another PC. Turn on one of its own devices or disable repeater mode to stop.")
+                                 : TR("Relaying for a main on another PC."));
     ImGui::PopStyleColor();
   }
 
@@ -3691,17 +3691,17 @@ void Ui::PlacementPanel(bool tooFar) {
   {   // the LED, live (matches doorman/dongle-fw/src/main.c)
     const auto [a, b] = tile(3, lw, kOff);
     TextAt(dl, ImVec2(a.x + fs * 0.6f, a.y + fs * 0.4f), kMuted, TR("LED"), lh::ui::kTitleSize);
-    const char* dimNote = TR("Dims off after 60 s idle");
+    const char* dimNote = TR("Off after 60 s idle");
     TextAt(dl, ImVec2(b.x - fs * 0.6f - ImGui::CalcTextSize(dimNote).x, a.y + fs * 0.4f + (tlh - lh) / 2), kOff, dimNote);
     const float y1 = a.y + fs * 0.4f + tlh + fs * 0.6f, step = lh * 1.18f, x = a.x + fs * 0.8f;
     struct Row { Led led; ImVec4 col; const char* text; };
     const Row rows[] = {
-        {Led::Relaying,  kAccent,    TR("Relaying — actively forwarding packets")},
-        {Led::Standby,   kAccent,    TR("Standby — synced to main, ready")},
-        {Led::Weak,      kBad,       TR("Weak signal — move closer to main")},
-        {Led::Searching, kLedPurple, TR("Searching — looking for a main")},
-        {Led::Normal,    kInfo,      TR("Main (USB) — connected to PC")},
-        {Led::MainNoUsb, kLedCyan,   TR("Main (no USB) — power only, no PC data")},
+        {Led::Relaying,  kAccent,    TR("Relaying")},
+        {Led::Standby,   kAccent,    TR("Standby")},
+        {Led::Weak,      kBad,       TR("Weak signal, move closer")},
+        {Led::Searching, kLedPurple, TR("Searching for a main")},
+        {Led::Normal,    kInfo,      TR("Main on PC")},
+        {Led::MainNoUsb, kLedCyan,   TR("Main on a charger")},
     };
     dl->PushClipRect(a, b, true);
     for (int i = 0; i < 6; ++i) {

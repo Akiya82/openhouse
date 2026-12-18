@@ -132,6 +132,10 @@ msgstr ""
 msgid "writing the firmware failed"
 msgstr ""
 
+#: apps/openhouse-installer/ui.cpp:98
+msgid "USB"
+msgstr ""
+
 #: apps/openhouse-installer/ui.cpp:111
 msgid "GND"
 msgstr ""
@@ -208,13 +212,6 @@ msgstr ""
 #: apps/openhouse-installer/ui.cpp:768
 #, c-format
 msgid "%s is working (firmware %04X)"
-msgstr ""
-
-#: apps/openhouse-installer/ui.cpp:770
-#: apps/openhouse-installer/ui.cpp:1006
-#: apps/openhouse-installer/ui.cpp:1832
-#: apps/openhouse-installer/ui.cpp:2528
-msgid "Done"
 msgstr ""
 
 #: apps/openhouse-installer/ui.cpp:776

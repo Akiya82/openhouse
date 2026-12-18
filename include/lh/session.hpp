@@ -331,8 +331,8 @@ class Session {
   virtual void SetOutputTuning(double positionSmoothing, double rotationSmoothing, bool reportAcceleration) = 0;
   // settings.json "holdCoveredTrackers"/"holdCoveredControllers"/"holdCoveredSeconds": a tracker (or controller)
   // that loses all light keeps a valid pose, held in place and turned by its gyro, for up to that long, and is
-  // reported as tracking (Running_OK) while it coasts and holds, since VRChat freezes a tracker reported out
-  // of range. Off, 10 s by default.
+  // reported as tracking (Running_OK) while it coasts and holds, since games freeze a tracker reported out
+  // of range. Off, 120 s by default.
   // With body, a covered chest, waist, knee or foot tracker (SetBodyRoles) also swings around the joint above it (the
   // chest around the neck); with arms, a covered elbow tracker, hand tracker or controller does, sized by SetBodyHeight.
   // One device left out of SetHoldCovered (lost when covered); saved in settings.json (holdCoveredExcept).
@@ -340,13 +340,13 @@ class Session {
   virtual void SetHoldCovered(bool trackers, bool controllers, double seconds, bool body, bool arms) {
     (void)trackers; (void)controllers; (void)seconds; (void)body; (void)arms;
   }
-  // Serial -> body role (tracker_roles.json, else SteamVR's tracker roles, else Standable's), for SetHoldCovered's
+  // Serial -> body role (tracker_roles.json), for SetHoldCovered's
   // body and arms. A controller with none set is its left or right hand.
   virtual void SetBodyRoles(const std::map<std::string, BodyRole>& roles) { (void)roles; }
-  // The host's headset when it isn't one of ours (a Quest under SteamVR), in the session frame (worldFromHead), or
+  // The host's headset when it isn't one of ours (a streamed headset under SteamVR), in the session frame (worldFromHead), or
   // nullopt: the head for SetHoldCovered's chest and arm pivots when no lighthouse headset is live.
   virtual void SetHostHead(const std::optional<Pose>& worldFromHead) { (void)worldFromHead; }
-  // The body height (the overlay's slider, Standable's or measured standing), which scales the neck, shoulder and
+  // The body height (the overlay's slider or measured standing), which scales the neck, shoulder and
   // forearm lengths; <= 0 = 1.75 m.
   virtual void SetBodyHeight(double metres) { (void)metres; }
   // Applied at once: devices that stop reading both kinds of base station go back to the

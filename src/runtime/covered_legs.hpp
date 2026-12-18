@@ -1,4 +1,4 @@
-// Covered body (#219): a covered tracker (or controller) swings with its body part around the joint above it.
+// Covered body: a covered tracker (or controller) swings with its body part around the joint above it.
 #pragma once
 
 #include <Eigen/Geometry>
@@ -33,12 +33,34 @@ inline Eigen::Vector3d CarriedPoint(const Eigen::Vector3d& c0, const Eigen::Isom
   return rigid ? Eigen::Vector3d(refNow * (ref0.inverse() * c0)) : Eigen::Vector3d(c0 + (refNow.translation() - ref0.translation()));
 }
 
+// How far the headset has carried a covered device's pivot since pickup. Only moves a body can make count: a step
+// faster than maxSpeed (a headset glitch or a jump in its pose) is left out, and the carry stops at maxCarry from
+// the pickup (a slow drift, or a headset taken off and carried away). Under a blanket you don't go far.
+struct HeadCarry {
+  Eigen::Vector3d last = Eigen::Vector3d::Zero(), carry = Eigen::Vector3d::Zero();
+  double t = 0;
+  bool started = false;
+};
+inline Eigen::Vector3d CarryHead(HeadCarry& c, const Eigen::Vector3d& head, double now, double maxSpeed = 2.5, double maxCarry = 1.0) {
+  if (!c.started) {
+    c = HeadCarry{head, Eigen::Vector3d::Zero(), now, true};
+    return c.carry;
+  }
+  const Eigen::Vector3d step = head - c.last;
+  // a little allowance for the pose's own jitter over a short step
+  if (step.norm() <= maxSpeed * std::max(now - c.t, 0.0) + 0.01) c.carry += step;
+  if (c.carry.norm() > maxCarry) c.carry *= maxCarry / c.carry.norm();
+  c.last = head;
+  c.t = now;
+  return c.carry;
+}
+
 // A shoulder's offset from the neck base at 1.75 m tall: to the side, down, and forward (along down x left).
 struct ShoulderSize {
   double side, down, forward;
 };
 // Under a head (no chest tracker in use): an adult guess. Under a chest tracker: fitted from one user's recording
-// (#219), behind the neck base along the neck-to-chest line, which leans forward.
+// behind the neck base along the neck-to-chest line, which leans forward.
 inline constexpr ShoulderSize kHeadShoulder{0.175, 0.08, 0}, kChestShoulder{0.1575, 0.1455, -0.075};
 
 // A shoulder, `size` from the neck base, times scale (the body height over 1.75 m). down and forward need not be unit
@@ -67,7 +89,7 @@ inline Eigen::Vector3d CoveredFootOnFloor(const Eigen::Vector3d& swing, const Ei
 // A pivot is usable lit, or held and moved itself; a held one that nothing moves would only pass its drift on.
 // None: the plain hold, and the pickup cleared, so a pivot that comes back is picked up late, from the pose then,
 // without a jump. A different pivot is picked up afresh the same way.
-enum class CoveredPivot { None, Head, LowerBack, Waist, EstimatedKnee, Knee, ChestShoulder, HeadShoulder, Elbow, ChestElbow, HeadElbow };
+enum class CoveredPivot { None, Head, LowerBack, HeadLowerBack, Waist, EstimatedKnee, Knee, ChestShoulder, HeadShoulder, Elbow, ChestElbow, HeadElbow };
 struct PivotCandidate {
   bool live = false, held = false, moved = false;
   bool Usable() const { return live && (!held || moved); }
@@ -81,7 +103,8 @@ inline CoveredPivot CoveredPivotChoice(BodyRole role, const PivotCandidates& c, 
   using P = CoveredPivot;
   switch (role) {
     case R::Chest: return c.head.Usable() ? P::Head : P::None;
-    case R::Waist: return c.chest.Usable() ? P::LowerBack : P::None;
+    // most people have no chest tracker: then the lower back hangs off the head's neck, as the chest does
+    case R::Waist: return c.chest.Usable() ? P::LowerBack : c.head.Usable() ? P::HeadLowerBack : P::None;
     case R::LeftKnee: case R::RightKnee: return c.waist.Usable() ? P::Waist : P::None;
     case R::LeftFoot: case R::RightFoot: return c.knee.Usable() ? P::Knee : c.waist.Usable() ? P::EstimatedKnee : P::None;
     case R::LeftElbow: case R::RightElbow: return !c.head.Usable() ? P::None : c.chest.Usable() ? P::ChestShoulder : P::HeadShoulder;
@@ -96,19 +119,6 @@ inline bool LeftRole(BodyRole role) {
   return role == BodyRole::LeftKnee || role == BodyRole::LeftFoot || role == BodyRole::LeftElbow || role == BodyRole::LeftHand;
 }
 
-// SteamVR's settings "trackers" value ("TrackerRole_LeftFoot").
-inline BodyRole SteamVRTrackerRole(const std::string& role) {
-  static const std::map<std::string, BodyRole> kRoles = {
-      {"TrackerRole_Waist", BodyRole::Waist},         {"TrackerRole_LeftKnee", BodyRole::LeftKnee},
-      {"TrackerRole_RightKnee", BodyRole::RightKnee}, {"TrackerRole_LeftFoot", BodyRole::LeftFoot},
-      {"TrackerRole_RightFoot", BodyRole::RightFoot}, {"TrackerRole_LeftAnkle", BodyRole::LeftFoot},
-      {"TrackerRole_RightAnkle", BodyRole::RightFoot}, {"TrackerRole_Chest", BodyRole::Chest},
-      {"TrackerRole_LeftElbow", BodyRole::LeftElbow}, {"TrackerRole_RightElbow", BodyRole::RightElbow},
-      {"TrackerRole_LeftWrist", BodyRole::LeftHand},  {"TrackerRole_RightWrist", BodyRole::RightHand}};
-  const auto it = kRoles.find(role);
-  return it == kRoles.end() ? BodyRole::None : it->second;
-}
-
 inline const char* BodyRoleName(BodyRole role) {
   static const char* const kNames[] = {"none",      "waist",      "left knee",   "right knee", "left foot", "right foot",
                                        "chest",     "left elbow", "right elbow", "left hand",  "right hand"};
@@ -121,41 +131,34 @@ inline BodyRole BodyRoleFromName(const std::string& name) {
   return BodyRole::None;
 }
 
-// Two connected trackers with one role (from earlier assignments): one of them gets it. A role from
-// tracker_roles.json (fromFile) beats one from SteamVR or Standable; then the role's owner keeps it while
-// it's connected with it; else, run every second, the first one connected (ties: the lower serial).
+// Two connected trackers with one role (from earlier assignments): one of them gets it. The role's owner keeps it
+// while it's connected with it; else, run every second, the first one connected (ties: the lower serial).
 // owners (role -> serial) carries over between calls. Each loser gets None and is listed with the winner.
-struct BodyRoleCandidate {
-  BodyRole role = BodyRole::None;
-  bool fromFile = false;
-};
 struct ResolvedBodyRoles {
   std::map<std::string, BodyRole> roles;          // serial -> role, the winners only
   std::map<std::string, std::string> unusedBy;    // a loser's serial -> the winner's
 };
-inline ResolvedBodyRoles ResolveBodyRoles(const std::map<std::string, BodyRoleCandidate>& present,
+inline ResolvedBodyRoles ResolveBodyRoles(const std::map<std::string, BodyRole>& present,
                                           std::map<BodyRole, std::string>& owners) {
   std::map<BodyRole, std::set<std::string>> contenders;
-  for (const auto& [serial, c] : present)
-    if (c.role != BodyRole::None) contenders[c.role].insert(serial);
+  for (const auto& [serial, role] : present)
+    if (role != BodyRole::None) contenders[role].insert(serial);
   ResolvedBodyRoles out;
   std::map<BodyRole, std::string> kept;
   for (auto& [role, serials] : contenders) {
-    if (std::any_of(serials.begin(), serials.end(), [&](const auto& s) { return present.at(s).fromFile; }))
-      std::erase_if(serials, [&](const auto& s) { return !present.at(s).fromFile; });
     const auto owner = owners.find(role);
     const std::string winner = owner != owners.end() && serials.count(owner->second) ? owner->second : *serials.begin();
     kept[role] = winner;
     out.roles[winner] = role;
   }
-  for (const auto& [serial, c] : present)
-    if (c.role != BodyRole::None && kept[c.role] != serial) out.unusedBy[serial] = kept[c.role];
+  for (const auto& [serial, role] : present)
+    if (role != BodyRole::None && kept[role] != serial) out.unusedBy[serial] = kept[role];
   owners = kept;
   return out;
 }
 
-// A host headset (Quest through Virtual Desktop, Steam Link, ALVR...) under SteamVR: our devices' raw poses
-// are rawFromWorld * worldFromHead, which a tool such as Space Calibrator offsets once more (sc) into the
+// A host headset (a streamed one) under SteamVR: our devices' raw poses
+// are rawFromWorld * worldFromHead, which a calibration tool offsets once more (sc) into the
 // headset's space. sc from one of our devices, its raw pose and its session pose; the headset's session pose
 // from its raw one.
 inline Eigen::Isometry3d SpaceOffset(const Eigen::Isometry3d& rawDevice, const Eigen::Isometry3d& rawFromWorld,
@@ -164,33 +167,6 @@ inline Eigen::Isometry3d SpaceOffset(const Eigen::Isometry3d& rawDevice, const E
 }
 inline Eigen::Isometry3d HostHead(const Eigen::Isometry3d& sc, const Eigen::Isometry3d& rawFromWorld, const Eigen::Isometry3d& rawHmd) {
   return (sc * rawFromWorld).inverse() * rawHmd;
-}
-
-// Standable's <install>/saves/dm_devices.json: {"LHR-…": {"role": N}}, N = 2 chest, 3 hips, then the left side
-// 4-9 and the right 10-15, the same order 6 apart: 4/5 elbow (a recalibration moved one user's left elbow
-// tracker from 5 to 4; the right one was 11), 6/12 the controller, 7/13 knee, 9/15 foot.
-inline std::map<std::string, BodyRole> StandableRoles(const std::string& text) {
-  static const std::map<int, BodyRole> kRoles = {
-      {2, BodyRole::Chest},       {3, BodyRole::Waist},       {4, BodyRole::LeftElbow},  {5, BodyRole::LeftElbow},
-      {7, BodyRole::LeftKnee},    {9, BodyRole::LeftFoot},    {10, BodyRole::RightElbow}, {11, BodyRole::RightElbow},
-      {13, BodyRole::RightKnee},  {15, BodyRole::RightFoot}};
-  std::map<std::string, BodyRole> roles;
-  const auto j = nlohmann::json::parse(text, nullptr, false);
-  if (!j.is_object()) return {};
-  for (const auto& [serial, device] : j.items()) {
-    if (!device.contains("role") || !device["role"].is_number_integer()) continue;
-    const auto it = kRoles.find(device["role"].get<int>());
-    if (it != kRoles.end()) roles[serial] = it->second;
-  }
-  return roles;
-}
-
-// Standable's <install>/saves/settings.json "User Height" (cm), in metres; 0 when missing or implausible.
-inline double StandableHeight(const std::string& settingsJson) {
-  const auto j = nlohmann::json::parse(settingsJson, nullptr, false);
-  if (!j.is_object() || !j.contains("User Height") || !j["User Height"].is_number()) return 0;
-  const double cm = j["User Height"].get<double>();
-  return cm >= 120 && cm <= 220 ? cm / 100 : 0;
 }
 
 }  // namespace lh::runtime

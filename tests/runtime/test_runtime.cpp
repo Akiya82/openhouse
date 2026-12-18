@@ -942,7 +942,7 @@ TEST(DeviceRecovery, OcclusionCoastsForTheStockTimeoutAndKeepsCalibration) {
   EXPECT_TRUE(epoch);
 }
 
-// A tracker under a blanket (#219): with holdCoveredTrackers, the 2 s no-light reset or a refused-light reset keeps its output
+// A tracker under a blanket: with holdCoveredTrackers, the 2 s no-light reset or a refused-light reset keeps its output
 // valid, held in place and turned by its gyro with the carried calibration, until the cap, an IMU gap,
 // a clipped gyro sample or the IMU turned off; light coming back glides from the held pose.
 TEST(DeviceRecovery, CoveredTrackerHoldsOnItsGyro) {
@@ -1041,7 +1041,7 @@ TEST(DeviceRecovery, CoveredTrackerHoldsOnItsGyro) {
     const TrackerOutput o = t->Output();
     EXPECT_TRUE(o.valid);
     EXPECT_EQ(o.state, TrackingState::Coasting);
-    EXPECT_EQ(o.result, TrackingResult::RunningOk);  // VRChat freezes out-of-range trackers
+    EXPECT_EQ(o.result, TrackingResult::RunningOk);  // games freeze out-of-range trackers
     EXPECT_NEAR(o.deviceTime, 20.1, 1e-6);
     EXPECT_NEAR(o.holdLeft, 2.0, 0.01);  // of the 10 s cap, held since 12.1 s (the overlay's countdown)
     EXPECT_LT((o.worldFromImu.translation() - start.translation()).norm(), 1e-9);
@@ -1228,7 +1228,7 @@ TEST(DeviceRecovery, CoveredTrackerHoldsOnItsGyro) {
   }
   // The slide (slideCoveredDevices; the room's level is settled from here on). 1 kHz, the accelerometer
   // reading gravity plus `a` (world) in the held pose's frame, turning at `w` about the IMU's x (0: at rest).
-  auto slid = [&](DeviceTracker& t, double from, double to, Eigen::Vector3d a = Eigen::Vector3d::Zero(), double w = 0) {
+  auto slid = [&](DeviceTracker& t, double from, double to, Eigen::Vector3d a = Eigen::Vector3d::Zero(), double w = 0) -> Eigen::Vector3d {
     for (int k = 1; from + 0.001 * k <= to + 1e-9; ++k) {
       ImuSample s;
       s.time = from + 0.001 * k;
@@ -1318,7 +1318,7 @@ TEST(DeviceRecovery, CoveredTrackerHoldsOnItsGyro) {
   EXPECT_EQ(rested(0, 1), 0);
 }
 
-// Covered legs (#219): a covered knee or foot swings around the joint above it.
+// Covered legs: a covered knee or foot swings around the joint above it.
 TEST(CoveredLegs, SwingsAroundThePivot) {
   const Eigen::Vector3d knee(0, 0.4, 0), foot(0, 0, 0.1);  // a 41 cm shin: a 90 deg swing moves it 58 cm
   const Eigen::Matrix3d r0 = Eigen::AngleAxisd(0.3, Eigen::Vector3d::UnitY()).toRotationMatrix();
@@ -1372,8 +1372,9 @@ TEST(CoveredLegs, PivotChoice) {
   EXPECT_EQ(CoveredPivotChoice(BodyRole::Chest, {.head = lit}), CoveredPivot::Head);
   EXPECT_EQ(CoveredPivotChoice(BodyRole::Chest, {}), CoveredPivot::None);
   EXPECT_EQ(CoveredPivotChoice(BodyRole::Waist, {.head = lit, .chest = heldMoved}), CoveredPivot::LowerBack);
-  EXPECT_EQ(CoveredPivotChoice(BodyRole::Waist, {.head = lit, .chest = heldStill}), CoveredPivot::None);
-  EXPECT_EQ(CoveredPivotChoice(BodyRole::Waist, {.head = lit}), CoveredPivot::None);
+  EXPECT_EQ(CoveredPivotChoice(BodyRole::Waist, {.head = lit, .chest = heldStill}), CoveredPivot::HeadLowerBack);
+  EXPECT_EQ(CoveredPivotChoice(BodyRole::Waist, {.head = lit}), CoveredPivot::HeadLowerBack);  // no chest tracker
+  EXPECT_EQ(CoveredPivotChoice(BodyRole::Waist, {}), CoveredPivot::None);
   // an elbow: a shoulder on the chest frame, else the head's; either needs the headset for the neck
   EXPECT_EQ(CoveredPivotChoice(BodyRole::LeftElbow, {.head = lit, .chest = lit}), CoveredPivot::ChestShoulder);
   EXPECT_EQ(CoveredPivotChoice(BodyRole::LeftElbow, {.head = lit, .chest = heldStill}), CoveredPivot::HeadShoulder);
@@ -1467,83 +1468,52 @@ TEST(CoveredLegs, FootOnTheFloor) {
 }
 
 TEST(CoveredLegs, Roles) {
-  EXPECT_EQ(SteamVRTrackerRole("TrackerRole_Waist"), BodyRole::Waist);
-  EXPECT_EQ(SteamVRTrackerRole("TrackerRole_LeftKnee"), BodyRole::LeftKnee);
-  EXPECT_EQ(SteamVRTrackerRole("TrackerRole_RightKnee"), BodyRole::RightKnee);
-  EXPECT_EQ(SteamVRTrackerRole("TrackerRole_LeftFoot"), BodyRole::LeftFoot);
-  EXPECT_EQ(SteamVRTrackerRole("TrackerRole_RightFoot"), BodyRole::RightFoot);
-  EXPECT_EQ(SteamVRTrackerRole("TrackerRole_Chest"), BodyRole::Chest);
-  EXPECT_EQ(SteamVRTrackerRole("TrackerRole_LeftElbow"), BodyRole::LeftElbow);
-  EXPECT_EQ(SteamVRTrackerRole("TrackerRole_RightElbow"), BodyRole::RightElbow);
-  EXPECT_EQ(SteamVRTrackerRole("TrackerRole_LeftWrist"), BodyRole::LeftHand);
-  EXPECT_EQ(SteamVRTrackerRole("TrackerRole_RightWrist"), BodyRole::RightHand);
-  EXPECT_EQ(SteamVRTrackerRole("TrackerRole_LeftAnkle"), BodyRole::LeftFoot);
-  EXPECT_EQ(SteamVRTrackerRole("TrackerRole_RightAnkle"), BodyRole::RightFoot);
-  EXPECT_EQ(SteamVRTrackerRole("TrackerRole_Camera"), BodyRole::None);
   EXPECT_STREQ(BodyRoleName(BodyRole::RightHand), "right hand");
-  // a trimmed copy of a Standable saves/dm_devices.json
-  const auto roles = StandableRoles(R"({
-    "LHR-0AE71311": {"deviceType": 3, "id": "LHR-0AE71311", "nickname": "Left Controller", "role": 6},
-    "LHR-24910B3A": {"deviceType": 1, "id": "", "nickname": "Headset", "role": 1},
-    "LHR-556BDB25": {"deviceType": 0, "id": "LHR-556BDB25", "nickname": "Tracker", "role": 3},
-    "LHR-623B2DC1": {"deviceType": 0, "id": "LHR-623B2DC1", "nickname": "Tracker", "role": 9},
-    "LHR-EA6A3877": {"deviceType": 0, "id": "LHR-EA6A3877", "nickname": "Tracker", "role": 2},
-    "LHR-CF3A9839": {"deviceType": 0, "id": "LHR-CF3A9839", "nickname": "Tracker", "role": 4},
-    "LHR-88B56316": {"deviceType": 0, "id": "LHR-88B56316", "nickname": "Tracker", "role": 11},
-    "LHR-A0000005": {"role": 5}, "LHR-A0000010": {"role": 10}, "LHR-A0000007": {"role": 7}, "LHR-A0000013": {"role": 13}, "LHR-A0000015": {"role": 15},
-    "LHR-BADROLE1": {"role": "3"}, "LHR-NOROLE01": {}, "LHR-NOTOBJ01": 3
-  })");
-  const std::map<std::string, BodyRole> want = {{"LHR-556BDB25", BodyRole::Waist},  {"LHR-623B2DC1", BodyRole::LeftFoot},
-                                                {"LHR-A0000007", BodyRole::LeftKnee}, {"LHR-A0000013", BodyRole::RightKnee},
-                                                {"LHR-A0000015", BodyRole::RightFoot}, {"LHR-EA6A3877", BodyRole::Chest},
-                                                {"LHR-CF3A9839", BodyRole::LeftElbow}, {"LHR-88B56316", BodyRole::RightElbow},
-                                                {"LHR-A0000005", BodyRole::LeftElbow}, {"LHR-A0000010", BodyRole::RightElbow}};
-  EXPECT_EQ(roles, want);
-  EXPECT_TRUE(StandableRoles("{\"LHR-1\": {\"role\": 3}").empty());
   for (int r = int(BodyRole::None); r <= int(BodyRole::RightHand); ++r)
     EXPECT_EQ(BodyRoleFromName(BodyRoleName(BodyRole(r))), r == 0 ? BodyRole::None : BodyRole(r));
   EXPECT_EQ(BodyRoleFromName("Left foot"), BodyRole::None);
-  // a trimmed copy of a Standable saves/settings.json
-  EXPECT_DOUBLE_EQ(StandableHeight(R"({
-    "Arm Length": 0.30000001192092896,
-    "Bed Height": 55,
-    "Detailed Proportions": false,
-    "Neck Length": 0.09000000357627869,
-    "Shoulder Width": 0.18000000715255737,
-    "User Height": 167.79721069335938
-  })"), 1.6779721069335938);
-  EXPECT_EQ(StandableHeight(R"({"Bed Height": 55})"), 0);
-  EXPECT_EQ(StandableHeight(R"({"User Height": "167.8"})"), 0);
-  EXPECT_EQ(StandableHeight(R"({"User Height": 1.678})"), 0);
-  EXPECT_EQ(StandableHeight(R"({"User Height": 167.8)"), 0);
 }
 
-// Two connected trackers with one role (#219): tracker_roles.json beats SteamVR and Standable, the owner keeps it
-// while connected, else the first connected (ties: the lower serial); a loser is listed with the winner.
+// Two connected trackers with one role: the owner keeps it while connected, else the first connected (ties: the
+// lower serial); a loser is listed with the winner.
 TEST(CoveredLegs, ResolveBodyRoles) {
-  using C = BodyRoleCandidate;
   const auto L = BodyRole::LeftFoot;
   std::map<BodyRole, std::string> owners;
-  auto r = ResolveBodyRoles({{"LHR-B", C{L, false}}}, owners);  // B connected first
+  auto r = ResolveBodyRoles({{"LHR-B", L}}, owners);  // B connected first
   EXPECT_EQ(r.roles, (std::map<std::string, BodyRole>{{"LHR-B", L}}));
-  r = ResolveBodyRoles({{"LHR-A", C{L, false}}, {"LHR-B", C{L, false}}}, owners);  // A joins: B keeps it
+  r = ResolveBodyRoles({{"LHR-A", L}, {"LHR-B", L}}, owners);  // A joins: B keeps it
   EXPECT_EQ(r.roles, (std::map<std::string, BodyRole>{{"LHR-B", L}}));
   EXPECT_EQ(r.unusedBy, (std::map<std::string, std::string>{{"LHR-A", "LHR-B"}}));
-  r = ResolveBodyRoles({{"LHR-A", C{L, false}}}, owners);  // B gone: A takes it
+  r = ResolveBodyRoles({{"LHR-A", L}}, owners);  // B gone: A takes it
   EXPECT_EQ(r.roles, (std::map<std::string, BodyRole>{{"LHR-A", L}}));
   EXPECT_TRUE(r.unusedBy.empty());
-  r = ResolveBodyRoles({{"LHR-A", C{L, false}}, {"LHR-B", C{L, false}}}, owners);  // B back: A keeps it
+  r = ResolveBodyRoles({{"LHR-A", L}, {"LHR-B", L}}, owners);  // B back: A keeps it
   EXPECT_EQ(r.roles, (std::map<std::string, BodyRole>{{"LHR-A", L}}));
-  r = ResolveBodyRoles({{"LHR-A", C{L, false}}, {"LHR-B", C{L, true}}}, owners);  // B's from the file: B wins
-  EXPECT_EQ(r.roles, (std::map<std::string, BodyRole>{{"LHR-B", L}}));
-  EXPECT_EQ(r.unusedBy, (std::map<std::string, std::string>{{"LHR-A", "LHR-B"}}));
   owners.clear();
-  r = ResolveBodyRoles({{"LHR-B", C{L, true}}, {"LHR-A", C{L, true}}, {"LHR-C", C{BodyRole::Chest, false}}, {"LHR-D", C{}}}, owners);
+  r = ResolveBodyRoles({{"LHR-B", L}, {"LHR-A", L}, {"LHR-C", BodyRole::Chest}, {"LHR-D", BodyRole::None}}, owners);
   EXPECT_EQ(r.roles, (std::map<std::string, BodyRole>{{"LHR-A", L}, {"LHR-C", BodyRole::Chest}}));  // at once: the lower serial
   EXPECT_EQ(r.unusedBy, (std::map<std::string, std::string>{{"LHR-B", "LHR-A"}}));
 }
 
-// A host headset under SteamVR: Space Calibrator's offset sc learnt from one of our devices gives the headset's
+// A pivot on the headset follows only what a body can do: a walk is carried, a glitch in the headset's pose isn't,
+// and a slow drift stops at 1 m.
+TEST(CoveredLegs, HeadCarryLeavesOutGlitches) {
+  using V = Eigen::Vector3d;
+  HeadCarry c;
+  double t = 0;
+  V head(0, 1.6, 0);
+  CarryHead(c, head, t);
+  for (int i = 0; i < 100; ++i) CarryHead(c, head += V(0.005, 0, 0), t += 0.01);  // 0.5 m at 0.5 m/s
+  EXPECT_LT((c.carry - V(0.5, 0, 0)).norm(), 1e-9);
+  CarryHead(c, head += V(0, 3, 0), t += 0.01);  // the pose jumps 3 m up
+  EXPECT_LT((c.carry - V(0.5, 0, 0)).norm(), 1e-9);
+  CarryHead(c, head, t += 0.01);  // and stays there: nothing more is carried
+  EXPECT_LT((c.carry - V(0.5, 0, 0)).norm(), 1e-9);
+  for (int i = 0; i < 400; ++i) CarryHead(c, head += V(0, 0, -0.005), t += 0.01);  // drifts 2 m
+  EXPECT_NEAR(c.carry.norm(), 1.0, 1e-9);
+}
+
+// A host headset under SteamVR: a calibration tool's offset sc learnt from one of our devices gives the headset's
 // session pose back from its raw one.
 TEST(CoveredLegs, HostHeadRoundTrip) {
   const auto pose = [](double x, double y, double z, double angle, const Eigen::Vector3d& axis) {
@@ -2683,7 +2653,7 @@ TEST(MixedLight, TheCommandLineWins) {
   EXPECT_TRUE(MixedFromSettings(R"({"mixedLight": false})", true).enabled);
 }
 
-// Per-device opt-out of the covered hold (#219): settings.json "holdCoveredExcept", read, and saved only
+// Per-device opt-out of the covered hold: settings.json "holdCoveredExcept", read, and saved only
 // when non-empty or already there.
 TEST(CoveredHold, ExceptListIsReadAndSaved) {
   const auto path = (std::filesystem::temp_directory_path() /
@@ -2750,7 +2720,7 @@ TEST(CoveredHold, ListedDeviceIsNeverHeld) {
   EXPECT_TRUE(held["LHR-69965007"]);
 }
 
-// No lighthouse headset (a Quest under SteamVR): a covered chest swings around the neck of the host's headset
+// No lighthouse headset (a streamed headset under SteamVR): a covered chest swings around the neck of the host's headset
 // (SetHostHead); without one, it gets the plain hold.
 TEST(CoveredHold, HostHeadCarriesTheChest) {
   const std::string capture = TestCapture("lh2-five-devices/input.lhraw");   // trackers and controllers, no headset

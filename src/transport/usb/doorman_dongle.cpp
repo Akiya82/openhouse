@@ -1585,7 +1585,7 @@ void DoormanDongle::WatchSilent(int i, double now) {
 // only when the dongle restarted): still dark 30 s after one, the dongle is restarted, once per device
 // per run, since every device on it drops for a moment.
 // That stuck state shows from the start of a link: no light since it (re)joined. With the covered hold
-// on (#219), a device whose light came on this link and then stopped is covered or put away, and
+// on, a device whose light came on this link and then stopped is covered or put away, and
 // neither a rejoin nor a restart brings light under a towel; they cut the hold and drop the dongle's
 // other devices, held ones too. It is made to rejoin only once the hold time and 30 s are over (in case
 // its radio did stall), and never restarts the dongle. With the hold off, it rejoins as above.

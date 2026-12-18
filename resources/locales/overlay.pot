@@ -26,22 +26,22 @@ msgid "openhouse %s is available (you have v%s)."
 msgstr ""
 
 #: apps/openhouse-overlay/driver_check.cpp:176
-#: apps/openhouse-overlay/ui.cpp:550
+#: apps/openhouse-overlay/ui.cpp:557
 msgid "Uninstall openhouse?"
 msgstr ""
 
 #: apps/openhouse-overlay/driver_check.cpp:177
-#: apps/openhouse-overlay/ui.cpp:550
+#: apps/openhouse-overlay/ui.cpp:557
 msgid "Fix openhouse?"
 msgstr ""
 
 #: apps/openhouse-overlay/driver_check.cpp:178
-#: apps/openhouse-overlay/ui.cpp:550
+#: apps/openhouse-overlay/ui.cpp:557
 msgid "Update the firmware?"
 msgstr ""
 
 #: apps/openhouse-overlay/driver_check.cpp:179
-#: apps/openhouse-overlay/ui.cpp:551
+#: apps/openhouse-overlay/ui.cpp:558
 #, c-format
 msgid "Update openhouse to %s?"
 msgstr ""
@@ -61,26 +61,26 @@ msgstr ""
 
 #: apps/openhouse-overlay/driver_check.cpp:315
 #: apps/openhouse-overlay/driver_check.cpp:316
-#: apps/openhouse-overlay/ui.cpp:473
-#: apps/openhouse-overlay/ui.cpp:477
+#: apps/openhouse-overlay/ui.cpp:480
+#: apps/openhouse-overlay/ui.cpp:484
 msgid "Ignore"
 msgstr ""
 
 #: apps/openhouse-overlay/driver_check.cpp:316
 #: apps/openhouse-overlay/driver_check.cpp:320
-#: apps/openhouse-overlay/ui.cpp:510
-#: apps/openhouse-overlay/ui.cpp:562
+#: apps/openhouse-overlay/ui.cpp:517
+#: apps/openhouse-overlay/ui.cpp:569
 msgid "Fix"
 msgstr ""
 
 #: apps/openhouse-overlay/driver_check.cpp:316
-#: apps/openhouse-overlay/ui.cpp:508
-#: apps/openhouse-overlay/ui.cpp:512
+#: apps/openhouse-overlay/ui.cpp:515
+#: apps/openhouse-overlay/ui.cpp:519
 msgid "Uninstall openhouse"
 msgstr ""
 
 #: apps/openhouse-overlay/driver_check.cpp:371
-#: apps/openhouse-overlay/ui.cpp:506
+#: apps/openhouse-overlay/ui.cpp:513
 msgid "A SteamVR update replaced the openhouse driver"
 msgstr ""
 
@@ -89,7 +89,7 @@ msgid "Dongle or device firmware needs an update"
 msgstr ""
 
 #: apps/openhouse-overlay/driver_check.cpp:373
-#: apps/openhouse-overlay/ui.cpp:536
+#: apps/openhouse-overlay/ui.cpp:543
 #, c-format
 msgid "openhouse %s is available"
 msgstr ""
@@ -174,1188 +174,1367 @@ msgstr ""
 msgid "Learning (%.0f mm, needs %.0f)"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:279
+#: apps/openhouse-overlay/ui.cpp:281
 #, c-format
 msgid "%s failed"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:292
-#: apps/openhouse-overlay/ui.cpp:1827
+#: apps/openhouse-overlay/ui.cpp:294
+#: apps/openhouse-overlay/ui.cpp:2250
+#: apps/openhouse-overlay/ui.cpp:2412
 msgid "Your height"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:339
-#: apps/openhouse-overlay/ui.cpp:390
+#: apps/openhouse-overlay/ui.cpp:342
+#: apps/openhouse-overlay/ui.cpp:397
 msgid "Save last 5 minutes"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:339
-#: apps/openhouse-overlay/ui.cpp:390
+#: apps/openhouse-overlay/ui.cpp:342
+#: apps/openhouse-overlay/ui.cpp:397
 msgid "Saving recording..."
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:339
-#: apps/openhouse-overlay/ui.cpp:399
-#: apps/openhouse-overlay/ui.cpp:400
+#: apps/openhouse-overlay/ui.cpp:342
+#: apps/openhouse-overlay/ui.cpp:406
+#: apps/openhouse-overlay/ui.cpp:407
 msgid "Record session"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:339
-#: apps/openhouse-overlay/ui.cpp:399
-#: apps/openhouse-overlay/ui.cpp:400
+#: apps/openhouse-overlay/ui.cpp:342
+#: apps/openhouse-overlay/ui.cpp:406
+#: apps/openhouse-overlay/ui.cpp:407
 msgid "Stop recording"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:339
-#: apps/openhouse-overlay/ui.cpp:405
+#: apps/openhouse-overlay/ui.cpp:342
+#: apps/openhouse-overlay/ui.cpp:412
 msgid "Reset room"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:360
-#: apps/openhouse-overlay/ui.cpp:679
-#: apps/openhouse-overlay/ui.cpp:1190
+#: apps/openhouse-overlay/ui.cpp:345
+#: apps/openhouse-overlay/ui.cpp:367
+#: apps/openhouse-overlay/ui.cpp:2125
+#: apps/openhouse-overlay/ui.cpp:2157
+msgid "Tracker estimation"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:345
+#: apps/openhouse-overlay/ui.cpp:366
+#: apps/openhouse-overlay/ui.cpp:686
+#: apps/openhouse-overlay/ui.cpp:1155
 msgid "Base stations"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:360
-#: apps/openhouse-overlay/ui.cpp:1460
+#: apps/openhouse-overlay/ui.cpp:366
+#: apps/openhouse-overlay/ui.cpp:1425
 msgid "Dongles"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:361
-#: apps/openhouse-overlay/ui.cpp:1713
+#: apps/openhouse-overlay/ui.cpp:367
+#: apps/openhouse-overlay/ui.cpp:1678
 msgid "Room map"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:361
-#: apps/openhouse-overlay/ui.cpp:1786
+#: apps/openhouse-overlay/ui.cpp:368
+#: apps/openhouse-overlay/ui.cpp:1751
 msgid "Settings"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:362
-#: apps/openhouse-overlay/ui.cpp:1858
+#: apps/openhouse-overlay/ui.cpp:368
+#: apps/openhouse-overlay/ui.cpp:1803
 msgid "Debug"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:392
+#: apps/openhouse-overlay/ui.cpp:399
 msgid "Saves a bug report with the last 5 minutes of tracking data"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:402
+#: apps/openhouse-overlay/ui.cpp:409
 msgid "Stops and saves a bug report with the recording"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:402
+#: apps/openhouse-overlay/ui.cpp:409
 msgid "Records the raw tracking data for a bug report"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:405
-#: apps/openhouse-overlay/ui.cpp:407
+#: apps/openhouse-overlay/ui.cpp:412
+#: apps/openhouse-overlay/ui.cpp:414
 msgid "Reset the room?"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:407
+#: apps/openhouse-overlay/ui.cpp:414
 msgid "All base stations will be learned again."
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:418
+#: apps/openhouse-overlay/ui.cpp:425
 msgid "vrserver.txt not found"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:421
+#: apps/openhouse-overlay/ui.cpp:428
 msgid "Copied vrserver.txt"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:431
-#: apps/openhouse-overlay/ui.cpp:460
+#: apps/openhouse-overlay/ui.cpp:438
+#: apps/openhouse-overlay/ui.cpp:467
 msgid "Close"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:445
-#: apps/openhouse-overlay/ui.cpp:446
+#: apps/openhouse-overlay/ui.cpp:452
+#: apps/openhouse-overlay/ui.cpp:453
 msgid "Bug report"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:448
+#: apps/openhouse-overlay/ui.cpp:455
 msgid "Couldn't save the bug report"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:451
+#: apps/openhouse-overlay/ui.cpp:458
 msgid "Saved to:"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:457
+#: apps/openhouse-overlay/ui.cpp:464
 msgid "Open folder"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:471
+#: apps/openhouse-overlay/ui.cpp:478
 #, c-format
 msgid "%s available"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:485
+#: apps/openhouse-overlay/ui.cpp:492
 msgid "Firmware update needed"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:531
-#: apps/openhouse-overlay/ui.cpp:546
+#: apps/openhouse-overlay/ui.cpp:538
+#: apps/openhouse-overlay/ui.cpp:553
 msgid "Confirm"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:538
+#: apps/openhouse-overlay/ui.cpp:545
 #, c-format
 msgid "You have v%s"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:554
+#: apps/openhouse-overlay/ui.cpp:561
 msgid "The firmware updater opens on your desktop"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:556
+#: apps/openhouse-overlay/ui.cpp:563
 msgid "VR will shut down. These will be closed:"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:560
+#: apps/openhouse-overlay/ui.cpp:567
 msgid "The changelog opens on your desktop"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:607
+#: apps/openhouse-overlay/ui.cpp:614
 msgid "Not connected to the driver"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:616
+#: apps/openhouse-overlay/ui.cpp:623
 msgid "Room: no base stations"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:617
+#: apps/openhouse-overlay/ui.cpp:624
 #, c-format
 msgid "Room: %s (%d / %d placed)"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:617
-#: apps/openhouse-overlay/ui.cpp:1733
+#: apps/openhouse-overlay/ui.cpp:624
+#: apps/openhouse-overlay/ui.cpp:1698
+#: apps/openhouse-overlay/ui.cpp:2094
 msgid "Ready"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:617
-#: apps/openhouse-overlay/ui.cpp:1733
+#: apps/openhouse-overlay/ui.cpp:624
+#: apps/openhouse-overlay/ui.cpp:1698
 msgid "Learning"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:625
+#: apps/openhouse-overlay/ui.cpp:632
 #, c-format
 msgid "Runtime: %s"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:626
+#: apps/openhouse-overlay/ui.cpp:633
 #, c-format
 msgid "Driver: v%s"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:627
+#: apps/openhouse-overlay/ui.cpp:634
 msgid "Recording"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:633
-#: apps/openhouse-overlay/ui.cpp:742
+#: apps/openhouse-overlay/ui.cpp:640
+#: apps/openhouse-overlay/ui.cpp:749
 msgid "No devices"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:639
-#: apps/openhouse-overlay/ui.cpp:683
+#: apps/openhouse-overlay/ui.cpp:646
+#: apps/openhouse-overlay/ui.cpp:690
 msgid "Serial"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:641
-#: apps/openhouse-overlay/ui.cpp:771
-#: apps/openhouse-overlay/ui.cpp:772
+#: apps/openhouse-overlay/ui.cpp:648
+#: apps/openhouse-overlay/ui.cpp:778
+#: apps/openhouse-overlay/ui.cpp:779
 msgid "Battery"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:642
+#: apps/openhouse-overlay/ui.cpp:649
 msgid "Bases"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:643
-#: apps/openhouse-overlay/ui.cpp:773
+#: apps/openhouse-overlay/ui.cpp:650
+#: apps/openhouse-overlay/ui.cpp:780
 msgid "Primary base"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:680
-#: apps/openhouse-overlay/ui.cpp:1203
+#: apps/openhouse-overlay/ui.cpp:687
+#: apps/openhouse-overlay/ui.cpp:1168
 msgid "No base stations"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:682
+#: apps/openhouse-overlay/ui.cpp:689
 msgid "Base station"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:685
-#: apps/openhouse-overlay/ui.cpp:1247
+#: apps/openhouse-overlay/ui.cpp:692
+#: apps/openhouse-overlay/ui.cpp:1212
 msgid "Seen by"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:686
-#: apps/openhouse-overlay/ui.cpp:1239
-#: apps/openhouse-overlay/ui.cpp:1240
+#: apps/openhouse-overlay/ui.cpp:693
+#: apps/openhouse-overlay/ui.cpp:1204
+#: apps/openhouse-overlay/ui.cpp:1205
 msgid "Faults"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:692
-#: apps/openhouse-overlay/ui.cpp:1211
+#: apps/openhouse-overlay/ui.cpp:699
+#: apps/openhouse-overlay/ui.cpp:1176
 msgid "Channel ?"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:692
-#: apps/openhouse-overlay/ui.cpp:1211
+#: apps/openhouse-overlay/ui.cpp:699
+#: apps/openhouse-overlay/ui.cpp:1176
 #, c-format
 msgid "Channel %s"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:712
+#: apps/openhouse-overlay/ui.cpp:719
 msgid "Copy vrserver logs"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:724
+#: apps/openhouse-overlay/ui.cpp:731
 msgid "Tracker name not saved: driver connection changed"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:729
+#: apps/openhouse-overlay/ui.cpp:736
 #, c-format
 msgid "Tracker name is too long (%d bytes at most)"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:733
-#: apps/openhouse-overlay/ui.cpp:792
-#: apps/openhouse-overlay/ui.cpp:803
+#: apps/openhouse-overlay/ui.cpp:740
+#: apps/openhouse-overlay/ui.cpp:799
+#: apps/openhouse-overlay/ui.cpp:810
 msgid "Tracker name"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:735
+#: apps/openhouse-overlay/ui.cpp:742
 msgid "Tracker name is not valid UTF-8"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:759
+#: apps/openhouse-overlay/ui.cpp:766
 msgid "No device selected"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:771
+#: apps/openhouse-overlay/ui.cpp:778
 #, c-format
 msgid "%d%% (charging)"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:775
-#: apps/openhouse-overlay/ui.cpp:1237
+#: apps/openhouse-overlay/ui.cpp:782
+#: apps/openhouse-overlay/ui.cpp:1202
 msgid "Position"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:776
+#: apps/openhouse-overlay/ui.cpp:783
 msgid "Speed"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:781
+#: apps/openhouse-overlay/ui.cpp:788
 msgid "Rename tracker"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:788
+#: apps/openhouse-overlay/ui.cpp:795
 msgid "Couldn't open SteamVR keyboard"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:797
+#: apps/openhouse-overlay/ui.cpp:804
 msgid "Clear name"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:806
+#: apps/openhouse-overlay/ui.cpp:813
 msgid "Save"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:818
+#: apps/openhouse-overlay/ui.cpp:825
 msgid "Actions"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:821
+#: apps/openhouse-overlay/ui.cpp:828
 msgid "Vibrate"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:821
+#: apps/openhouse-overlay/ui.cpp:828
 #, c-format
 msgid "Identify %s"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:823
+#: apps/openhouse-overlay/ui.cpp:830
 msgid "Power off"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:823
-#: apps/openhouse-overlay/ui.cpp:825
+#: apps/openhouse-overlay/ui.cpp:830
+#: apps/openhouse-overlay/ui.cpp:832
 msgid "Power off?"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:825
+#: apps/openhouse-overlay/ui.cpp:832
 #, c-format
 msgid "Turn %s off?"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:826
+#: apps/openhouse-overlay/ui.cpp:833
 #, c-format
 msgid "Power off %s"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:829
-#: apps/openhouse-overlay/ui.cpp:1839
+#: apps/openhouse-overlay/ui.cpp:836
+#: apps/openhouse-overlay/ui.cpp:1784
 msgid "Enabled"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:830
+#: apps/openhouse-overlay/ui.cpp:837
 msgid "Not tracked while off"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:832
+#: apps/openhouse-overlay/ui.cpp:839
 #, c-format
 msgid "Enable %s"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:832
+#: apps/openhouse-overlay/ui.cpp:839
 #, c-format
 msgid "Disable %s"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:835
+#: apps/openhouse-overlay/ui.cpp:842
 msgid "Disable IMU (optical only, use only if faulty IMU)"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:836
+#: apps/openhouse-overlay/ui.cpp:843
 #, c-format
 msgid "IMU off %s"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:836
+#: apps/openhouse-overlay/ui.cpp:843
 #, c-format
 msgid "IMU on %s"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:837
+#: apps/openhouse-overlay/ui.cpp:844
 msgid "For a device with a broken IMU"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:842
+#: apps/openhouse-overlay/ui.cpp:849
 msgid "Keep when covered"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:844
+#: apps/openhouse-overlay/ui.cpp:851
 #, c-format
 msgid "Keep %s when covered"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:844
+#: apps/openhouse-overlay/ui.cpp:851
 #, c-format
 msgid "Don't keep %s when covered"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:845
+#: apps/openhouse-overlay/ui.cpp:852
 msgid "Off: it's lost when covered"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:849
+#: apps/openhouse-overlay/ui.cpp:855
 msgid "Light"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:850
-#: apps/openhouse-overlay/ui.cpp:1240
-#: apps/openhouse-overlay/ui.cpp:1256
+#: apps/openhouse-overlay/ui.cpp:856
+#: apps/openhouse-overlay/ui.cpp:1205
+#: apps/openhouse-overlay/ui.cpp:1221
 msgid "None"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:854
+#: apps/openhouse-overlay/ui.cpp:860
 #, c-format
 msgid "%.1f sensors, %d sweeps"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:857
+#: apps/openhouse-overlay/ui.cpp:863
 #, c-format
 msgid "%s (unused)"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:868
-msgid "Chest"
-msgstr ""
-
-#: apps/openhouse-overlay/ui.cpp:868
-msgid "Waist"
-msgstr ""
-
-#: apps/openhouse-overlay/ui.cpp:869
-msgid "Left elbow"
-msgstr ""
-
-#: apps/openhouse-overlay/ui.cpp:869
-msgid "Right elbow"
-msgstr ""
-
-#: apps/openhouse-overlay/ui.cpp:870
-msgid "Left hand"
-msgstr ""
-
-#: apps/openhouse-overlay/ui.cpp:870
-msgid "Right hand"
-msgstr ""
-
-#: apps/openhouse-overlay/ui.cpp:871
-msgid "Left knee"
-msgstr ""
-
-#: apps/openhouse-overlay/ui.cpp:871
-msgid "Right knee"
-msgstr ""
-
-#: apps/openhouse-overlay/ui.cpp:872
-msgid "Left foot"
-msgstr ""
-
-#: apps/openhouse-overlay/ui.cpp:872
-msgid "Right foot"
-msgstr ""
-
-#: apps/openhouse-overlay/ui.cpp:879
-#: apps/openhouse-overlay/ui.cpp:887
-msgid "Auto"
-msgstr ""
-
-#: apps/openhouse-overlay/ui.cpp:884
-#, c-format
-msgid "Body role of %s"
-msgstr ""
-
-#: apps/openhouse-overlay/ui.cpp:886
-msgid "Body role"
-msgstr ""
-
-#: apps/openhouse-overlay/ui.cpp:896
-msgid "Auto: SteamVR's tracker role, else Standable's"
-msgstr ""
-
-#: apps/openhouse-overlay/ui.cpp:899
-#, c-format
-msgid "Not used: %s has this role"
-msgstr ""
-
-#: apps/openhouse-overlay/ui.cpp:935
+#: apps/openhouse-overlay/ui.cpp:900
 msgid "Channel change cancelled: station or live session changed"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:949
-#: apps/openhouse-overlay/ui.cpp:956
+#: apps/openhouse-overlay/ui.cpp:914
+#: apps/openhouse-overlay/ui.cpp:921
 msgid "Channel write not confirmed: live session changed"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:960
+#: apps/openhouse-overlay/ui.cpp:925
 #, c-format
 msgid "%s is now on channel %d"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:962
+#: apps/openhouse-overlay/ui.cpp:927
 msgid "New channel not confirmed by the trackers"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:974
+#: apps/openhouse-overlay/ui.cpp:939
 msgid "Channel management"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:976
+#: apps/openhouse-overlay/ui.cpp:941
 msgid "Install the Lighthouse BLE library to change channels"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:980
+#: apps/openhouse-overlay/ui.cpp:945
 #, c-format
 msgid "Changing %s to channel %d..."
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:986
+#: apps/openhouse-overlay/ui.cpp:951
 msgid "Change channel"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:993
+#: apps/openhouse-overlay/ui.cpp:958
 msgid "Automatically resolve channel conflicts"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1014
+#: apps/openhouse-overlay/ui.cpp:979
 msgid "turned on"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1015
+#: apps/openhouse-overlay/ui.cpp:980
 msgid "turned off"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1016
+#: apps/openhouse-overlay/ui.cpp:981
 msgid "put in standby"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1017
+#: apps/openhouse-overlay/ui.cpp:982
 #, c-format
 msgid "channel %s"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1061
+#: apps/openhouse-overlay/ui.cpp:1026
 msgid "turning on..."
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1061
+#: apps/openhouse-overlay/ui.cpp:1026
 msgid "turning off..."
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1061
+#: apps/openhouse-overlay/ui.cpp:1026
 msgid "going to standby..."
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1065
-#: apps/openhouse-overlay/ui.cpp:1069
+#: apps/openhouse-overlay/ui.cpp:1030
+#: apps/openhouse-overlay/ui.cpp:1034
 msgid "failed"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1066
+#: apps/openhouse-overlay/ui.cpp:1031
 msgid "on"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1067
-#: apps/openhouse-overlay/ui.cpp:1068
+#: apps/openhouse-overlay/ui.cpp:1032
+#: apps/openhouse-overlay/ui.cpp:1033
 msgid "looking for it..."
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1068
+#: apps/openhouse-overlay/ui.cpp:1033
 msgid "not found"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1070
+#: apps/openhouse-overlay/ui.cpp:1035
 msgid "sent, not confirmed"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1071
+#: apps/openhouse-overlay/ui.cpp:1036
 msgid "off sent"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1072
+#: apps/openhouse-overlay/ui.cpp:1037
 msgid "standby sent"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1073
+#: apps/openhouse-overlay/ui.cpp:1038
 msgid "no light seen"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1088
+#: apps/openhouse-overlay/ui.cpp:1053
 msgid "No Bluetooth adapter found"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1091
+#: apps/openhouse-overlay/ui.cpp:1056
 msgid "Power and channels over Bluetooth"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1092
+#: apps/openhouse-overlay/ui.cpp:1057
 msgid "Scanning..."
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1099
+#: apps/openhouse-overlay/ui.cpp:1064
 #, c-format
 msgid "%d found, %d in this room"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1102
+#: apps/openhouse-overlay/ui.cpp:1067
 msgid "Turn on and off with openhouse"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1103
+#: apps/openhouse-overlay/ui.cpp:1068
 msgid "Base station power with openhouse"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1106
+#: apps/openhouse-overlay/ui.cpp:1071
 msgid "2.0 stations:"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1109
-#: apps/openhouse-overlay/ui.cpp:1110
-#: apps/openhouse-overlay/ui.cpp:1111
-#: apps/openhouse-overlay/ui.cpp:1174
-msgid "Standby"
-msgstr ""
-
-#: apps/openhouse-overlay/ui.cpp:1111
+#: apps/openhouse-overlay/ui.cpp:1076
 msgid "2.0 stations to standby"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1112
+#: apps/openhouse-overlay/ui.cpp:1077
 msgid "2.0 stations off"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1120
+#: apps/openhouse-overlay/ui.cpp:1085
 msgid "All on"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1120
+#: apps/openhouse-overlay/ui.cpp:1085
 msgid "Base stations on"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1122
+#: apps/openhouse-overlay/ui.cpp:1087
 msgid "All off"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1122
+#: apps/openhouse-overlay/ui.cpp:1087
 msgid "Base stations off"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1124
+#: apps/openhouse-overlay/ui.cpp:1089
 msgid "Scan again"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1133
+#: apps/openhouse-overlay/ui.cpp:1098
 msgid "Base stations: no Bluetooth adapter"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1138
+#: apps/openhouse-overlay/ui.cpp:1103
 #, c-format
 msgid "Base stations: %s %s"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1148
+#: apps/openhouse-overlay/ui.cpp:1113
 msgid "Power"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1155
+#: apps/openhouse-overlay/ui.cpp:1120
 msgid "Not found over Bluetooth"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1155
+#: apps/openhouse-overlay/ui.cpp:1120
 msgid "Looking for it over Bluetooth..."
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1156
+#: apps/openhouse-overlay/ui.cpp:1121
 #, c-format
 msgid "Bluetooth: %s"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1159
+#: apps/openhouse-overlay/ui.cpp:1124
 #, c-format
 msgid "Sending: %s..."
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1161
+#: apps/openhouse-overlay/ui.cpp:1126
 #, c-format
 msgid "Last: %s"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1165
-#: apps/openhouse-overlay/ui.cpp:1166
+#: apps/openhouse-overlay/ui.cpp:1130
+#: apps/openhouse-overlay/ui.cpp:1131
 msgid "Turn on automatically"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1172
+#: apps/openhouse-overlay/ui.cpp:1137
 msgctxt "button"
 msgid "On"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1175
+#: apps/openhouse-overlay/ui.cpp:1140
 msgctxt "button"
 msgid "Off"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1182
+#: apps/openhouse-overlay/ui.cpp:1147
 #, c-format
 msgid "Channel %d %s"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1222
+#: apps/openhouse-overlay/ui.cpp:1187
 msgid "No base station selected"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1226
+#: apps/openhouse-overlay/ui.cpp:1191
 #, c-format
 msgid "%s, Lighthouse %s"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1234
+#: apps/openhouse-overlay/ui.cpp:1196
+msgid "Placement"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1199
 msgid "Seen"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1234
+#: apps/openhouse-overlay/ui.cpp:1199
 msgid "No"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1235
+#: apps/openhouse-overlay/ui.cpp:1200
 msgid "Uncertainty"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1235
+#: apps/openhouse-overlay/ui.cpp:1200
 #, c-format
 msgid "%.1f mm"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1236
+#: apps/openhouse-overlay/ui.cpp:1201
 msgid "Keyframes"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1238
+#: apps/openhouse-overlay/ui.cpp:1203
 msgid "Mode"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1254
+#: apps/openhouse-overlay/ui.cpp:1219
 #, c-format
 msgid "%s %s: %.1f sensors, %d sweeps"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1291
+#: apps/openhouse-overlay/ui.cpp:1256
 msgid "Pro Micro"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1292
+#: apps/openhouse-overlay/ui.cpp:1257
 msgid "Holyiot"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1293
+#: apps/openhouse-overlay/ui.cpp:1258
 msgid "PCA10059"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1342
+#: apps/openhouse-overlay/ui.cpp:1307
 #, c-format
 msgid "Repeater %d"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1371
+#: apps/openhouse-overlay/ui.cpp:1336
 #, c-format
 msgid "for %s"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1375
+#: apps/openhouse-overlay/ui.cpp:1340
 msgid "Looking for a dongle"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1376
+#: apps/openhouse-overlay/ui.cpp:1341
 msgid "Not answering"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1377
+#: apps/openhouse-overlay/ui.cpp:1342
 msgid "Weak signal, move it closer"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1378
+#: apps/openhouse-overlay/ui.cpp:1343
 msgid "Not helping here"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1379
-msgid "Relaying"
-msgstr ""
-
-#: apps/openhouse-overlay/ui.cpp:1383
+#: apps/openhouse-overlay/ui.cpp:1348
 msgid "Plugged in here"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1384
+#: apps/openhouse-overlay/ui.cpp:1349
 #, c-format
 msgid ", for %s"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1385
+#: apps/openhouse-overlay/ui.cpp:1350
 #, c-format
 msgid "Hears the dongle at %d dBm"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1386
+#: apps/openhouse-overlay/ui.cpp:1351
 #, c-format
 msgid "Heard by the dongle at %d dBm"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1389
+#: apps/openhouse-overlay/ui.cpp:1354
 #, c-format
 msgid "\n%.0f answers/s back"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1391
+#: apps/openhouse-overlay/ui.cpp:1356
 #, c-format
 msgid ", answers %.0f%% of what it's asked"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1393
+#: apps/openhouse-overlay/ui.cpp:1358
 msgid "\nStandby: the devices lose nothing, so it isn't needed"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1412
+#: apps/openhouse-overlay/ui.cpp:1377
 #, c-format
 msgid "%s and %s have low signal, bring them closer"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1427
+#: apps/openhouse-overlay/ui.cpp:1392
 msgid "Base stations waking up..."
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1452
+#: apps/openhouse-overlay/ui.cpp:1417
 #, c-format
 msgid "Doorman Dongle %s has interference. Move it away from Wi-Fi routers and other wireless devices"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1462
+#: apps/openhouse-overlay/ui.cpp:1427
 msgid "No dongles"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1469
-#: apps/openhouse-overlay/ui.cpp:1693
-#: apps/openhouse-overlay/ui.cpp:1704
+#: apps/openhouse-overlay/ui.cpp:1434
+#: apps/openhouse-overlay/ui.cpp:1658
+#: apps/openhouse-overlay/ui.cpp:1669
 msgid "Pair"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1469
-#: apps/openhouse-overlay/ui.cpp:1694
+#: apps/openhouse-overlay/ui.cpp:1434
+#: apps/openhouse-overlay/ui.cpp:1659
 #, c-format
 msgid "Pairing on %s"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1470
-#: apps/openhouse-overlay/ui.cpp:1706
+#: apps/openhouse-overlay/ui.cpp:1435
+#: apps/openhouse-overlay/ui.cpp:1671
 msgid "Hold the device's power button until it blinks"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1479
+#: apps/openhouse-overlay/ui.cpp:1444
 msgid "PCA10059 00000000"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1480
+#: apps/openhouse-overlay/ui.cpp:1445
 msgid "For"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1480
+#: apps/openhouse-overlay/ui.cpp:1445
 msgid "for PCA10059 00000000"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1532
+#: apps/openhouse-overlay/ui.cpp:1497
 #, c-format
 msgid "%s   repeater###card"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1533
-#: apps/openhouse-overlay/ui.cpp:1638
+#: apps/openhouse-overlay/ui.cpp:1498
+#: apps/openhouse-overlay/ui.cpp:1603
 #, c-format
 msgid "%s   %d connected, %.1f kB/s###card"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1534
-#: apps/openhouse-overlay/ui.cpp:1639
+#: apps/openhouse-overlay/ui.cpp:1499
+#: apps/openhouse-overlay/ui.cpp:1604
 #, c-format
 msgid "%s   none connected###card"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1539
+#: apps/openhouse-overlay/ui.cpp:1504
 msgid "Working as a repeater. Turn on a paired device to use it as a dongle"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1540
+#: apps/openhouse-overlay/ui.cpp:1505
 msgid "Set up as a repeater."
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1559
-#: apps/openhouse-overlay/ui.cpp:1680
+#: apps/openhouse-overlay/ui.cpp:1524
+#: apps/openhouse-overlay/ui.cpp:1645
 msgid "Connecting"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1561
-#: apps/openhouse-overlay/ui.cpp:1682
+#: apps/openhouse-overlay/ui.cpp:1526
+#: apps/openhouse-overlay/ui.cpp:1647
 #, c-format
 msgid "Slot %d\n%d dBm at the dongle, %d at the device\n%.1f kB/s"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1563
+#: apps/openhouse-overlay/ui.cpp:1528
 #, c-format
 msgid "\n%.1f drops/s"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1565
+#: apps/openhouse-overlay/ui.cpp:1530
 #, c-format
 msgid "\n%.0f answers/s from a repeater (%.0f%%)"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1566
+#: apps/openhouse-overlay/ui.cpp:1531
 #, c-format
 msgid "\nLoss without repeaters %.1f%%"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1567
+#: apps/openhouse-overlay/ui.cpp:1532
 #, c-format
 msgid "\nRadio %08X%s"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1567
+#: apps/openhouse-overlay/ui.cpp:1532
 msgid ", needs an update"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1583
-#: apps/openhouse-overlay/ui.cpp:1701
+#: apps/openhouse-overlay/ui.cpp:1548
+#: apps/openhouse-overlay/ui.cpp:1666
 #, c-format
 msgid "%d empty"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1589
+#: apps/openhouse-overlay/ui.cpp:1554
 #, c-format
 msgid "Firmware %04X, needs an update"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1595
+#: apps/openhouse-overlay/ui.cpp:1560
 msgid "Valve and HTC dongles"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1660
+#: apps/openhouse-overlay/ui.cpp:1625
 #, c-format
 msgid "%s\n%d of %d devices on\nFirmware %04X"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1705
+#: apps/openhouse-overlay/ui.cpp:1670
 msgid "Pairing on the Multi Receiver"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1708
+#: apps/openhouse-overlay/ui.cpp:1673
 msgid "Firmware needs an update"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1732
+#: apps/openhouse-overlay/ui.cpp:1697
 msgid "No base stations seen"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1733
+#: apps/openhouse-overlay/ui.cpp:1698
 #, c-format
 msgid "%s: %d / %d base stations placed"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1743
-#: apps/openhouse-overlay/ui.cpp:1744
+#: apps/openhouse-overlay/ui.cpp:1708
+#: apps/openhouse-overlay/ui.cpp:1709
 msgid "Level the view"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1747
+#: apps/openhouse-overlay/ui.cpp:1712
 msgid "Turns SteamVR's room to the level openhouse measures from gravity"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1747
-#: apps/openhouse-overlay/ui.cpp:1759
+#: apps/openhouse-overlay/ui.cpp:1712
+#: apps/openhouse-overlay/ui.cpp:1724
 msgid "The room isn't ready yet"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1752
-#: apps/openhouse-overlay/ui.cpp:1754
-#: apps/openhouse-overlay/ui.cpp:1766
-#: apps/openhouse-overlay/ui.cpp:1766
+#: apps/openhouse-overlay/ui.cpp:1717
+#: apps/openhouse-overlay/ui.cpp:1719
+#: apps/openhouse-overlay/ui.cpp:1731
+#: apps/openhouse-overlay/ui.cpp:1731
 msgid "Calibrate floor"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1758
+#: apps/openhouse-overlay/ui.cpp:1723
 msgid "Use SteamVR's Room Setup instead"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1769
+#: apps/openhouse-overlay/ui.cpp:1734
 msgid "Put your controllers on the floor"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1803
+#: apps/openhouse-overlay/ui.cpp:1768
 #, c-format
 msgid "%.0f ms"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1807
+#: apps/openhouse-overlay/ui.cpp:1772
 msgid "Output"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1808
+#: apps/openhouse-overlay/ui.cpp:1773
 msgid "Position smoothing"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1808
-#: apps/openhouse-overlay/ui.cpp:1809
+#: apps/openhouse-overlay/ui.cpp:1773
+#: apps/openhouse-overlay/ui.cpp:1774
 msgid "Higher is steadier, lower reacts faster"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1809
+#: apps/openhouse-overlay/ui.cpp:1774
 msgid "Rotation smoothing"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1810
+#: apps/openhouse-overlay/ui.cpp:1775
 msgid "Acceleration prediction"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1810
+#: apps/openhouse-overlay/ui.cpp:1775
 msgid "Less lag on fast moves"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1811
-msgid "Keep covered trackers"
-msgstr ""
-
-#: apps/openhouse-overlay/ui.cpp:1811
-msgid "A tracker under a blanket stays in place and keeps turning"
-msgstr ""
-
-#: apps/openhouse-overlay/ui.cpp:1812
-msgid "Keep covered controllers"
-msgstr ""
-
-#: apps/openhouse-overlay/ui.cpp:1812
-msgid "A controller under a blanket stays in place and keeps turning"
-msgstr ""
-
-#: apps/openhouse-overlay/ui.cpp:1814
-msgid "Keep them for"
-msgstr ""
-
-#: apps/openhouse-overlay/ui.cpp:1814
-msgid "Longer covers drift more"
-msgstr ""
-
-#: apps/openhouse-overlay/ui.cpp:1814
-#, c-format
-msgid "%.0f s"
-msgstr ""
-
-#: apps/openhouse-overlay/ui.cpp:1817
-msgid "Move covered body"
-msgstr ""
-
-#: apps/openhouse-overlay/ui.cpp:1818
-msgid "A covered chest, waist, knee or foot swings around the joint above it. Needs body roles (Devices page); the waist needs a chest tracker, the chest a headset (a non-lighthouse one under SteamVR only)"
-msgstr ""
-
-#: apps/openhouse-overlay/ui.cpp:1822
-msgid "Move covered arms"
-msgstr ""
-
-#: apps/openhouse-overlay/ui.cpp:1823
-msgid "A covered elbow, wrist or controller swings around the joint above it. Needs body roles (Devices page) and a headset (a non-lighthouse one under SteamVR only), or an elbow tracker for the hand"
-msgstr ""
-
-#: apps/openhouse-overlay/ui.cpp:1828
-msgid "Sizes a covered body's shoulders and arms. Measured when you stand up straight in VR, or taken from Standable"
-msgstr ""
-
-#: apps/openhouse-overlay/ui.cpp:1829
-#, c-format
-msgid "%.0f cm"
-msgstr ""
-
-#: apps/openhouse-overlay/ui.cpp:1832
+#: apps/openhouse-overlay/ui.cpp:1777
 msgid "Hide lost controllers and trackers"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1832
+#: apps/openhouse-overlay/ui.cpp:1777
 msgid "Off keeps them where they were last seen"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1834
+#: apps/openhouse-overlay/ui.cpp:1779
 msgid "Hide after"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1834
+#: apps/openhouse-overlay/ui.cpp:1779
 msgid "Short dropouts don't make them blink out"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1836
+#: apps/openhouse-overlay/ui.cpp:1781
 msgid "Show repeaters in SteamVR"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1836
-#: apps/openhouse-overlay/ui.cpp:1851
+#: apps/openhouse-overlay/ui.cpp:1781
+#: apps/openhouse-overlay/ui.cpp:1796
 msgid "Restart SteamVR after changing it"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1838
+#: apps/openhouse-overlay/ui.cpp:1783
 msgid "Mixed basestations (experimental)"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1842
+#: apps/openhouse-overlay/ui.cpp:1787
 msgid "Controllers use both kinds"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1843
+#: apps/openhouse-overlay/ui.cpp:1788
 msgid "Trackers use both kinds"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1844
+#: apps/openhouse-overlay/ui.cpp:1789
 msgid "Headset times the 2.0 stations"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1844
+#: apps/openhouse-overlay/ui.cpp:1789
 msgid "Fewer blips"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1845
+#: apps/openhouse-overlay/ui.cpp:1790
 msgid "Rotor reference"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1845
+#: apps/openhouse-overlay/ui.cpp:1790
 msgid "The headset measures the 2.0 rotor wobble for the other devices"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1846
+#: apps/openhouse-overlay/ui.cpp:1791
 msgid "1.0 as fallback only"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1846
+#: apps/openhouse-overlay/ui.cpp:1791
 msgid "Use 1.0 light only when 2.0 doesn't see a device well"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1849
+#: apps/openhouse-overlay/ui.cpp:1794
 msgid "Room"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1851
+#: apps/openhouse-overlay/ui.cpp:1796
 msgid "Use SteamVR's rooms"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1853
-#: apps/openhouse-overlay/ui.cpp:1888
+#: apps/openhouse-overlay/ui.cpp:1798
+#: apps/openhouse-overlay/ui.cpp:1833
 msgid "Updates"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1854
+#: apps/openhouse-overlay/ui.cpp:1799
 msgid "Disable openhouse updates"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1885
+#: apps/openhouse-overlay/ui.cpp:1830
 #, c-format
 msgid "Version: v%s"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1887
+#: apps/openhouse-overlay/ui.cpp:1832
 #, c-format
 msgid "Driver: %s"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1889
+#: apps/openhouse-overlay/ui.cpp:1834
 msgid "Disabled (OPENHOUSE_NO_UPDATE_CHECK)"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1890
+#: apps/openhouse-overlay/ui.cpp:1835
 msgid "Off in Settings"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1891
+#: apps/openhouse-overlay/ui.cpp:1836
 msgid "Checking..."
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1892
+#: apps/openhouse-overlay/ui.cpp:1837
 msgid "Couldn't check"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1893
+#: apps/openhouse-overlay/ui.cpp:1838
 #, c-format
 msgid "Update available: %s"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1894
+#: apps/openhouse-overlay/ui.cpp:1839
 #, c-format
 msgid "Can't compare this build with %s"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1898
+#: apps/openhouse-overlay/ui.cpp:1843
 msgid "Check"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1906
+#: apps/openhouse-overlay/ui.cpp:1851
 msgid "Open GitHub Releases"
 msgstr ""
 
-#: apps/openhouse-overlay/ui.cpp:1909
+#: apps/openhouse-overlay/ui.cpp:1854
 msgid "Quit"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1866
+msgid "Chest"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1866
+msgid "Waist"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1867
+msgid "Left elbow"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1867
+msgid "Right elbow"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1868
+msgid "Left hand"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1868
+msgid "Right hand"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1869
+msgid "Left knee"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1869
+msgid "Right knee"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1870
+msgid "Left foot"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1870
+msgid "Right foot"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1880
+#: apps/openhouse-overlay/ui.cpp:1950
+msgid "No role"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1915
+msgid "Tracker estimation on"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1915
+msgid "Tracker estimation off"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1947
+#, c-format
+msgid "Role of %s"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1989
+#, c-format
+msgid "Not used, %s has this role"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1992
+#, c-format
+msgid "Covered, kept for %.0f s more"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:2070
+msgid "Covered trackers are kept"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:2070
+msgid "Turned off"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:2071
+msgid "No trackers connected"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:2072
+msgid "No roles yet, trackers only stay in place"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:2074
+#, c-format
+msgid "%d of %d trackers have a role"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:2075
+msgid "Headset found"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:2076
+msgid "Using your streamed headset"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:2077
+msgid "No headset, the chest, waist and arms won't move"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:2079
+msgid "Knees need a waist tracker to move"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:2081
+msgid "Feet need a knee or waist tracker to move"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:2083
+msgid "Two trackers share a role"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:2085
+#, c-format
+msgid "Height %.0f cm"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:2094
+msgid "Almost ready"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:2094
+msgid "Not ready yet"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:2128
+msgid "Enable to get started"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:2145
+#: apps/openhouse-overlay/ui.cpp:2299
+msgid "Enable"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:2160
+msgid "Disable"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:2168
+msgid "Keeps trackers that lose tracking, like under a blanket, and moves them with your body."
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:2182
+msgid "TRACKERS"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:2183
+msgid "Turn your trackers on to see them here"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:2186
+msgid "Move a tracker to find it, it lights up here."
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:2201
+#: apps/openhouse-overlay/ui.cpp:2209
+msgid "BODY"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:2227
+msgid "OPTIONS"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:2244
+msgid "Move covered body"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:2244
+msgid "A covered chest, waist, knee or foot moves with the joint above it"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:2245
+msgid "Move covered arms"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:2245
+msgid "A covered elbow, hand or controller moves with the joint above it"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:2246
+msgid "Keep covered controllers"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:2246
+msgid "Controllers are kept the same way"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:2249
+msgid "Keep them for"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:2249
+msgid "Longer covers drift more"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:2249
+#, c-format
+msgid "%.0f s"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:2250
+msgid "Sizes your shoulders and arms. It's measured when you stand up straight in VR"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:2251
+#: apps/openhouse-overlay/ui.cpp:2371
+#, c-format
+msgid "%.0f cm"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:2255
+msgid "Run the setup again"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:2276
+msgid "When a tracker loses tracking, like when you're under a blanket or lying on it, openhouse keeps it where it was and keeps turning it with its IMU instead of losing it."
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:2279
+msgid "If you set your tracker roles, covered trackers also move with your body. A covered foot follows your knee, a knee follows your waist and so on."
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:2282
+msgid "What to expect"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:2283
+msgid "It's an estimate, so the longer a tracker is covered, the more it drifts"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:2284
+msgid "Trackers are kept for 2 minutes, you can change it later"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:2285
+msgid "Your chest, waist and arms need a headset. A streamed headset only works on SteamVR"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:2286
+msgid "Once light is back, the tracker slides back to where it really is"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:2343
+#, c-format
+msgid "Step %d of %d"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:2351
+msgid "Pick your tracker roles"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:2354
+msgid "Move a tracker to find it, it lights up in the list. Trackers you leave without a role are still kept, they just don't follow your body."
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:2358
+msgid "No trackers connected. Turn them on and they show up here."
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:2362
+msgid "How tall are you?"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:2365
+msgid "This sizes your shoulders and arms. It doesn't have to be exact."
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:2380
+#, c-format
+msgid "Use the measured %.0f cm"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:2384
+msgid "You're all set"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:2387
+msgid "You can change all of this on the Tracker estimation page later."
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:2403
+msgid "Back"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:2404
+msgid "Skip"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:2410
+msgid "Next"
 msgstr ""
 
 #: apps/openhouse-overlay/views.cpp:410

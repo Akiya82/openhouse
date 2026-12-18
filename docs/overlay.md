@@ -33,9 +33,22 @@ Trackers can also be **named** here (for example _Waist_, _Left foot_): **Rename
 
 **Keep when covered** turns the covered hold off for one device (it's greyed out while its group's **Keep covered** setting is off); a device being held shows _Held (covered), N s_ with the seconds it has left. See [Configuration](configuration.md#settingsjson).
 
-**Body role** picks what a tracker is worn on (chest, waist, an elbow, hand, knee or foot) for **Move covered body** and **Move covered arms**. It's saved by the tracker's serial in `tracker_roles.json`, so it works without SteamVR (Monado, WiVRn) and follows the tracker when you swap one. **Auto** takes SteamVR's tracker role, else Standable's. A role set here for another connected tracker is greyed out; if two have the same role from before, the one connected first keeps it (both at once: the lower serial) and the other says _Not used_.
+The body roles are set on the [Tracker estimation](#tracker-estimation) page.
 
 <img src="../images/overlay-devices.png" alt="Devices" width="720">
+
+### Tracker estimation
+Keeps trackers that lose tracking, like when you're under a blanket or lying on them, and moves them with your body. Click **Enable** to turn it on. It tells you what it does first, then walks you through setting your tracker roles and your height.
+
+- **Trackers**: your connected trackers. Move one and it lights up in the list, so you know which one it is. Pick its role (chest, waist, an elbow, hand, knee or foot) next to it. Roles are saved by the tracker's serial in `tracker_roles.json`, so they follow the tracker when you swap them and they work on SteamVR, Monado and WiVRn. A role another connected tracker has is greyed out
+- **Body**: which joints have a tracker and what's still missing. A tracker lights up on the body when it moves and turns yellow while it's covered
+- **Move covered body**: a covered chest, waist, knee or foot moves with the joint above it
+- **Move covered arms**: a covered elbow, wrist tracker or controller moves with the joint above it
+- **Keep covered controllers**: controllers are kept the same way
+- **Keep them for**: how long a covered device is kept, 2 minutes by default. Longer covers drift more
+- **Your height**: sizes your neck, shoulders and arms. It's measured when you stand up straight in VR
+
+See [Configuration](configuration.md#settingsjson) for how each one works.
 
 ### Base stations
 Where each base station is, how well it's placed (uncertainty), its faults and which devices see it.
@@ -73,12 +86,6 @@ When the view follows SteamVR's Room Setup (under SteamVR, or Monado/WiVRn with 
 
 - **Position / Rotation smoothing**: how long a tracking correction takes to show up, 60 ms by default. Lower means less delay, but small corrections can show up as tiny jumps. 0 turns it off
 - **Acceleration prediction**: helps SteamVR predict where your controllers will be during fast motion. On by default
-- **Keep covered trackers**: a tracker under a blanket stays in place and keeps turning instead of dropping out. Off by default, see [Configuration](configuration.md#settingsjson)
-- **Keep covered controllers**: the same for controllers. Off by default
-- **Keep them for**: how long a covered device is kept, 10 s by default. Longer covers drift more
-- **Move covered body**: a covered chest, waist, knee or foot tracker swings around the joint above it. Needs body roles (Devices page). Off by default
-- **Move covered arms**: a covered elbow, wrist tracker or controller swings around the joint above it. Off by default
-- **Your height**: sizes a covered body's neck, shoulders and arms. Measured when you stand up straight in VR, or taken from Standable
 - **Mixed basestations**: using 1.0 and 2.0 base stations in one room. Experimental and off by default, see [Base stations](basestations.md#mixed-10-and-20-base-stations-experimental)
 - **Use SteamVR's rooms**: keeps openhouse in step with SteamVR's own room files, so Room Setup isn't asked for on every start. See [Configuration](configuration.md#use-steamvrs-rooms)
 

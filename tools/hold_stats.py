@@ -33,7 +33,7 @@ assert m and (m["kind"], m["why"], m["cm"], m["deg"], m["s"]) == ("flew off", "l
 m = END.search("[INFO] LHR-1: covered: hold ended (IMU gap) after 3.0 s, turned 1.0 deg, bias moved 0.00 deg/s, rested 0.0 s (restarts")
 assert m and (m["kind"], m["why"], m["cm"]) == ("covered", "IMU gap", None), m
 assert ROLE.search('{"event":"LHR-1: body role left foot (--role)","level":"info"}').groups() == ("LHR-1", "left foot")
-assert ROLE.search("[INFO] LHR-1: body role waist (SteamVR)").groups() == ("LHR-1", "waist")
+assert ROLE.search("[INFO] LHR-1: body role waist").groups() == ("LHR-1", "waist")
 assert ROLE.search("[INFO] LHR-B: body role left foot unused: LHR-A has it").groups() == ("LHR-B", None)
 assert MOVING.search('{"event":"LHR-1: covered: moving with the leg around LHR-2","t":3}')[1] == "LHR-1"
 assert MOVING.search("[INFO] LHR-1: covered: moving with the body around the neck")[1] == "LHR-1"

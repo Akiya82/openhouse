@@ -154,16 +154,18 @@ A repeater is a second dongle placed somewhere else in the room. It listens to y
 - It doesn't have to be plugged into the PC. You can plug it to the wall or to a powerbank. Put it somewhere away from the dongle, like next to your bed or on the other side of your desk!
 - Repeaters update wirelessly together with their main dongle, see [Updating](#updating)
 
-The LED shows what the repeater is doing (on the Kuroshin and the Valve Index there's no LED):
+The LED shows what the dongle is doing (on the Kuroshin and the Valve Index there's no LED). Dongles with a single color LED show the same patterns in their own color:
 
 | LED | What it means |
 |---|---|
-| On | Helping the main dongle right now |
-| A slow pulse every 2 seconds | Following the main dongle, on standby |
-| Flashing fast | Weak signal to the main dongle, move it closer |
-| A short blink twice a second | Looking for a main dongle |
+| Blue | Main dongle on the PC |
+| Cyan | Main dongle on a charger |
+| Yellow | Repeater, helping the main dongle right now |
+| Yellow, slow pulse every 2 seconds | Repeater on standby |
+| Red, fast pulse | Repeater with a weak signal to the main dongle, move it closer |
+| Purple, pulsing once a second | Repeater looking for a main dongle |
 
-Dongle and repeater LEDs turn off by themselves after a minute when nothing changes, so they don't light up your room all night. They light up again for a minute when a device connects or disconnects or the repeater's state changes, and stay on while pairing
+Dongle and repeater LEDs turn off by themselves after a minute when nothing changes, so they don't light up your room all night. They light up again for a minute when a device connects or disconnects or the repeater's state changes, and stay on while pairing. To keep it on, tick **Keep LED always on** on the dongle manager's Repeater page.
 
 If you don't want a dongle to ever become a repeater (for example two PCs in the same room with their own dongles), click **Disable repeater mode** on the dongle manager's Repeater page. It's saved on the dongle.
 

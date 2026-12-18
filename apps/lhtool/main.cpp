@@ -186,7 +186,7 @@ int Usage() {
           "  lhtool track live [SECONDS] [--db DATABASE.json]\n"
           "  lhtool session IN.lhraw|live [--seconds N] [--rate HZ] [--room ROOM.json] [--realtime] [--disable SERIAL]... [--settings SETTINGS.json] [--steam-db DB.json|-] [--preinit DIR|-]\n"
           "      [--from S] [--to S] [--only SERIAL]... [--trace OUT.jsonl] [--smoothing S] [--no-acceleration] [--mixed-light]\n"
-          "      [--mixed-no-rotor-reference] [--mixed-switch S]... [--hide-light SERIAL:FROM:TO]... [--role SERIAL=TrackerRole_X]...\n"
+          "      [--mixed-no-rotor-reference] [--mixed-switch S]... [--hide-light SERIAL:FROM:TO]... [--role SERIAL=ROLE]...\n"
           "      [--body-height M]\n"
           "      replay window (capture seconds), devices, and every pose at 100 Hz of capture time;\n"
           "      --mixed-light: 1.0 and 2.0 base stations together, as the SteamVR settings switch\n"
@@ -460,12 +460,11 @@ int SessionCommand(int argc, char** argv) {
       const auto b = v.rfind(':'), c = b == std::string::npos ? b : v.rfind(':', b - 1);
       if (c == std::string::npos || c == 0) { fprintf(stderr, "--hide-light takes SERIAL:FROM:TO\n"); return 2; }
       options.replayHideLight.push_back({v.substr(0, c), std::atof(v.substr(c + 1).c_str()), std::atof(v.substr(b + 1).c_str())});
-    } else if (a == "--role" && i + 1 < argc) {  // SERIAL=TrackerRole_LeftFoot, as SteamVR's settings
+    } else if (a == "--role" && i + 1 < argc) {  // SERIAL=left foot, as tracker_roles.json
       const std::string v = argv[++i];
       const auto eq = v.find('=');
-      const lh::BodyRole role = eq == std::string::npos ? lh::BodyRole::None : lh::runtime::SteamVRTrackerRole(v.substr(eq + 1));
-      if (role == lh::BodyRole::None) { fprintf(stderr, "--role takes SERIAL=TrackerRole_Waist/Chest/LeftKnee/RightKnee/LeftFoot/RightFoot/LeftAnkle/RightAnkle/"
-                                                     "LeftElbow/RightElbow/LeftWrist/RightWrist\n"); return 2; }
+      const lh::BodyRole role = eq == std::string::npos ? lh::BodyRole::None : lh::runtime::BodyRoleFromName(v.substr(eq + 1));
+      if (role == lh::BodyRole::None) { fprintf(stderr, "--role takes SERIAL=ROLE: chest, waist, left/right elbow, hand, knee or foot\n"); return 2; }
       roles[v.substr(0, eq)] = role;
     } else if (a == "--body-height" && i + 1 < argc) {
       bodyHeight = std::atof(argv[++i]);
@@ -479,7 +478,7 @@ int SessionCommand(int argc, char** argv) {
     const auto j = nlohmann::json::parse(in, nullptr, false);
     if (j.is_object())
       session->SetHoldCovered(j.value("holdCoveredTrackers", false), j.value("holdCoveredControllers", false),
-                              std::clamp(j.value("holdCoveredSeconds", 10.0), 2.0, 300.0),
+                              std::clamp(j.value("holdCoveredSeconds", 120.0), 2.0, 300.0),
                               j.value("moveCoveredBody", j.value("moveCoveredLegs", false)), j.value("moveCoveredArms", false));
   }
   session->SetBodyRoles(roles);

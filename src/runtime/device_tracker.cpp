@@ -1353,7 +1353,7 @@ void DeviceTracker::UpdateOutput() {
 
 TrackerOutput DeviceTracker::Output() const {
   TrackerOutput out = output_;
-  // VRChat freezes any tracker reported out of range, so with the hold on, coasting shows as tracking.
+  // Games freeze any tracker reported out of range, so with the hold on, coasting shows as tracking.
   if (holdDark_ && out.valid && out.result == TrackingResult::RunningOutOfRange) out.result = TrackingResult::RunningOk;
   return out;
 }
@@ -1374,7 +1374,7 @@ void DeviceTracker::TrackStillness(const ImuSample& s, double dt) {
   const double gyro = (Eigen::Vector3d(s.gyro[0], s.gyro[1], s.gyro[2]) - bias).norm();
   const Eigen::Vector3d a(s.accel[0], s.accel[1], s.accel[2]);
   if (!haveAccelMean_) { accelMean_ = accelSlow_ = a; haveAccelMean_ = true; }
-  // Held (#219): against a 0.5 s mean (as VQF's), with a looser limit. The 20 ms mean's 0.04 m/s/s
+  // Held: against a 0.5 s mean (as VQF's), with a looser limit. The 20 ms mean's 0.04 m/s/s
   // restarted on the accelerometer's noise (5-6% rest under a towel), and a smooth slide sits under it;
   // from the slow mean a 10 cm slide in 1 s shows. The lit hold-still keeps the old check.
   const double kAccel = holding ? 0.08 : 0.04;

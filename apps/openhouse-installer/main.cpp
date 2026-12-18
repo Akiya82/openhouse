@@ -19,6 +19,7 @@
 
 #include "common/crash_log.hpp"
 #include "common/desktop_identity.hpp"
+#include "single_instance.hpp"
 #include "common/ui_fonts.hpp"
 #include "common/ui_sharp_text.hpp"
 #include "common/ui_scale.hpp"
@@ -45,6 +46,8 @@ GLuint UploadRgba(const uint8_t* rgba, int w, int h) {
 }
 
 int Run(const std::string& mode) {
+  SingleInstance single;
+  if (!std::getenv("OPENHOUSE_INSTALLER_SNAPSHOT") && !single.Claim(mode.empty())) return 0;
   if (!glfwInit()) {
 #ifdef _WIN32
     MessageBoxW(nullptr, L"openhouse-installer couldn't open its window.", L"openhouse", MB_ICONERROR);
@@ -56,7 +59,7 @@ int Run(const std::string& mode) {
   constexpr int kBaseW = 1000, kBaseH = 720;
   const char* snapshot = std::getenv("OPENHOUSE_INSTALLER_SNAPSHOT");
   lh::ui::ScaleChoice scaleChoice = lh::ui::LoadScaleChoice();
-  float activeScale = lh::ui::ResolveScale(scaleChoice, kBaseW, kBaseH, nullptr, snapshot != nullptr);
+  float activeScale = lh::ui::ResolveScale(scaleChoice, kBaseW, kBaseH, "OPENHOUSE_INSTALLER_SCALE", snapshot != nullptr);
   lh::ui::DesktopIdentity("openhouse-installer", "openhouse.png", "openhouse installer");   // Wayland: the icon comes from the menu entry of that name
   GLFWwindow* window = lh::ui::CreateFixedAspectWindow(kBaseW, kBaseH, activeScale, "openhouse installer");
   if (!window) { glfwTerminate(); return 1; }
@@ -116,6 +119,12 @@ int Run(const std::string& mode) {
     int frame = 0;
     while (!glfwWindowShouldClose(window) && !ui.QuitRequested()) {
       glfwWaitEventsTimeout(1.0 / 30);  // keeps redrawing for progress bars and device lists
+      if (single.TakeShowRequest()) {   // started again: this window, to the front
+        glfwRestoreWindow(window);
+        glfwShowWindow(window);
+        glfwFocusWindow(window);
+        glfwRequestWindowAttention(window);   // Wayland doesn't let a program take the focus: it flashes instead
+      }
       if (scaleDirty && !snapshot) {
         scaleDirty = false;
         const float nextScale = lh::ui::ResolveScale(scaleChoice, kBaseW, kBaseH, nullptr, false, window);

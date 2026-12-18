@@ -3,6 +3,7 @@
 #include "common/i18n.hpp"
 #include "common/nordic_dfu.hpp"
 #include "common/valve_radio.hpp"
+#include "transport/usb/device_config.hpp"
 #include "transport/usb/hid_list.hpp"
 
 #include <hidapi/hidapi.h>

@@ -435,7 +435,8 @@ if(LH_BUILD_VIEWER)
                    apps/openhouse-installer/system.cpp apps/openhouse-installer/driver_install.cpp
                    apps/openhouse-installer/drives.cpp apps/openhouse-installer/radio.cpp
                    apps/openhouse-installer/device_type.cpp apps/openhouse-installer/self_update.cpp apps/openhouse-installer/shortcuts.cpp
-                   src/common/nordic_dfu.cpp src/common/valve_radio.cpp src/transport/usb/hid_list.cpp)
+                   src/common/nordic_dfu.cpp src/common/valve_radio.cpp src/transport/usb/hid_list.cpp
+                   src/transport/usb/device_config.cpp)
     target_include_directories(openhouse-installer PRIVATE include src apps/openhouse-overlay)
     # The udev rule it installs (Linux), from the one file the Nix package installs too.
     file(READ "${CMAKE_SOURCE_DIR}/cmake/linux/60-openhouse.rules" LH_UDEV_RULES)

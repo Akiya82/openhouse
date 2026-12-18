@@ -205,6 +205,7 @@ class Ui {
   SteamVR steamvr_;
   DriverStatus status_;
   bool askSteamVR_ = false;
+  bool shortcuts_ = true;   // Install makes shortcuts: the last install's choice (WantShortcuts)
   char steamvrInput_[1024] = {};
   std::string steamvrError_;
   std::vector<std::string> running_;

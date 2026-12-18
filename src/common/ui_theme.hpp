@@ -73,6 +73,7 @@ enum class Icon {
   Plug,      // a USB plug on its cable
   Charger,   // a wall charger: prongs, body and a USB port
   Timing,    // a stopwatch: ring, crown, one hand
+  Body,      // a person: head, arms out and legs apart
   Check,     // a tick
   Next       // a right-facing chevron
 };
@@ -298,6 +299,18 @@ inline void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 c, float s, ImU32 col) {
       dl->AddLine(P(0.52f, -0.5f), P(0.66f, -0.64f), col, th);         // side button
       dl->AddLine(o, P(0.3f, -0.22f), col, th);                        // the hand
       dl->AddCircleFilled(o, th * 0.9f, col, 12);
+      break;
+    }
+    case Icon::Body: {
+      const float t = th * 1.1f;
+      dl->AddCircle(P(0, -0.66f), h * 0.2f, col, 20, t);
+      dl->AddLine(P(0, -0.38f), P(0, 0.22f), col, t);                                     // spine
+      dl->PathLineTo(P(-0.72f, -0.02f)); dl->PathLineTo(P(-0.42f, -0.26f)); dl->PathLineTo(P(0.42f, -0.26f));
+      dl->PathLineTo(P(0.72f, -0.02f)); dl->PathStroke(col, 0, t);                         // arms
+      dl->PathLineTo(P(-0.38f, 0.92f)); dl->PathLineTo(P(-0.22f, 0.22f)); dl->PathLineTo(P(0.22f, 0.22f));
+      dl->PathLineTo(P(0.38f, 0.92f)); dl->PathStroke(col, 0, t);                          // hips and legs
+      for (const ImVec2 j : {P(-0.72f, -0.02f), P(0.72f, -0.02f), P(-0.38f, 0.92f), P(0.38f, 0.92f), P(0, -0.08f)})
+        dl->AddCircleFilled(j, t * 1.15f, col, 10);                                          // the joints trackers go on
       break;
     }
     case Icon::Check: {

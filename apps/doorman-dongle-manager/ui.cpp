@@ -1239,7 +1239,7 @@ void Ui::ReceiverOverview(const std::vector<RadioView>& radios) {
   // The synced build's name if any radio runs it (a radio that lost its label may still be on the Index HMD one).
   const auto synced = std::find_if(radios.begin(), radios.end(), [](const RadioView& rv) { return rv.state.NekoSync(); });
   const auto* board = radios.empty() ? nullptr : (synced != radios.end() ? *synced : radios.front()).state.FirmwareBoard();
-  Title(board ? board->display : TR("Multi Receiver"), lh::ui::Icon::Overview);
+  Title(board ? board->display : TR("NekoVR Receiver"), lh::ui::Icon::Overview);
   ReceiverPairBar(radios);
   int joined = 0, paired = 0, n = 0, inStep = 0;
   double kbps = 0, loss = 0;
@@ -2098,7 +2098,7 @@ void Ui::Channels(const DongleState& d) {
   if (ImGui::Checkbox(TR("Split channels four ways (4 channels each instead of 3 shared blocks)"), &channelPolicy_.fourWaySplit))
     ApplyChannelPolicy(channelPolicy_.fourWaySplit ? TR("Four-way channel split on") : TR("Three-way channel split restored"));
   if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip))
-    ImGui::SetTooltip("%s", TR("For a receiver with 4 or more radios carrying devices (a Multi Receiver). Each radio gets 4 "
+    ImGui::SetTooltip("%s", TR("For a receiver with 4 or more radios carrying devices (NekoVR and similar). Each radio gets 4 "
                                "channels of its own, but has no spare to drop when Wi-Fi hits one. Needs dongle firmware 0x003A; "
                                "older dongles keep all 16 channels until updated."));
   if (channelPolicy_.fourWaySplit && d.firmware > 0 && d.firmware < 0x003A)

@@ -642,7 +642,11 @@ void JobLog(const Job& job) {
   for (const auto& line : job.LogLines()) ImGui::BulletText("%s", line.c_str());
 }
 
-void ProgressBar(const Job& job) {
+// A flash in progress, with what not to do meanwhile, big: it's the moment people unplug things.
+void ProgressBar(const Job& job, const char* keep = nullptr) {
+  ImGui::PushFont(nullptr, lh::ui::kTitleSize);
+  ImGui::TextColored(kWarn, "%s", keep ? keep : TR("Don't unplug it until it's done"));
+  ImGui::PopFont();
   const std::string text = job.StatusText();
   ImGui::TextUnformatted(text.empty() ? TR("Working...") : text.c_str());
   char pct[16];
@@ -1205,6 +1209,21 @@ void Ui::SetUpImGui(float k) {
   lh::ui::ApplyTheme(k);
 }
 
+// Shortcuts are asked for: unticked once, later installs (and updates) leave them out too.
+bool WantShortcuts() {
+  std::error_code ec;
+  return !fs::exists(ConfigDirectory() / "installer_no_shortcuts", ec);
+}
+
+void SetWantShortcuts(bool want) {
+  std::error_code ec;
+  const fs::path file = ConfigDirectory() / "installer_no_shortcuts";
+  if (want) { fs::remove(file, ec); return; }
+  fs::create_directories(file.parent_path(), ec);
+  std::ofstream out(file, std::ios::binary);
+  if (out) out << "1\n";
+}
+
 bool SetupDismissed() {
   std::error_code ec;
   return fs::exists(ConfigDirectory() / "installer_setup_done", ec);
@@ -1221,6 +1240,7 @@ void MarkSetupDone() {
 Ui::Ui() {
   steamvr_ = FindSteamVR();
   askSteamVR_ = steamvr_.root.empty();
+  shortcuts_ = WantShortcuts();
   RefreshStatus();
   // Opened with no openhouse installed: the guided setup, until it's finished or skipped once.
   if (!status_.openhouse && !Replaced() && !SetupDismissed()) {
@@ -1274,6 +1294,7 @@ void Ui::RefreshStatus() { status_ = steamvr_.root.empty() ? DriverStatus{} : Re
 void Ui::ShowForTest(const std::string& page) {
   if (page == "kuroshin") { Go(Page::Dongle); dongleBoard_ = 3; dongleStep_ = DongleStep::Detect; }
   else if (page == "dongle") Go(Page::Dongle);
+  else if (page == "install") Go(Page::Install);
   else if (page == "slimevr") { Go(Page::Dongle); dongleStep_ = DongleStep::SlimeVr; }
   else if (page == "others") { Go(Page::Dongle); dongleStep_ = DongleStep::Other; }
   else if (page == "generic840") { Go(Page::Dongle); dongleBoard_ = 5; dongleStep_ = DongleStep::Detect; }
@@ -1978,9 +1999,12 @@ void Ui::InstallPage(bool install) {
     else if (a == 1) ImGui::Text(TR("Updates openhouse %s to v%s"), installed.c_str(), lh::kVersion);
     else if (a == 2) ImGui::Text(TR("openhouse %s is installed. Reinstalls v%s"), installed.c_str(), lh::kVersion);
     else ImGui::Text(TR("Installs openhouse v%s"), lh::kVersion);
-#ifndef _WIN32
-    if (FlatpakSteam(steamvr_.root)) ImGui::TextColored(kWarn, TR("Flatpak Steam isn't fully tested and may cause problems"));
     ImGui::Spacing();
+#ifdef _WIN32
+    ImGui::Checkbox(TR("Add shortcuts to the Start menu and desktop"), &shortcuts_);
+#else
+    ImGui::Checkbox(TR("Add shortcuts to the app menu"), &shortcuts_);
+    if (FlatpakSteam(steamvr_.root)) ImGui::TextColored(kWarn, TR("Flatpak Steam isn't fully tested and may cause problems"));
     // One or the other (or neither): ticking one unticks the other.
     bool envision = monadoCheck_ == MonadoCheck::Envision, systemd = monadoCheck_ == MonadoCheck::Systemd;
     if (ImGui::Checkbox(TR("Update check with Envision"), &envision)) monadoCheck_ = envision ? MonadoCheck::Envision : MonadoCheck::None;
@@ -2024,6 +2048,8 @@ void Ui::StartInstall(bool install) {
   const fs::path root = steamvr_.root;
   InstallOptions options;
   options.monadoCheck = monadoCheck_;
+  options.shortcuts = shortcuts_;
+  if (install) SetWantShortcuts(shortcuts_);
   job_.Start([root, options, install](Job& j) {
     auto log = [&j](const std::string& line) { j.Log(line); };
     if (install) InstallDriver(root, options, log);
@@ -2309,30 +2335,17 @@ void Ui::DoormanMenu() {
     Back(out);
     return;
   }
-  // Then how a dongle is flashed, read before the dongle page (5 s), and the devices after it.
-  Title(TR("Flashing Doorman Dongle"));
-  Notice("##dongle_how", {{TR("How to flash your dongle"), false, true},
-                          {TR("1. Pick your dongle on the next page")},
-                          {TR("2. Plug it in. If it isn't found, put it in DFU mode. The next page shows how")},
-                          {TR("3. openhouse flashes it. Don't unplug it until it says Flashed")},
-                          {TR("4. Then flash your trackers and controllers too, otherwise they won't pair with it")}});
-  ImGui::Dummy(ImVec2(0, fs * 0.6f));
-  const float x0 = ImGui::GetCursorPosX() + std::max(0.f, (ImGui::GetContentRegionAvail().x - std::min(ImGui::GetContentRegionAvail().x, fs * 52)) / 2);
-  static bool read = false;
-  if (!acceptShown_.count(TR("I've read how to flash my dongle"))) read = false;
-  ImGui::SetCursorPosX(x0);
-  Accept(TR("I've read how to flash my dongle"), &read, true);
-  ImGui::SetCursorPosX(x0);
-  ImGui::BeginDisabled(!read);
-  if (GreenButton(TR("Continue"), fs * 12)) Go(Page::Dongle);
-  ImGui::EndDisabled();
-  ImGui::Dummy(ImVec2(0, fs * 1.2f));
-  ImGui::SetCursorPosX(x0);
-  ImGui::TextColored(kMuted, "%s", TR("Not flashing a dongle?"));
-  ImGui::SetCursorPosX(x0);
-  if (GreyButton(TR("Use a Valve Index, NekoVR or Tundra receiver"))) Go(Page::MultiDongleMenu);
-  ImGui::SameLine();
-  if (GreyButton(TR("My dongle is already flashed"))) Go(Page::DevicesGuide);
+  // Then what the dongle is: one big choice, nothing to read. How to flash it is on the page that does it.
+  Title(TR("Doorman Dongle"));
+  ImGui::Dummy(ImVec2(0, fs));
+  Prompt(TR("What do you have?"));
+  switch (Tiles({{Icon::Dongle, TR("Dongle"), TR("Holyiot, Nordic, ProMicro and more")},
+                 {Icon::Headset, TR("Receiver"), TR("Valve Index, NekoVR or Tundra")},
+                 {Icon::Check, TR("Already flashed"), TR("Go to your devices"), Tint::Green}})) {
+    case 0: Go(Page::Dongle); break;
+    case 1: Go(Page::MultiDongleMenu); break;
+    case 2: Go(Page::DevicesGuide); break;
+  }
   Back(out);
 }
 
@@ -2341,28 +2354,16 @@ void Ui::FinishFlashing() {
   else Go(Page::Home);
 }
 
-// After the dongle: how its trackers and controllers are flashed, read first (5 s), then the wired list.
+// After the dongle: its trackers and controllers, flashed (the wired page says how) or already done.
 void Ui::DevicesGuidePage() {
-  const float fs = ImGui::GetFontSize();
-  Title(TR("Flashing devices"));
-  Notice("##devices_how", {{TR("How to flash your trackers and controllers"), false, true},
-                           {TR("They need the Doorman firmware to pair with your Doorman dongle")},
-                           {TR("1. Plug them into this PC with USB cables. You can do several at once")},
-                           {TR("2. Select them on the next page and click Flash. Don't unplug them until it's done")},
-                           {TR("3. Unplug them, turn them on and pair them with SteamVR or the dongle manager")}});
-  ImGui::Dummy(ImVec2(0, fs * 0.6f));
-  const float x0 = ImGui::GetCursorPosX() + std::max(0.f, (ImGui::GetContentRegionAvail().x - std::min(ImGui::GetContentRegionAvail().x, fs * 52)) / 2);
-  static bool read = false;
-  if (!acceptShown_.count(TR("I've read how to flash my devices"))) read = false;
-  ImGui::SetCursorPosX(x0);
-  Accept(TR("I've read how to flash my devices"), &read, true);
-  ImGui::SetCursorPosX(x0);
-  ImGui::BeginDisabled(!read);
-  if (GreenButton(TR("Continue"), fs * 12)) Go(Page::RadioWired);
-  ImGui::EndDisabled();
-  ImGui::Dummy(ImVec2(0, fs * 1.2f));
-  ImGui::SetCursorPosX(x0);
-  if (GreyButton(TR("I already flashed my devices"))) FinishFlashing();   // done with Doorman
+  Title(TR("Trackers and Controllers"));
+  ImGui::Dummy(ImVec2(0, ImGui::GetFontSize()));
+  Prompt(TR("Flash your Trackers and Controllers"));
+  switch (Tiles({{Icon::Wire, TR("Flash devices"), TR("With USB cables"), Tint::None, TR("Recommended")},
+                 {Icon::Check, TR("Already flashed"), TR("Pair them"), Tint::Green}})) {
+    case 0: Go(Page::RadioWired); break;
+    case 1: Go(Page::PairGuide); break;
+  }
   Back(Page::DoormanMenu);
 }
 
@@ -3544,7 +3545,7 @@ void Ui::DonglePage() {
         ImGui::TextColored(kBad, TR("Failed: %s"), job_.Error().c_str());
         if (nekoJob_ && nekoAsk_) {   // no radio said which firmware the receiver came with: the same job, with the answer
           ImGui::Spacing();
-          ImGui::TextUnformatted(TR("Which did this receiver come with? Your order lists it."));
+          ImGui::TextUnformatted(TR("Which did this receiver come with? Your NekoVR order lists it."));
           for (const bool sync : {true, false}) {
             if (BigButton(sync ? NOTR("Valve VR Radio") : NOTR("Index HMD"), ImGui::GetFontSize() * 12)) {
               nekoChosen_ = sync;
@@ -3596,8 +3597,8 @@ void Ui::RadioWiredPage(bool restore) {
     if (job_.Running()) {
       char text[256];
       std::snprintf(text, sizeof text, TR("Device %d of %d"), current_.load(), total_);
-      ImGui::TextColored(kWarn, "%s", text);
-      ProgressBar(job_);
+      ProgressBar(job_, TR("Don't unplug them until it's done"));
+      ImGui::TextColored(kMuted, "%s", text);
       return;
     }
     ImGui::Spacing();
@@ -3616,7 +3617,10 @@ void Ui::RadioWiredPage(bool restore) {
     }
     return;
   }
-  ImGui::TextUnformatted(TR("Plug your devices in with a USB cable and pick the ones to flash"));
+  ImGui::PushFont(nullptr, lh::ui::kTitleSize);
+  ImGui::TextUnformatted(TR("Plug them in with USB cables"));
+  ImGui::PopFont();
+  ImGui::TextColored(kMuted, "%s", TR("Several at once is fine. Tick them and click Flash"));
   if (!RuntimesClosed() || !DeviceAccess()) { Back(back); return; }
   const auto devices = wired_.Value();
   ImGui::Spacing();
@@ -3704,8 +3708,8 @@ void Ui::RadioWirelessPage(bool restore) {
     if (job_.Running()) {
       char text[256];
       std::snprintf(text, sizeof text, TR("Device %d of %d"), current_.load(), total_);
-      ImGui::TextColored(kWarn, "%s", text);
-      ProgressBar(job_);
+      ProgressBar(job_, TR("Keep them on until it's done"));
+      ImGui::TextColored(kMuted, "%s", text);
       return;
     }
     ImGui::Spacing();
@@ -3812,7 +3816,7 @@ void Ui::DongleUpdatePick() {
     ++shown;
     const bool update = std::any_of(radios.begin(), radios.end(), [](const DoormanDongleInfo& d) { return HasUpdate(d); });
     const auto* b = radios.front().Board();
-    const std::string title = std::string(b ? b->display : TR("Multi Receiver")) + "  " +
+    const std::string title = std::string(b ? b->display : TR("NekoVR Receiver")) + "  " +
                               lh::i18n::Fmt(TRN("%d radio", "%d radios", int(radios.size())), int(radios.size()));
     ImGui::PushID(hub.c_str());
     if (TileGrid({{Icon::Dongle, title.c_str(), update ? TR("Update available") : TR("Up to date"), update ? Tint::Yellow : Tint::None}}, 1) == 0) {

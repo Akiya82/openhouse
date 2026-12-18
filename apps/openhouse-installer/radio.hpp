@@ -72,6 +72,7 @@ struct WiredDevice {
   uint16_t pid = 0;
   RadioModel model;
   uint32_t radioVersion = 0;  // not readable over USB: 0
+  bool bootloader = false;    // left in its nRF52 bootloader (28de:2301): no hardware id, so the user picks the type
 };
 std::vector<WiredDevice> FindWiredDevices();
 fs::path WatchmanUpdateTool(const fs::path& steamvr);

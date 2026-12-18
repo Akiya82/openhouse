@@ -1383,6 +1383,8 @@ void Ui::Go(Page page) {
     case Page::RadioWired:
     case Page::RestoreRadio:
       radioStep_ = RadioStep::Choose;
+      stockChoice_.clear();
+      stockModels_ = steamvr_.root.empty() ? std::vector<StockModel>{} : StockModels(steamvr_.root);
       wired_.Start(FindWiredDevices, 2.0);
       break;
     case Page::DongleUpdate: {
@@ -3626,11 +3628,17 @@ void Ui::RadioWiredPage(bool restore) {
   ImGui::Spacing();
   ImGui::BeginChild("wired", ImVec2(0, -DeviceListReserve()), ImGuiChildFlags_Borders);
   if (devices.empty()) ImGui::TextColored(kMuted, TR("Waiting for devices..."));
+  // The stock image: by hardware id, or for one in its bootloader, the type the user picked.
+  const auto stockFor = [this](const WiredDevice& d) -> fs::path {
+    if (!d.bootloader) return StockRadioImage(steamvr_.root, d.model.hwid);
+    const auto c = stockChoice_.find(d.serial);
+    return c != stockChoice_.end() ? stockModels_[size_t(c->second)].image : fs::path();
+  };
   int trackers10 = 0;
   for (const auto& d : devices) {
     trackers10 += d.model.family == RadioFamily::Tracker10;
     const bool supported = d.model.family != RadioFamily::Unsupported;
-    const fs::path image = restore ? StockRadioImage(steamvr_.root, d.model.hwid) : OurRadioImage(d.model.family);
+    const fs::path image = restore ? stockFor(d) : OurRadioImage(d.model.family);
     const bool haveImage = supported && !image.empty();
     const bool allowed = d.model.known;   // an unknown device is never flashed
     if (!allowed) checked_.erase(d.serial);
@@ -3641,8 +3649,19 @@ void Ui::RadioWiredPage(bool restore) {
     if (radio.color) ImGui::PushStyleColor(ImGuiCol_Text, *radio.color);
     if (ImGui::Checkbox(label.c_str(), &on)) { if (on) checked_.insert(d.serial); else checked_.erase(d.serial); }
     if (radio.color) ImGui::PopStyleColor();
-    if (d.model.known && supported) { ImGui::SameLine(); ImGui::TextColored(radio.color ? *radio.color : kMuted, "%s", radio.text.c_str()); }
+    if (d.model.known && supported && !d.bootloader) { ImGui::SameLine(); ImGui::TextColored(radio.color ? *radio.color : kMuted, "%s", radio.text.c_str()); }
     ImGui::EndDisabled();
+    if (d.bootloader && restore) {
+      ImGui::SameLine();
+      const auto c = stockChoice_.find(d.serial);
+      ImGui::SetNextItemWidth(ImGui::GetFontSize() * 14);
+      if (ImGui::BeginCombo(("##type" + d.serial).c_str(), c != stockChoice_.end() ? stockModels_[size_t(c->second)].name.c_str() : TR("Device type..."))) {
+        for (size_t i = 0; i < stockModels_.size(); ++i)
+          if (stockModels_[i].family == RadioFamily::Newer && ImGui::Selectable(stockModels_[i].name.c_str())) stockChoice_[d.serial] = int(i);
+        ImGui::EndCombo();
+      }
+      continue;
+    }
     if (!d.model.known) {
       char usb[16];
       std::snprintf(usb, sizeof usb, "28DE:%04X", d.pid);
@@ -3664,11 +3683,11 @@ void Ui::RadioWiredPage(bool restore) {
     total_ = int(chosen.size());
     current_ = 0;
     const fs::path root = steamvr_.root;
-    job_.Start([this, chosen, root, restore](Job& j) {
+    job_.Start([this, chosen, root, restore, stockFor](Job& j) {
       bool all = true;
       for (const auto& d : chosen) {
         ++current_;
-        const fs::path image = restore ? StockRadioImage(root, d.model.hwid) : OurRadioImage(d.model.family);
+        const fs::path image = restore ? stockFor(d) : OurRadioImage(d.model.family);
         std::string error;
         const bool ok = FlashWired(root, d, image, [&](float f, const std::string& s) { j.Status(f, d.serial + ": " + s); }, &error);
         j.Log(d.model.name + " " + d.serial + (ok ? ": done" : ": failed (" + error + ")"));

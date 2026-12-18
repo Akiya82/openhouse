@@ -38,6 +38,9 @@ constexpr uint16_t kWired2 = 0x2300, kTracker10 = 0x2022, kWand = 0x2012, kWatch
 constexpr uint16_t kWandBootloader = 0x2011;
 constexpr uint32_t kWandHwid = 0x81010500;
 constexpr const char* kWandBootloaderSerial = "(controller in bootloader)";
+// The nRF52 bootloader of the newer devices (Tracker 3.0, Index controller, Tundra...): an update that didn't finish
+// leaves them there, with their serial but no hardware id. SteamVR's updater flashes them there by serial.
+constexpr uint16_t kNrf52Bootloader = 0x2301;
 
 bool HidPresent(uint16_t vid, uint16_t pid) {
   hid_device_info* list = hid_enumerate(vid, pid);
@@ -684,6 +687,16 @@ std::vector<WiredDevice> FindWiredDevices() {
         w.model = ModelFor(kWandHwid);
         out.push_back(w);
       }
+      continue;
+    }
+    if (d->product_id == kNrf52Bootloader) {
+      if (d->interface_number > 0) continue;
+      WiredDevice w;
+      w.serial = Narrow(d->serial_number);
+      w.pid = d->product_id;
+      w.bootloader = true;
+      w.model = RadioModel{0, "In bootloader", RadioFamily::Newer, true};
+      if (!w.serial.empty() && std::none_of(out.begin(), out.end(), [&](const WiredDevice& o) { return o.serial == w.serial; })) out.push_back(w);
       continue;
     }
     if (d->product_id != kWired2 && d->product_id != kTracker10 && d->product_id != kWand) continue;

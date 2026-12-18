@@ -17,13 +17,14 @@ Settings are in `~/.config/lh/` on Linux and `%APPDATA%\lh\` on Windows.
 | `roommap.json` | Delete it to learn the room from scratch. You can delete it while openhouse is running too, it notices and starts learning again right away (same as **Reset room** in openhouse-overlay) |
 | `hostframe.json` | Where your play area is anchored. Delete it to re-anchor |
 | `settings.json` | openhouse's settings, see below |
+| `tracker_roles.json` | Each tracker's body role, see [tracker roles](#tracker-roles) |
 | `language.txt` | The language the apps use (`en`, `tr`, `ja`, `zh-Hans`, `ru`, `ko`). Delete it to go back to your system's language |
 | `preinit/` | Optional device configs, see [preinit](#devices-at-startup-preinit) |
 
 If you used the openhouse page in SteamVR's settings in an older version, your settings there are moved into `settings.json` the first time the new version starts.
 
 ## settings.json
-openhouse-overlay's Settings page changes it for you, but you can also edit it by hand. Smoothing, prediction and the mixed options apply within a second, the rest after a restart.
+openhouse-overlay's Settings page changes it for you, but you can also edit it by hand. Smoothing, prediction, the covered-device options (except the `slideCoveredDevices` and `holdCoveredExcept` lists) and the mixed options apply within a second, the rest after a restart.
 
 ```json
 {
@@ -34,6 +35,12 @@ openhouse-overlay's Settings page changes it for you, but you can also edit it b
   "positionSmoothingMs": 60,
   "rotationSmoothingMs": 60,
   "predictWithAcceleration": true,
+  "holdCoveredTrackers": false,
+  "holdCoveredControllers": false,
+  "holdCoveredSeconds": 10,
+  "moveCoveredBody": false,
+  "moveCoveredArms": false,
+  "holdCoveredExcept": [],
   "useSteamVRRooms": true,
   "showRepeatersInSteamVR": true,
   "ignoreUpdates": false,
@@ -52,11 +59,22 @@ openhouse-overlay's Settings page changes it for you, but you can also edit it b
 | `hideLostDevices` | SteamVR only: hides a controller or tracker that loses tracking. Off keeps it where it was last seen until it's found again. On by default |
 | `lostGraceMs` | With `hideLostDevices` on, waits up to this many ms (0–500, the overlay's "Hide after" slider) before hiding a lost device, so short dropouts don't make it blink out. 0 (hidden at once) by default; 150 covers most dropouts |
 | `predictWithAcceleration` | Helps SteamVR predict where your controllers will be during fast motion. On by default |
+| `holdCoveredTrackers`, `holdCoveredControllers`, `holdCoveredSeconds` | **Keep covered trackers** and **Keep covered controllers** in openhouse-overlay: a tracker (or controller) under a blanket coasts for about 2 s as before, then stays in place and keeps turning with its gyro for up to `holdCoveredSeconds` more (10 by default, 2 to 300), instead of dropping out. A tracker or controller whose light stops fitting its pose (light keeps arriving but none fits for 0.5 s) is held the same way, up to the same limit. Longer covers drift more. With either on, a Doorman device that goes dark on a link that had light isn't made to rejoin until `holdCoveredSeconds` and 30 s have passed, and its dongle is never restarted for it (that would drop the dongle's other devices); one whose link drops and comes back still dark before then is taken for a stuck radio, as before; with both off, it rejoins after 15 s as before. Off by default |
+| `moveCoveredBody` | **Move covered body** in openhouse-overlay, with `holdCoveredTrackers` (the old `moveCoveredLegs` still works): a covered tracker swings around the joint above it as its gyro turns. A chest tracker swings around your neck, which turns with your head (it needs a headset, see below); a waist tracker around a lower back point 60% of the way down from the chest tracker, which turns with it; a knee tracker around the waist tracker; a foot tracker around the knee tracker on that side (or, without one, a knee estimated 54% of the way up to the waist). Its own swing moves it at most 65 cm; the joint above carries it as far as that goes. A foot under its knee tracker instead stays at the height it was covered at, and its leg's length from the knee, however far the knee goes, until the knee is a leg's length above or below that height (then it swings like any other covered tracker), so raising the knee slides the foot in and pointing the foot doesn't move it. The joint above has to be in the light, or covered and moved itself; a foot follows a knee in the light even while the waist is covered. A joint that comes back later is picked up from there, and a jump glides. The roles come from the overlay's **Body role** ([tracker roles](#tracker-roles)), else SteamVR's Manage Trackers, else Standable. With nothing to swing around it is the plain hold. Without a lighthouse headset, the chest needs SteamVR, which gives openhouse the pose of a streamed headset (a Quest through Virtual Desktop, Steam Link or ALVR, lined up with Space Calibrator); Monado and WiVRn don't. Off by default |
+| `moveCoveredArms` | **Move covered arms** in openhouse-overlay, with `holdCoveredTrackers` or `holdCoveredControllers` (each device needs its own group's: trackers **Keep covered trackers**, controllers **Keep covered controllers**): a covered elbow tracker swings around a shoulder hung off your neck, sized by **Your height** (below) (on the chest tracker, turning with it, when there is one in use; else on the head), and a covered wrist tracker or controller around the elbow tracker on that side. A controller with no elbow tracker swings around an elbow estimated about 39 cm behind it (for someone 175 cm tall, scaled by **Your height**), carried like the shoulder. The shoulder and the estimated elbow need a headset (one that isn't lighthouse-tracked under SteamVR only, as for `moveCoveredBody`); a wrist tracker needs an elbow tracker. A controller's hand comes from its role. Off by default |
+| `bodyHeightCm`, `bodyHeightMeasuredCm` | **Your height** in openhouse-overlay (`bodyHeightCm`, 120 to 220 cm), which sizes the neck, shoulders and arms that **Move covered body** and **Move covered arms** use. The height is taken from the first of these that has one: this slider, Standable's User Height, then the height measured standing (`bodyHeightMeasuredCm`), and otherwise 175 cm. The measured height is taken the first time you stand up straight in SteamVR with either setting on, while openhouse-overlay runs and Room Setup is done. After that it is only raised, by 2 cm or more, so a reading taken sitting is corrected by the first real stand, and one that came out too high (on tiptoe, on a step) stays until you set the slider. Remove `bodyHeightCm` to go back to Standable's or the measured height |
+| `holdCoveredExcept` | **Keep when covered** in a device's Actions in openhouse-overlay, off: these devices are lost when covered, as if their group's hold were off. A Doorman one still gets the Doorman wait above (no rejoin until `holdCoveredSeconds` and 30 s have passed, no dongle restart), since a restart would drop the dongle's other devices. Only written once a device is in it |
+| `slideCoveredDevices` | Experimental, not in the overlay: a covered device listed here, with nothing to swing around, also moves on its accelerometer for up to 1.5 s, flat, after it lay still for 4 s or more (at most 0.3 m at a time and 0.5 m from where it was covered). Empty by default |
 | `useSteamVRRooms` | See [below](#use-steamvrs-rooms). On by default |
 | `showRepeatersInSteamVR` | Lists Doorman repeaters in SteamVR's device list, for their status. On by default. Restart SteamVR after changing it |
 | `ignoreUpdates` | Off by default. On: no check for new openhouse releases. Doorman dongle and device firmware still updates, since it has to match the driver |
 | `baseStations` | Turning base stations on and off over Bluetooth: `manage` turns it on, `autoPower` turns them on and off with SteamVR/Monado, `sleep` is `standby` or `off` for 2.0 base stations. See [Base stations](basestations.md#turning-base-stations-on-and-off) |
 | `mixedLight` | Mixed 1.0 and 2.0 base stations, off by default. `"mixedLight": true` is enough to turn it on. See [Base stations](basestations.md#mixed-10-and-20-base-stations-experimental) |
+
+## Tracker roles
+`tracker_roles.json` holds the body role of each tracker for **Move covered body** and **Move covered arms**, set with **Body role** on the overlay's Devices page: `{"LHR-XXXXXXXX": "left foot"}`. The roles are `chest`, `waist`, `left elbow`, `right elbow`, `left hand`, `right hand`, `left knee`, `right knee`, `left foot` and `right foot`; an unknown one is ignored. It's kept by serial, so a role follows its tracker when you swap one. It works under SteamVR, Monado and WiVRn. A tracker with none here takes SteamVR's role (Manage Trackers), else Standable's.
+
+If two connected trackers have the same role, the one connected first keeps it (both at once: the lower serial) and the other is held without swinging (the overlay says which tracker has it). A role from this file beats one from SteamVR or Standable.
 
 ## Use SteamVR's rooms
 `useSteamVRRooms` (**Use SteamVR's rooms** in openhouse-overlay, SteamVR only) keeps openhouse in step with SteamVR's own room files, so Room Setup isn't asked for on every start.

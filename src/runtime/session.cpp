@@ -24,6 +24,7 @@
 #include "common/doorman_channel_settings.hpp"
 #include "device_role.hpp"
 #include "device_tracker.hpp"
+#include "covered_legs.hpp"
 #include "index_input.hpp"
 #include "lh/angles.hpp"
 #include "lh/input_sink.hpp"
@@ -373,6 +374,17 @@ class SessionImpl final : public Session, public InputSinkBase {
     };
     std::map<int, Scouted> scouted;
     bool scoutCovered = false;  // ScoutCovers, as last logged
+    // MoveCoveredBody: the held pose and the pivot when the pivot was picked up (the hold's start, or
+    // later if its reference was covered then), the device it follows (its pose then: the head point for the
+    // headset), and the role it was picked up for.
+    // bodyStart is set with bodyPivot0 and only read while bodyPivot0 is.
+    Eigen::Isometry3d bodyStart = Eigen::Isometry3d::Identity();
+    std::optional<Eigen::Vector3d> bodyPivot0;
+    Eigen::Isometry3d bodyRef0 = Eigen::Isometry3d::Identity();
+    std::string bodyRef;
+    BodyRole bodyRole = BodyRole::None;
+    BodyRole handLogged = BodyRole::None;  // a controller's hand role, as last logged
+    double legLength = 0;  // a foot under its knee tracker: the knee to the foot at its covered height (CoveredFootOnFloor)
     // UpdateLh1Keyframes: as last set on the tracker, and when to look again.
     bool lh1Keyframes = true;
     bool multiLayout = false;   // what this device's source last said of the multi-station round
@@ -430,6 +442,23 @@ class SessionImpl final : public Session, public InputSinkBase {
   std::set<std::string> scaleRoots_;
   void SaveSettings();
   void SetOutputTuning(double positionSmoothing, double rotationSmoothing, bool reportAcceleration) override;
+  void SetHoldCovered(bool trackers, bool controllers, double seconds, bool body, bool arms) override;
+  void SetDeviceHoldCovered(const std::string& serial, bool hold) override;
+  // No mutex_: the USB reader asks on every pump while a device is dark, and waiting drops HID reports.
+  double CoveredHoldSeconds() const override { return coveredHoldSeconds_; }
+  void SetBodyRoles(const std::map<std::string, BodyRole>& roles) override {
+    std::lock_guard lock(mutex_);
+    bodyRoles_ = roles;
+  }
+  void SetHostHead(const std::optional<Pose>& worldFromHead) override {
+    std::lock_guard lock(mutex_);
+    hostHead_ = worldFromHead ? std::optional(IsometryFromPose(*worldFromHead)) : std::nullopt;
+  }
+  void SetBodyHeight(double metres) override {
+    std::lock_guard lock(mutex_);
+    bodyScale_ = metres > 0 ? metres / 1.75 : 1;
+  }
+  void MoveCoveredBody(Device& d);
   void SetMixedLight(const MixedLightOptions& options) override;
   MixedLightOptions MixedLight() const override {
     std::lock_guard lock(mutex_);
@@ -478,6 +507,21 @@ class SessionImpl final : public Session, public InputSinkBase {
   std::set<std::string> disableImuDevices_;
   double smoothPosition_ = DeviceTracker::kDefaultSmoothing, smoothRotation_ = DeviceTracker::kDefaultSmoothing;
   bool reportAcceleration_ = true;
+  bool holdCoveredTrackers_ = false, holdCoveredControllers_ = false;  // SetHoldCovered
+  std::set<std::string> holdCoveredExcept_;  // settings.json: these aren't (SetDeviceHoldCovered)
+  double holdCoveredSeconds_ = 10;
+  std::atomic<double> coveredHoldSeconds_{0};  // holdCoveredSeconds_ with any hold on, else 0 (CoveredHoldSeconds)
+  std::set<std::string> slideCoveredDevices_;  // settings.json: these slide on the accelerometer while held (DeviceTracker)
+  void ApplyHold(Device& d) const {
+    const DeviceRole role = d.info.role;
+    const bool hold = ((role == DeviceRole::Tracker && holdCoveredTrackers_) || (role == DeviceRole::Controller && holdCoveredControllers_)) &&
+                      !holdCoveredExcept_.count(d.info.serial);
+    d.tracker->SetHoldDark(hold, holdCoveredSeconds_, slideCoveredDevices_.count(d.info.serial) > 0);
+  }
+  bool moveCoveredBody_ = false, moveCoveredArms_ = false;  // SetHoldCovered
+  std::map<std::string, BodyRole> bodyRoles_;  // SetBodyRoles
+  double bodyScale_ = 1;  // SetBodyHeight, against 1.75 m
+  std::optional<Eigen::Isometry3d> hostHead_;  // SetHostHead: a headset that isn't ours
   std::map<std::string, std::string> roles_;  // settings.json "roles": serial -> tracked_controller_role
   bool persist_ = false;
   MixedLightOptions mixed_;  // SetMixedLight
@@ -495,6 +539,12 @@ class SessionImpl final : public Session, public InputSinkBase {
   double lastSave_ = 0;
   std::atomic<bool> running_{false}, finished_{false}, stop_{false};
   std::atomic<bool> warming_{false};  // replay: before the window
+  double captureStart_ = -1;          // replay: the capture's first host time
+  bool LightHidden(const Device& d) const {  // SessionOptions::replayHideLight
+    for (const auto& h : options_.replayHideLight)
+      if (captureStart_ >= 0 && h.serial == d.info.serial && now_ - captureStart_ >= h.from && now_ - captureStart_ < h.to) return true;
+    return false;
+  }
   std::thread replay_;
   // Room solver.
   KeyframeStore keyframes_;
@@ -684,7 +734,7 @@ void SessionImpl::ReplayMain() {
     finished_ = true;
     return;
   }
-  double firstHost = 0, wallStart = 0, captureStart = -1;
+  double firstHost = 0, wallStart = 0;
   bool first = true;
   std::set<uint16_t> skipped;  // endpoints of devices outside replayOnly
   std::FILE* trace = options_.replayTracePath.empty() ? nullptr : std::fopen(options_.replayTracePath.c_str(), "w");
@@ -697,8 +747,8 @@ void SessionImpl::ReplayMain() {
                  },
                  [&](const usb::RawReport& r) {
                    if (stop_) return;
-                   if (captureStart < 0 && r.hostTime > 0) captureStart = r.hostTime;  // header-time reports carry 0
-                   const double at = captureStart < 0 ? 0 : r.hostTime - captureStart;
+                   if (captureStart_ < 0 && r.hostTime > 0) captureStart_ = r.hostTime;  // header-time reports carry 0
+                   const double at = captureStart_ < 0 ? 0 : r.hostTime - captureStart_;
                    if (skipped.count(r.ep)) return;
                    // Before the window: decoded (attach, protocol negotiation, clock), but
                    // no IMU or light reaches the trackers.
@@ -859,6 +909,7 @@ bool SessionImpl::SetUpDevice(const DeviceId& id, const std::string& config) {
     d.tracker->SetReportAcceleration(reportAcceleration_);
     d.tracker->SetHoldStill(d.info.role != DeviceRole::Hmd);  // a still head must not freeze the view
     d.tracker->SetImpactStops(d.info.role == DeviceRole::Tracker);
+    ApplyHold(d);
     if (disableImuDevices_.count(id)) {
       d.tracker->SetImuDisabled(true);
       Emit(SessionEventType::Log, id, id + ": IMU disabled (optical-only mode via disableImuDevices)", LogLevel::Info);
@@ -1213,6 +1264,7 @@ void SessionImpl::OnLightPulse(const DeviceId& id, const LightPulse& pulse) {
   auto found = devices_.find(id);
   if (found == devices_.end() || !found->second.tracker) return;
   Touch(found->second, pulse.time);
+  if (LightHidden(found->second)) return;
   if (pulse.width >= 56e-6 && pulse.width <= 140e-6) found->second.lastGoodLight = now_;  // a sync flash
   found->second.lastPulse = now_;
   found->second.lastPulseDeviceTime = pulse.time;
@@ -1232,6 +1284,7 @@ void SessionImpl::OnLh2BeamWord(const DeviceId& id, const Lh2BeamWord& word) {
   auto found = devices_.find(id);
   if (found == devices_.end() || !found->second.tracker) return;
   Touch(found->second, word.time);
+  if (LightHidden(found->second)) return;
   found->second.lastGoodLight = now_;
   found->second.lastBeam = lastLh2Light_ = now_;
   found->second.lastBeamDeviceTime = word.time;
@@ -1263,6 +1316,7 @@ void SessionImpl::OnLh2SensorWord(const DeviceId& id, const Lh2SensorWord& word)
   auto found = devices_.find(id);
   if (found == devices_.end() || !found->second.tracker) return;
   Touch(found->second, word.time);
+  if (LightHidden(found->second)) return;
   found->second.tracker->OnLh2SensorWord(word);
 }
 
@@ -1316,6 +1370,7 @@ void SessionImpl::Process(const DeviceId& id, Device& d) {
   for (const auto& [config, dynamic] : decoded) ObserveBaseConfig(id, config, dynamic);
   room_.SetClock(now_);
   d.tracker->Process();
+  MoveCoveredBody(d);
   ShareMultiLayout(id, d);
   TakeKeyframes(d);
   TakeContradictions(id, d);
@@ -1327,6 +1382,117 @@ void SessionImpl::Process(const DeviceId& id, Device& d) {
     d.lastState = out.state;
   }
   MaybeSave();
+}
+
+// A covered device swings around the joint above it (CoveredPivotChoice): its pivot is picked up when the hold
+// starts (or late, when it becomes usable) and carried by its reference device from then on. No pivot: the plain hold.
+void SessionImpl::MoveCoveredBody(Device& d) {
+  // shortcut: the head point, neck and forearm lengths are adult guesses at 1.75 m (the chest shoulder's were set from
+  // one user's recording), scaled by the body height (SetBodyHeight; not the head point, since head size barely tracks
+  // height); fit them per session if other users' recordings disagree.
+  constexpr double kHeadPointBack = 0.10, kNeck = 0.10, kLowerBack = 0.6, kKneeUp = 0.54, kForearm = 0.39;
+  const double s = bodyScale_;
+  BodyRole role = BodyRole::None;
+  if (const auto it = bodyRoles_.find(d.info.serial); it != bodyRoles_.end()) role = it->second;
+  else if (d.info.role == DeviceRole::Controller && moveCoveredArms_) {  // its controller role (any frontend)
+    role = d.info.controllerRole == "left_hand" ? BodyRole::LeftHand : d.info.controllerRole == "right_hand" ? BodyRole::RightHand : role;
+    if (role != BodyRole::None && role != d.handLogged)
+      Emit(SessionEventType::Log, d.info.serial, d.info.serial + ": body role " + BodyRoleName(role) + " (controller)");
+    d.handLogged = role;
+  }
+  const auto hold = (ArmRole(role) ? moveCoveredArms_ : moveCoveredBody_) ? d.tracker->CoveredHold() : std::nullopt;
+  if (!hold || role == BodyRole::None) {
+    d.bodyPivot0.reset();
+    return;
+  }
+  // A detached, silent or disabled device never runs Process again, so its last output stays valid.
+  const auto live = [&](const DeviceId& id, const Device& o) {
+    return o.tracker && o.tracker->Output().valid && o.attached && now_ - o.lastData < 1.0 && Enabled(id);
+  };
+  Device* head = nullptr;
+  const auto find = [&](BodyRole want) -> Device* {
+    for (auto& [other, o] : devices_) {
+      const auto it = bodyRoles_.find(o.info.serial);
+      if (it != bodyRoles_.end() && it->second == want && live(other, o)) return &o;
+    }
+    return nullptr;
+  };
+  for (auto& [other, o] : devices_)
+    if (o.info.role == DeviceRole::Hmd && live(other, o)) head = &o;
+  // Our headset, else the host's (SetHostHead: a Quest under SteamVR, say), with no device of ours behind it.
+  const std::optional<Eigen::Isometry3d> headPose =
+      head ? std::optional<Eigen::Isometry3d>(head->tracker->Output().worldFromImu * head->imuFromHead) : hostHead_;
+  const auto candidate = [](const Device* o) {
+    return o ? PivotCandidate{true, bool(o->tracker->CoveredHold()), bool(o->bodyPivot0)} : PivotCandidate{};
+  };
+  const bool left = LeftRole(role);
+  Device* chest = find(BodyRole::Chest);
+  Device* waist = find(BodyRole::Waist);
+  Device* knee = find(left ? BodyRole::LeftKnee : BodyRole::RightKnee);
+  Device* elbow = find(left ? BodyRole::LeftElbow : BodyRole::RightElbow);
+  const CoveredPivot pivot = CoveredPivotChoice(
+      role, {PivotCandidate{bool(headPose), false, false}, candidate(chest), candidate(waist), candidate(knee), candidate(elbow)}, d.info.role == DeviceRole::Controller);
+  using P = CoveredPivot;
+  Device* ref = nullptr;
+  switch (pivot) {
+    case P::None: break;
+    case P::Head: case P::HeadShoulder: case P::HeadElbow: ref = head; break;
+    case P::LowerBack: case P::ChestShoulder: case P::ChestElbow: ref = chest; break;
+    case P::Waist: case P::EstimatedKnee: ref = waist; break;
+    case P::Knee: ref = knee; break;
+    case P::Elbow: ref = elbow; break;
+  }
+  const bool headRef = pivot == P::Head || pivot == P::HeadShoulder || pivot == P::HeadElbow;
+  const bool none = headRef ? !headPose : !ref;
+  const std::string refName = none ? std::string() : headRef ? (head ? head->info.serial : "headset") : ref->info.serial;
+  // A new reference or role is a new pickup: together they decide the pivot's kind and side (the headset and the chest
+  // tracker each carry several).
+  if (none || d.bodyRef != refName || d.bodyRole != role) d.bodyPivot0.reset();
+  if (none) return;
+  // The headset carries its pivots on a point in the head, not its IMU, which a head turn swings 14 cm.
+  const auto headPoint = [&] { return *headPose * Eigen::Translation3d(0, 0, kHeadPointBack); };
+  // A chest swings around the neck, at the neck base under the head point.
+  const auto refPose = [&]() -> Eigen::Isometry3d {
+    if (headRef) return pivot == P::Head ? headPoint() * Eigen::Translation3d(0, -kNeck * s, 0) : headPoint();
+    return ref->tracker->Output().worldFromImu;
+  };
+  const Eigen::Isometry3d& now = hold->second;
+  if (!d.bodyPivot0) {
+    d.bodyStart = now;  // a late pickup starts from here, not the hold's start, so the body doesn't jump
+    d.bodyRef = refName;
+    d.bodyRole = role;
+    d.bodyRef0 = refPose();
+    const Eigen::Vector3d r0 = d.bodyRef0.translation(), self = now.translation();
+    const char* estimated = nullptr;
+    switch (pivot) {
+      case P::LowerBack: d.bodyPivot0 = r0 + kLowerBack * (self - r0), estimated = "lower back"; break;
+      case P::EstimatedKnee: d.bodyPivot0 = self + kKneeUp * (r0 - self), estimated = "knee"; break;
+      case P::ChestShoulder: case P::HeadShoulder: {
+        // Chest frame (its mounting face points along its head -z, as a headset's view does) when the chest is
+        // usable, else the head's: a held chest nothing moves has a stale pose.
+        const Eigen::Isometry3d hp = headPoint();
+        const Eigen::Vector3d neckBase = hp * Eigen::Vector3d(0, -kNeck * s, 0);
+        const Eigen::Isometry3d f = pivot == P::ChestShoulder ? chest->tracker->Output().worldFromImu * chest->imuFromHead : hp;
+        d.bodyPivot0 = ShoulderPoint(neckBase, pivot == P::ChestShoulder ? Eigen::Vector3d(f.translation() - neckBase) : Eigen::Vector3d(-f.linear().col(1)),
+                                     -f.linear().col(2), left, s, pivot == P::ChestShoulder ? kChestShoulder : kHeadShoulder);
+        estimated = "shoulder";
+        break;
+      }
+      case P::ChestElbow: case P::HeadElbow: d.bodyPivot0 = now * d.imuFromHead * Eigen::Vector3d(0, 0, kForearm * s), estimated = "elbow"; break;
+      default: d.bodyPivot0 = r0;
+    }
+    // lowered to the covered height: an estimated swing before a late pickup may have lifted it
+    d.legLength = (r0 - Eigen::Vector3d(self.x(), hold->first.translation().y(), self.z())).norm();
+    Emit(SessionEventType::Log, d.info.serial, d.info.serial + ": covered: moving with the body around " +
+         (pivot == P::Head ? std::string("the neck") : estimated ? std::string("an estimated ") + estimated : d.bodyRef));
+  }
+  const Eigen::Isometry3d refNow = refPose();
+  const Eigen::Vector3d pivotNow = CarriedPoint(*d.bodyPivot0, d.bodyRef0, refNow, !headRef && ref == chest);
+  const Eigen::Vector3d p = CoveredLegPosition(d.bodyStart.translation(), *d.bodyPivot0, pivotNow, d.bodyStart.linear(), now.linear());
+  if (pivot != P::Knee) return d.tracker->MoveHeld(p);
+  // unclamped: the clamped direction lags past ~72 deg of shin turn and flips past ~90 deg
+  const Eigen::Vector3d swing = CoveredLegPosition(d.bodyStart.translation(), *d.bodyPivot0, pivotNow, d.bodyStart.linear(), now.linear(), INFINITY);
+  d.tracker->MoveHeld(CoveredFootOnFloor(swing, p, refNow.translation(), hold->first.translation().y(), d.legLength));
 }
 
 void SessionImpl::ObserveBaseConfig(const DeviceId& id, const BaseConfig& config, const BaseDynamicState& dynamic) {
@@ -1798,6 +1964,7 @@ DevicePose SessionImpl::MakePose(const Device& d) const {
   pose.primaryBase = out.primary;
   pose.bases = out.bases;
   pose.coverage = out.coverage;
+  pose.holdLeft = out.holdLeft;
   pose.updates = out.updates;
   pose.filterPosition = {out.filterPosition.x(), out.filterPosition.y(), out.filterPosition.z()};
   pose.filterTime = d.haveClock ? HostTime(d, out.filterTime) : now_;
@@ -1820,6 +1987,7 @@ SessionSnapshot SessionImpl::Snapshot() const {
     s.info.connected = d.preinitConnected || (d.attached && now_ - d.lastData < 1.0);
     s.info.enabled = Enabled(id);
     s.info.imuDisabled = disableImuDevices_.count(id) > 0;
+    s.info.holdCovered = !holdCoveredExcept_.count(id);
     s.pose = MakePose(d);
     if (!s.info.connected || !s.info.enabled || d.preinitConnected) {
       s.pose.state = TrackingState::Disconnected;
@@ -2001,6 +2169,8 @@ void SessionImpl::LoadSettings() {
     }
     for (const auto& serial : j.value("disabledDevices", std::vector<std::string>{})) disabled_.insert(serial);
     for (const auto& serial : j.value("disableImuDevices", std::vector<std::string>{})) disableImuDevices_.insert(serial);
+    for (const auto& serial : j.value("slideCoveredDevices", std::vector<std::string>{})) slideCoveredDevices_.insert(serial);
+    for (const auto& serial : j.value("holdCoveredExcept", std::vector<std::string>{})) holdCoveredExcept_.insert(serial);
     if (j.contains("mixedLight")) {
       // 1.0 and 2.0 base stations together: true/false, or
       // {"enabled": true, "controllers": true, "trackers": true, "scout": true, "preferLh2": false,
@@ -2041,6 +2211,18 @@ void SessionImpl::LoadSettings() {
   } catch (const std::exception& e) {
     Emit(SessionEventType::Log, "", "settings " + settingsPath_ + ": " + e.what());
   }
+}
+
+void SessionImpl::SetHoldCovered(bool trackers, bool controllers, double seconds, bool body, bool arms) {
+  std::lock_guard lock(mutex_);
+  moveCoveredBody_ = body;
+  moveCoveredArms_ = arms;
+  holdCoveredTrackers_ = trackers;
+  holdCoveredControllers_ = controllers;
+  holdCoveredSeconds_ = seconds;
+  coveredHoldSeconds_ = trackers || controllers ? seconds : 0;
+  for (auto& [id, d] : devices_)
+    if (d.tracker) ApplyHold(d);
 }
 
 void SessionImpl::SetOutputTuning(double positionSmoothing, double rotationSmoothing, bool reportAcceleration) {
@@ -2171,6 +2353,8 @@ void SessionImpl::SaveSettings() {
     j["disabledDevices"] = std::vector<std::string>(disabled_.begin(), disabled_.end());
     if (!disableImuDevices_.empty() || j.contains("disableImuDevices"))
       j["disableImuDevices"] = std::vector<std::string>(disableImuDevices_.begin(), disableImuDevices_.end());
+    if (!holdCoveredExcept_.empty() || j.contains("holdCoveredExcept"))
+      j["holdCoveredExcept"] = std::vector<std::string>(holdCoveredExcept_.begin(), holdCoveredExcept_.end());
     const std::filesystem::path target(settingsPath_);
     if (target.has_parent_path()) std::filesystem::create_directories(target.parent_path());
     const std::string temp = settingsPath_ + ".tmp";
@@ -2202,6 +2386,16 @@ void SessionImpl::SetDeviceImuDisabled(const std::string& serial, bool disabled)
   SaveSettings();
 }
 
+void SessionImpl::SetDeviceHoldCovered(const std::string& serial, bool hold) {
+  std::lock_guard lock(mutex_);
+  if (!holdCoveredExcept_.count(serial) == hold) return;
+  if (hold) holdCoveredExcept_.erase(serial);
+  else holdCoveredExcept_.insert(serial);
+  if (auto found = devices_.find(serial); found != devices_.end() && found->second.tracker) ApplyHold(found->second);
+  Emit(SessionEventType::Log, serial, serial + (hold ? ": kept when covered" : ": not kept when covered"), LogLevel::Info);
+  SaveSettings();
+}
+
 void SessionImpl::SetDeviceEnabled(const std::string& serial, bool enabled) {
   std::lock_guard lock(mutex_);
   if (Enabled(serial) == enabled) return;
@@ -2220,6 +2414,7 @@ void SessionImpl::SetDeviceEnabled(const std::string& serial, bool enabled) {
       d.tracker->SetSmoothing(smoothPosition_, smoothRotation_);
       d.tracker->SetReportAcceleration(reportAcceleration_);
       d.tracker->SetHoldStill(d.info.role != DeviceRole::Hmd);  // a still head must not freeze the view
+      ApplyHold(d);
       if (disableImuDevices_.count(serial)) {
         d.tracker->SetImuDisabled(true);
         Emit(SessionEventType::Log, serial, serial + ": IMU disabled (optical-only mode via disableImuDevices)", LogLevel::Info);
@@ -2262,6 +2457,7 @@ void SessionImpl::ResetRoomLocked(const std::string& why) {
     d.tracker->SetSmoothing(smoothPosition_, smoothRotation_);
     d.tracker->SetReportAcceleration(reportAcceleration_);
     d.tracker->SetHoldStill(d.info.role != DeviceRole::Hmd);  // a still head must not freeze the view
+    ApplyHold(d);
     if (disableImuDevices_.count(id)) {
       d.tracker->SetImuDisabled(true);
       Emit(SessionEventType::Log, id, id + ": IMU disabled (optical-only mode via disableImuDevices)", LogLevel::Info);

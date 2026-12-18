@@ -18,6 +18,7 @@
 #include <set>
 
 #include "common/nordic_dfu.hpp"
+#include "common/standing_height.hpp"
 #include "common/tracker_names.hpp"
 #include "common/ui_fonts.hpp"
 #include "common/ui_scale.hpp"
@@ -89,9 +90,10 @@ ImVec4 DeviceColor(const Device& d) {
   return kBad;
 }
 
-const char* DeviceStateText(const Device& d) {
+std::string DeviceStateText(const Device& d) {
   if (!d.connected) return TR("Off");
   if (!d.enabled) return TR("Disabled");
+  if (d.holdLeft > 0) return lh::i18n::Fmt(TR("Held (covered), %.0f s"), d.holdLeft);
   if (d.state == "tracking") return TR("Tracking");
   if (d.state == "coasting") return TR("Coasting");
   if (d.state == "lost") return TR("Lost");
@@ -179,6 +181,27 @@ json Settings(const State& s) {
   json j = json::parse(s.settingsJson, nullptr, false);
   return j.is_object() ? j : json::object();
 }
+
+// The headset's eye height above SteamVR's Room Setup floor and its up axis's vertical component, when a covered body
+// uses a height, the room is trusted (200-202 aren't) and the headset is worn (a proximity sensor, or recent motion);
+// else {0, 0}.
+std::pair<double, double> WornHeadset(const json& st) {
+  auto* sys = vr::VRSystem();
+  auto* ch = vr::VRChaperone();
+  if (!sys || !ch || !(st.value("moveCoveredBody", false) || st.value("moveCoveredArms", false)) || !st.contains("bodyHeightMeasuredCm"))
+    return {0, 0};
+  const auto c = ch->GetCalibrationState();
+  if (c >= vr::ChaperoneCalibrationState_Error && c < vr::ChaperoneCalibrationState_Error_PlayAreaInvalid) return {0, 0};
+  const auto lvl = sys->GetTrackedDeviceActivityLevel(vr::k_unTrackedDeviceIndex_Hmd);
+  if (lvl != vr::k_EDeviceActivityLevel_UserInteraction &&
+      (lvl != vr::k_EDeviceActivityLevel_UserInteraction_Timeout ||
+       sys->GetBoolTrackedDeviceProperty(vr::k_unTrackedDeviceIndex_Hmd, vr::Prop_ContainsProximitySensor_Bool)))
+    return {0, 0};
+  vr::TrackedDevicePose_t pose{};
+  sys->GetDeviceToAbsoluteTrackingPose(vr::TrackingUniverseStanding, 0, &pose, 1);
+  if (!pose.bPoseIsValid || pose.eTrackingResult != vr::TrackingResult_Running_OK) return {0, 0};
+  return {pose.mDeviceToAbsoluteTracking.m[1][3], pose.mDeviceToAbsoluteTracking.m[1][1]};
+}
 }  // namespace
 
 Ui::Ui(int port) : client_(port) {
@@ -254,6 +277,22 @@ void Ui::Poll(double now) {
     if (it != pending_.end()) pending_.erase(it);
     if (r.ok) Toast(what);
     else Toast(r.error.empty() ? lh::i18n::Fmt(TR("%s failed"), what.c_str()) : lh::i18n::Fmt(TR("%s failed: %s"), what.c_str(), r.error.c_str()), true);
+  }
+  if (inVR_) {
+    // The covered body's height, measured standing: the worn headset's eye height, upright and still. The driver
+    // publishes bodyHeightMeasuredCm, so an older one (which would refuse it) is never sent it.
+    // shortcut: raise-only, so a high reading (tiptoe, a step, kneeling on a bed, a raised playspace offset) stays
+    // until the slider fixes it; require two matching stands if users report it.
+    static lh::StandingHeight standing;
+    const json st = Settings(client_.Current());
+    const auto [eye, up] = WornHeadset(st);
+    if (const double e = standing.Add(now, eye, up); e > 0) {
+      const double cm = e / 0.936 * 100;  // the usual eye height to stature ratio
+      if (cm >= 145 && cm <= 220 && cm >= st.value("bodyHeightMeasuredCm", 0.0) + 2) {
+        Send(json{{"cmd", "set"}, {"key", "bodyHeightMeasuredCm"}, {"value", std::lround(cm)}}.dump(), TR("Your height"));
+        standing.Add(now, 0, 0);  // the next needs another 2 s still, by when the driver has republished it
+      }
+    }
   }
 }
 
@@ -613,7 +652,7 @@ void Ui::Overview() {
         page_ = Page::Devices;
       }
       ImGui::TableNextColumn(); ImGui::TextUnformatted(d.serial.c_str());
-      ImGui::TableNextColumn(); ImGui::TextColored(DeviceColor(d), "%s", DeviceStateText(d));
+      ImGui::TableNextColumn(); ImGui::TextColored(DeviceColor(d), "%s", DeviceStateText(d).c_str());
       ImGui::TableNextColumn();
       if (d.battery) {
         char text[24];
@@ -728,7 +767,7 @@ void Ui::Devices() {
     ImGui::TableNextColumn();
     ImGui::TextDisabled(TR("State"));
     ImGui::TableNextColumn();
-    ImGui::TextColored(DeviceColor(*d), "%s", DeviceStateText(*d));
+    ImGui::TextColored(DeviceColor(*d), "%s", DeviceStateText(*d).c_str());
     if (d->battery) Row(TR("Battery"), "%s", (d->charging ? lh::i18n::Fmt(TR("%d%% (charging)"), *d->battery) : lh::i18n::Fmt("%d%%", *d->battery)).c_str());
     else Row(TR("Battery"), "-");
     Row(TR("Primary base"), "%s", d->primary.empty() ? "-" : BaseName(s, d->primary).c_str());
@@ -796,6 +835,16 @@ void Ui::Devices() {
     if (ImGui::Checkbox(TR("Disable IMU (optical only, use only if faulty IMU)"), &imuOff))
       Send(json{{"cmd", "imu"}, {"serial", d->serial}, {"enabled", !imuOff}}.dump(), lh::i18n::Fmt(imuOff ? TR("IMU off %s") : TR("IMU on %s"), d->serial.c_str()));
     Tip(TR("For a device with a broken IMU"));
+    // grayed out while its group's "Keep covered" is off
+    const json st = Settings(s);
+    ImGui::BeginDisabled(!st.value(d->role == "controller" ? "holdCoveredControllers" : d->role == "tracker" ? "holdCoveredTrackers" : "", false));
+    bool hold = d->holdCovered;
+    if (ImGui::Checkbox(TR("Keep when covered"), &hold))
+      Send(json{{"cmd", "holdCovered"}, {"serial", d->serial}, {"enabled", hold}}.dump(),
+           lh::i18n::Fmt(hold ? TR("Keep %s when covered") : TR("Don't keep %s when covered"), d->serial.c_str()));
+    Tip(TR("Off: it's lost when covered"));
+    ImGui::EndDisabled();
+    if (d->role == "tracker") BodyRoleCombo(s, *d);
   }
   ImGui::SeparatorText(TR("Light"));
   if (d->coverage.empty()) ImGui::TextDisabled(TR("None"));
@@ -808,6 +857,47 @@ void Ui::Devices() {
     ImGui::TextUnformatted(used ? BaseName(s, c.base).c_str() : lh::i18n::Fmt(TR("%s (unused)"), BaseName(s, c.base).c_str()).c_str());
   }
   ImGui::EndChild();
+}
+
+// Move covered body and arms (#219): the tracker's body role, saved by serial in tracker_roles.json (setBodyRole). A
+// role another connected tracker has is greyed out; one it lost to another (set before) says so.
+void Ui::BodyRoleCombo(const State& s, const Device& d) {
+  const json st = Settings(s);
+  // The driver's names (covered_legs.hpp BodyRoleName): a wrong one is refused there.
+  const std::pair<const char*, const char*> roles[] = {
+      {"chest", TR("Chest")},           {"waist", TR("Waist")},
+      {"left elbow", TR("Left elbow")}, {"right elbow", TR("Right elbow")},
+      {"left hand", TR("Left hand")},   {"right hand", TR("Right hand")},
+      {"left knee", TR("Left knee")},   {"right knee", TR("Right knee")},
+      {"left foot", TR("Left foot")},   {"right foot", TR("Right foot")}};
+  const json set = st.value("trackerRoles", json::object());
+  const auto roleOf = [&](const std::string& serial) {
+    const auto it = set.find(serial);
+    return it != set.end() && it->is_string() ? it->get<std::string>() : std::string();
+  };
+  const std::string mine = roleOf(d.serial);
+  const char* label = TR("Auto");
+  for (const auto& [wire, text] : roles)
+    if (mine == wire) label = text;
+  ImGui::BeginDisabled(!st.value("moveCoveredBody", false) && !st.value("moveCoveredArms", false));
+  const auto choose = [&](const std::string& role) {
+    Send(json{{"cmd", "setBodyRole"}, {"serial", d.serial}, {"role", role}}.dump(), lh::i18n::Fmt(TR("Body role of %s"), d.serial.c_str()));
+  };
+  if (ImGui::BeginCombo(TR("Body role"), label)) {
+    if (ImGui::Selectable(TR("Auto"), mine.empty())) choose("");
+    for (const auto& [wire, text] : roles) {
+      const bool taken = std::any_of(s.devices.begin(), s.devices.end(), [&, w = wire](const Device& o) {
+        return o.serial != d.serial && o.state != "disconnected" && roleOf(o.serial) == w;
+      });
+      if (ImGui::Selectable(text, mine == wire, taken ? ImGuiSelectableFlags_Disabled : 0)) choose(wire);
+    }
+    ImGui::EndCombo();
+  }
+  Tip(TR("Auto: SteamVR's tracker role, else Standable's"));
+  const json unused = st.value("bodyRoles", json::object());
+  if (const auto u = unused.find(d.serial); u != unused.end() && u->is_object())
+    ImGui::TextDisabled("%s", lh::i18n::Fmt(TR("Not used: %s has this role"), u->value(NOTR("unusedBy"), std::string()).c_str()).c_str());
+  ImGui::EndDisabled();
 }
 
 void Ui::SetBaseChannel(BaseChannelChange change, bool automatic) {
@@ -1705,22 +1795,43 @@ void Ui::SettingsPage() {
     if (ImGui::Checkbox(label, &v)) set(key, v, label);
     if (help) Tip(help);
   };
-  auto slider = [&](const char* key, const char* label, const char* help, float max, float fallback) {
+  auto slider = [&](const char* key, const char* label, const char* help, float min = 0, float max = 150,
+                    const char* format = nullptr, float fallback = 60, float step = 5) {
     static std::map<std::string, float> editing;
     float v = editing.count(key) ? editing[key] : st.value(key, fallback);
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 20);
-    if (ImGui::SliderFloat(label, &v, 0, max, TR("%.0f ms"))) editing[key] = std::round(v / 5) * 5;
+    if (ImGui::SliderFloat(label, &v, min, max, format ? format : TR("%.0f ms"))) editing[key] = std::round(v / step) * step;
     Tip(help);
     if (ImGui::IsItemDeactivatedAfterEdit()) { set(key, editing[key], label); editing.erase(key); }
   };
   ImGui::SeparatorText(TR("Output"));
-  slider("positionSmoothingMs", TR("Position smoothing"), TR("Higher is steadier, lower reacts faster"), 150, 60);
-  slider("rotationSmoothingMs", TR("Rotation smoothing"), TR("Higher is steadier, lower reacts faster"), 150, 60);
+  slider("positionSmoothingMs", TR("Position smoothing"), TR("Higher is steadier, lower reacts faster"));
+  slider("rotationSmoothingMs", TR("Rotation smoothing"), TR("Higher is steadier, lower reacts faster"));
   toggle("predictWithAcceleration", TR("Acceleration prediction"), TR("Less lag on fast moves"));
+  toggle("holdCoveredTrackers", TR("Keep covered trackers"), TR("A tracker under a blanket stays in place and keeps turning"));
+  toggle("holdCoveredControllers", TR("Keep covered controllers"), TR("A controller under a blanket stays in place and keeps turning"));
+  ImGui::BeginDisabled(!st.value("holdCoveredTrackers", false) && !st.value("holdCoveredControllers", false));
+  slider("holdCoveredSeconds", TR("Keep them for"), TR("Longer covers drift more"), 5, 300, TR("%.0f s"), 10);
+  ImGui::EndDisabled();
+  ImGui::BeginDisabled(!st.value("holdCoveredTrackers", false));
+  toggle("moveCoveredBody", TR("Move covered body"),
+         TR("A covered chest, waist, knee or foot swings around the joint above it. Needs body roles (Devices page); "
+            "the waist needs a chest tracker, the chest a headset (a non-lighthouse one under SteamVR only)"));
+  ImGui::EndDisabled();
+  ImGui::BeginDisabled(!st.value("holdCoveredTrackers", false) && !st.value("holdCoveredControllers", false));
+  toggle("moveCoveredArms", TR("Move covered arms"),
+         TR("A covered elbow, wrist or controller swings around the joint above it. Needs body roles (Devices page) and "
+            "a headset (a non-lighthouse one under SteamVR only), or an elbow tracker for the hand"));
+  ImGui::EndDisabled();
+  ImGui::BeginDisabled(!st.value("moveCoveredBody", false) && !st.value("moveCoveredArms", false));
+  slider("bodyHeightCm", TR("Your height"),
+         TR("Sizes a covered body's shoulders and arms. Measured when you stand up straight in VR, or taken from Standable"),
+         120, 220, TR("%.0f cm"), 175, 1);
+  ImGui::EndDisabled();
   ImGui::BeginDisabled(!steamvr);  // only SteamVR hides a lost device
   toggle("hideLostDevices", TR("Hide lost controllers and trackers"), TR("Off keeps them where they were last seen"));
   ImGui::BeginDisabled(!st.value("hideLostDevices", false));
-  slider("lostGraceMs", TR("Hide after"), TR("Short dropouts don't make them blink out"), 500, 0);
+  slider("lostGraceMs", TR("Hide after"), TR("Short dropouts don't make them blink out"), 0, 500, nullptr, 0);
   ImGui::EndDisabled();
   toggle("showRepeatersInSteamVR", TR("Show repeaters in SteamVR"), TR("Restart SteamVR after changing it"));
   ImGui::EndDisabled();

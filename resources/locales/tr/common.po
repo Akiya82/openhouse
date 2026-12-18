@@ -89,7 +89,7 @@ msgstr "Repeater"
 #: apps/doorman-dongle-manager/ui.cpp:632
 #: apps/doorman-dongle-manager/ui.cpp:4465
 #: apps/openhouse-overlay/ui.cpp:369
-#: apps/openhouse-overlay/ui.cpp:1844
+#: apps/openhouse-overlay/ui.cpp:1846
 msgid "About"
 msgstr "Hakkında"
 
@@ -317,18 +317,18 @@ msgstr "firmwares klasöründe firmware yok"
 #: apps/openhouse-installer/ui.cpp:1865
 #: apps/openhouse-installer/ui.cpp:2487
 #: apps/openhouse-installer/ui.cpp:2520
-#: apps/openhouse-overlay/ui.cpp:2426
+#: apps/openhouse-overlay/ui.cpp:2428
 msgid "Next"
 msgstr "İleri"
 
 #: apps/openhouse-installer/ui.cpp:1888
-#: apps/openhouse-overlay/ui.cpp:2420
+#: apps/openhouse-overlay/ui.cpp:2422
 msgid "Skip"
 msgstr "Atla"
 
 #: apps/openhouse-installer/ui.cpp:1933
 #: apps/openhouse-installer/ui.cpp:1993
-#: apps/openhouse-overlay/ui.cpp:1864
+#: apps/openhouse-overlay/ui.cpp:1866
 msgid "Reinstall"
 msgstr "Yeniden kur"
 

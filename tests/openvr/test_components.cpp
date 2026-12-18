@@ -1335,6 +1335,35 @@ TEST(HandSkeletonTest, StickRightMovesThumbRight) {
     EXPECT_GT(tipX(1, controller) - tipX(-1, controller), 0.005f) << (controller ? "with" : "without") << " controller";
 }
 
+// The experimental hand: open neighbours fan apart (the index one way, the pinky the other), a fist
+// doesn't, a pointing index stays beside its curled neighbour; the stock hand doesn't splay at all.
+TEST(HandSkeletonTest, ExperimentalFingersSplay) {
+  const char* file = std::getenv("LH_HAND_POSES");
+  if (!file) GTEST_SKIP() << "set LH_HAND_POSES to Valve's installed vr_glove_right_poses.glb";
+  lh::openvr::HandSkeleton hand;
+  std::string error;
+  ASSERT_TRUE(hand.Load(file, false, &error)) << error;
+  hand.SetExperimental(true);
+  auto settle = [&](double i, double m, double r, double p) {
+    lh::ControllerInput in;
+    in.fingerIndex = i; in.fingerMiddle = m; in.fingerRing = r; in.fingerPinky = p;
+    for (int k = 0; k < 400; ++k) hand.Update(in, 0.011);
+  };
+  settle(0, 0, 0, 0);
+  EXPECT_LT(hand.Splay(0), -0.05f);
+  EXPECT_GT(hand.Splay(3), 0.1f);
+  settle(1, 1, 1, 1);
+  for (int f = 0; f < 4; ++f) EXPECT_NEAR(hand.Splay(f), 0, 0.01) << f;
+  settle(0, 1, 1, 1);
+  EXPECT_GT(hand.Splay(0), -0.03f);  // pointing: straight
+  // every bone stays a unit rotation, with and without the controller
+  for (bool controller : {true, false})
+    for (const auto& b : hand.Current(controller)) {
+      const auto& q = b.orientation;
+      EXPECT_NEAR(q.w * q.w + q.x * q.x + q.y * q.y + q.z * q.z, 1, 1e-3);
+    }
+}
+
 // settings.json "lostGraceMs": a lost controller or tracker stays valid on SteamVR that long (a wand
 // that reacquires in 46 ms no longer blinks out), then is hidden; with 0 (the default) at once.
 // Elsewhere, with "hideLostDevices" off, and the headset, it is always held.

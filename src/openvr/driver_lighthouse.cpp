@@ -270,6 +270,7 @@ Recorder g_recorder;
 lh::openvr::TelemetryServer g_telemetry;
 std::atomic<double> g_lostGrace{0};  // s, settings.json "lostGraceMs" (lost_hold.hpp)
 std::atomic<bool> g_hideLost{true};  // settings.json "hideLostDevices" (lost_hold.hpp)
+std::atomic<bool> g_experimentalFingers{false};  // settings.json "experimentalIndexFingers" (HandSkeleton)
 const lh::LogLevel g_logLevel = lh::MinimumLogLevelFromEnvironment();
 
 // Always on, as SteamVR's vrserver.txt: <data dir>/logs/openhouse.txt, the run before as
@@ -1257,6 +1258,8 @@ class Device : public ITrackedDeviceServerDriver {
       if (!handle) continue;
       if (const auto q = HeadOrientation()) skeleton->SetOrientation(*q);
       skeleton->SetStickDeadzone(stickDeadzone_.load());
+      // A wand has no finger sensors: always the stock hand.
+      skeleton->SetExperimental(g_experimentalFingers && info_.controllerType == lh::ControllerType::Index);
       skeleton->Update(in, dt);
       for (bool withController : {true, false}) {
         const auto bones = skeleton->Current(withController);
@@ -2302,7 +2305,7 @@ class Provider : public IServerTrackedDeviceProvider {
         {"mixedLight", SettingType::Bool}, {"mixedLightControllers", SettingType::Bool},
         {"mixedLightTrackers", SettingType::Bool}, {"mixedLightScout", SettingType::Bool},
         {"mixedLightPreferLh2", SettingType::Bool}, {"mixedLightRotorReference", SettingType::Bool},
-        {"ignoreUpdates", SettingType::Bool},
+        {"ignoreUpdates", SettingType::Bool}, {"experimentalIndexFingers", SettingType::Bool},
         // These take effect when the runtime restarts.
         {"useSteamVRRooms", SettingType::Bool}, {"showRepeatersInSteamVR", SettingType::Bool}};
     const auto it = keys.find(key);
@@ -3044,13 +3047,15 @@ class Provider : public IServerTrackedDeviceProvider {
     moveCovered_ = moveBody || moveArms;
     g_lostGrace = std::clamp(number("lostGraceMs", 0), 0.0, 500.0) / 1000.0;
     g_hideLost = flag(f, "hideLostDevices", true);
+    g_experimentalFingers = flag(f, "experimentalIndexFingers", false);
     applied_ = {{"positionSmoothingMs", position * 1000}, {"rotationSmoothingMs", rotation * 1000},
                 {"predictWithAcceleration", acceleration}, {"holdCoveredTrackers", holdCovered},
                 {"holdCoveredControllers", holdControllers}, {"holdCoveredSeconds", holdSeconds},
                 {"moveCoveredBody", moveBody}, {"moveCoveredArms", moveArms}, {"hideLostDevices", g_hideLost.load()},
                 {"lostGraceMs", g_lostGrace * 1000}, {"useSteamVRRooms", flag(f, "useSteamVRRooms", true)},
                 {"showRepeatersInSteamVR", flag(f, "showRepeatersInSteamVR", true)},
-                {"ignoreUpdates", flag(f, "ignoreUpdates", false)}};
+                {"ignoreUpdates", flag(f, "ignoreUpdates", false)},
+                {"experimentalIndexFingers", g_experimentalFingers.load()}};
     // Every pass, the feature on or not: a role's owner follows the real connection order, and the overlay sees it.
     ApplyBodyRoles();
     // The body height: the overlay's slider, the overlay's measured standing height, then 1.75 m. Each is

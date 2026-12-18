@@ -762,6 +762,7 @@ void Dongle::PollRepeater(double now) {
     state_.netBase = Rd32(r.data.data() + 6);
     state_.satMask = r.data[10];
     state_.repeaterEnabled = r.data[12] != 0;
+    state_.ledAlwaysOn = state_.firmware >= 0x0059 && r.data[13] != 0;
   }
   RepCounters c;
   c.t = now;
@@ -929,6 +930,24 @@ void Dongle::SetRepeaterMode(bool on, Done done) {
       nextRepeater_ = 0;   // its role again at once
     }
     if (done) done(true, on ? "Repeater mode on" : "Repeater mode off");
+  });
+}
+
+void Dongle::SetLedAlwaysOn(bool on, Done done) {
+  if (fake_) {
+    { std::lock_guard lock(mutex_); state_.ledAlwaysOn = on; }
+    if (done) done(true, on ? "LED always on" : "LED auto-dim after 60 s");
+    return;
+  }
+  Queue([=, this] {
+    const uint8_t a = on ? 1 : 0;
+    Reply r;
+    if (!Command(0x4D, &a, 1, &r)) { if (done) done(false, "the dongle refused it (update its firmware)"); return; }
+    {
+      std::lock_guard lock(mutex_);
+      state_.ledAlwaysOn = r.data[0] != 0;
+    }
+    if (done) done(true, on ? "LED always on" : "LED auto-dim after 60 s");
   });
 }
 

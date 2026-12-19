@@ -1616,10 +1616,6 @@ msgstr ""
 "Последний ответ %s\n"
 "Запросов %.0f/с\n"
 "Ответов %.0f/с\n"
-"Принято %.0f/с%s%s%s\n"
-"Последний ответ %s\n"
-"Опросов %.0f/с\n"
-"Ответов %.0f/с\n"
 "Принято %.0f/с%s%s"
 
 #: apps/doorman-dongle-manager/ui.cpp:3416
@@ -1629,10 +1625,7 @@ msgstr ""
 "\n"
 "Подключился сам\n"
 "Слышит основной на %d дБм\n"
-"Слышен на %d дБм%s\n"
-"Подключился самостоятельно\n"
-"Слышит основной на %d дБм\n"
-"Его слышно на %d дБм%s"
+"Слышен на %d дБм%s"
 
 #: apps/doorman-dongle-manager/ui.cpp:3418
 msgid "\nNot helping: it hears too little of the devices. Move it"

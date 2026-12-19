@@ -542,8 +542,10 @@ if(LH_BUILD_TESTS)
     tests/unit/test_slimevr_flash.cpp
     tests/unit/test_base_auto_on_chase.cpp
     tests/unit/test_standing_height.cpp
+    tests/unit/test_locales.cpp
     src/runtime/mixed_light.cpp)
   target_include_directories(lh_unit_tests PRIVATE src apps/openhouse-basestations)
+  target_compile_definitions(lh_unit_tests PRIVATE LH_LOCALES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/resources/locales")
   target_link_libraries(lh_unit_tests PRIVATE lh_tracking lh_i18n nlohmann_json::nlohmann_json GTest::gtest_main)
   if(TARGET lh_ui_fonts)
     target_sources(lh_unit_tests PRIVATE tests/unit/test_ui_fonts.cpp)

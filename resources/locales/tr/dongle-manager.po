@@ -1613,11 +1613,7 @@ msgstr ""
 "Son yanıt %s\n"
 "Sorulan %.0f/s\n"
 "Yanıtlanan %.0f/s\n"
-"Alınan %.0f/s%s%s%s\n"
-"Son cevap %s\n"
-"Sorulan %.0f/sn\n"
-"Cevaplanan %.0f/sn\n"
-"Alınan %.0f/sn%s%s"
+"Alınan %.0f/s%s%s"
 
 #: apps/doorman-dongle-manager/ui.cpp:3416
 #, c-format
@@ -1626,10 +1622,7 @@ msgstr ""
 "\n"
 "Kendiliğinden katıldı\n"
 "Ana donanımı %d dBm duyuyor\n"
-"%d dBm duyuluyor%s\n"
-"Kendiliğinden katıldı\n"
-"Ana dongle'ı %d dBm duyuyor\n"
-"%d dBm ile duyuluyor%s"
+"%d dBm duyuluyor%s"
 
 #: apps/doorman-dongle-manager/ui.cpp:3418
 msgid "\nNot helping: it hears too little of the devices. Move it"
@@ -1722,10 +1715,6 @@ msgstr ""
 "%.0f döngü/s\n"
 "Sorulan %.0f/s\n"
 "Yanıtlanan %.0f/s\n"
-"Ağ 0x%08XKanal %d\n"
-"%.0f döngü/sn\n"
-"Sorulan %.0f/sn\n"
-"Cevaplanan %.0f/sn\n"
 "Ağ 0x%08X"
 
 #: apps/doorman-dongle-manager/ui.cpp:3685
@@ -1865,11 +1854,7 @@ msgstr ""
 "Yuva genişliği %s\n"
 "Alışveriş %s\n"
 "En uzun %s\n"
-"Yanıt en fazla %d B%d  %s\n"
-"Slot genişliği %s\n"
-"Alışveriş %s\n"
-"En uzun %s\n"
-"Cevap en fazla %d B"
+"Yanıt en fazla %d B"
 
 #: apps/doorman-dongle-manager/ui.cpp:4110
 #, c-format

@@ -72,6 +72,7 @@ std::vector<OpticalSample> LighthouseDirect::Gather(const std::vector<OpticalSam
   for (const auto& s : input)
     if (s.sensor >= 0 && s.sensor < 32 && s.axis >= 0 && s.axis < 2) ++counts[s.axis][s.sensor];
   std::vector<OpticalSample> out;
+  out.reserve(std::min<size_t>(input.size(), 64));
   for (const auto& s : input) {
     if (s.sensor < 0 || s.sensor >= 32 || s.axis < 0 || s.axis >= 2) continue;
     if (counts[s.axis][s.sensor] != 1 || model_.IndexOf(s.sensor) < 0) continue;
@@ -124,8 +125,12 @@ bool LighthouseDirect::ImuUpdate(const ImuSample& sample) {
   // off. Reacquired from the light instead (HealthCheck).
   if (dt > kImuGapReset && filter_.updateCount >= 101) imuGap_ = std::max(imuGap_, dt);
   if (!(0 <= dt && dt <= 0.25)) return false;
-  std::vector<Residual> residuals;
-  std::vector<double> measurements, variances;
+  auto& residuals = imuResiduals_;
+  residuals.clear();
+  residuals.reserve(7);
+  // Three axes per instrument plus the quaternion normalizer.
+  std::array<double, 7> measurements, variances;
+  int m = 0;
   filter_.ComputeProcessNoise(dt);
   // Not stock: a saturated accelerometer axis means the device accelerates harder than
   // the IMU can say, by an unknown amount. The prediction is then much less certain than
@@ -160,8 +165,9 @@ bool LighthouseDirect::ImuUpdate(const ImuSample& sample) {
         [=](const Jet* x, Jet* out) {
           Jet r[3]; if (kind == 0) ImuGyro(x, r); else ImuAccel(x, r); out[0] = r[axis];
         }});
-      measurements.push_back(kind == 0 ? sample.gyro[size_t(axis)] : sample.accel[size_t(axis)]);
-      variances.push_back(bound ? (kind == 0 ? 0.25 : 4.0) : kind == 0 ? 1.6e-5 : (axis == 2 ? 0.003 : 0.0015) * vibrationAccelScale_);
+      measurements[m] = kind == 0 ? sample.gyro[size_t(axis)] : sample.accel[size_t(axis)];
+      variances[m] = bound ? (kind == 0 ? 0.25 : 4.0) : kind == 0 ? 1.6e-5 : (axis == 2 ? 0.003 : 0.0015) * vibrationAccelScale_;
+      ++m;
     }
   }
   if (sample.saturated) filter_.flags |= 0x400;
@@ -206,10 +212,11 @@ bool LighthouseDirect::ImuUpdate(const ImuSample& sample) {
     filter_.holdSlowStates = swing_ && sample.time < violentUntil_;
   }
   residuals.push_back(Normalizer());
-  measurements.push_back(0); variances.push_back(1e-8);
-  const int m = int(measurements.size());
-  Mat R = Mat::Zero(m, m);
-  for (int i = 0; i < m; ++i) R(i, i) = variances[size_t(i)];
+  measurements[m] = 0; variances[m] = 1e-8;
+  ++m;
+  Mat& R = imuNoise_;
+  R.setZero(m, m);
+  for (int i = 0; i < m; ++i) R(i, i) = variances[i];
   filter_.imuUpdate = true;
   const bool updated = filter_.Update(residuals, R, Eigen::Map<Vec>(measurements.data(), m));
   filter_.imuUpdate = false;
@@ -546,6 +553,10 @@ bool LighthouseDirect::ApplyOpticalResiduals(const OpticalFrame& frame, const Ba
   std::vector<Residual> residuals;
   std::vector<double> z, facing;
   std::vector<bool> sorted;
+  residuals.reserve(samples.size() + 1);
+  z.reserve(samples.size() + 1);
+  facing.reserve(samples.size());
+  sorted.reserve(samples.size());
   bool referenced = false;  // FollowRotorWobble
   for (const auto& s : samples) {
     const int idx = model_.IndexOf(s.sensor);

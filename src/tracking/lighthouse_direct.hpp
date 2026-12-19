@@ -193,6 +193,8 @@ class LighthouseDirect {
 
   TrackedObjectModel model_;
   direct::DirectFilter filter_;
+  std::vector<direct::Residual> imuResiduals_;
+  direct::Mat imuNoise_;
   struct Base { BaseConfig config; BaseDynamicState dynamic; };
   std::map<uint32_t, Base> bases_;
   std::map<uint32_t, SampleHistory> history_;

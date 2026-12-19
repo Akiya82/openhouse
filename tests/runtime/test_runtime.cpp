@@ -22,6 +22,8 @@
 #include "lh/angles.hpp"
 #include "lh/input_sink.hpp"
 #include "lh/session.hpp"
+#include "runtime/body_calibration.hpp"
+#include "runtime/covered_imu.hpp"
 #include "runtime/covered_legs.hpp"
 #include "runtime/device_role.hpp"
 #include "runtime/device_tracker.hpp"
@@ -1372,9 +1374,9 @@ TEST(CoveredLegs, PivotChoice) {
   EXPECT_EQ(CoveredPivotChoice(BodyRole::Chest, {.head = lit}), CoveredPivot::Head);
   EXPECT_EQ(CoveredPivotChoice(BodyRole::Chest, {}), CoveredPivot::None);
   EXPECT_EQ(CoveredPivotChoice(BodyRole::Waist, {.head = lit, .chest = heldMoved}), CoveredPivot::LowerBack);
-  EXPECT_EQ(CoveredPivotChoice(BodyRole::Waist, {.head = lit, .chest = heldStill}), CoveredPivot::HeadLowerBack);
-  EXPECT_EQ(CoveredPivotChoice(BodyRole::Waist, {.head = lit}), CoveredPivot::HeadLowerBack);  // no chest tracker
-  EXPECT_EQ(CoveredPivotChoice(BodyRole::Waist, {}), CoveredPivot::None);
+  EXPECT_EQ(CoveredPivotChoice(BodyRole::Waist, {.head = lit, .chest = heldStill}), CoveredPivot::Pelvis);
+  EXPECT_EQ(CoveredPivotChoice(BodyRole::Waist, {.head = lit}), CoveredPivot::Pelvis);  // no chest tracker: not off the head
+  EXPECT_EQ(CoveredPivotChoice(BodyRole::Waist, {}), CoveredPivot::Pelvis);  // turns around its own middle
   // an elbow: a shoulder on the chest frame, else the head's; either needs the headset for the neck
   EXPECT_EQ(CoveredPivotChoice(BodyRole::LeftElbow, {.head = lit, .chest = lit}), CoveredPivot::ChestShoulder);
   EXPECT_EQ(CoveredPivotChoice(BodyRole::LeftElbow, {.head = lit, .chest = heldStill}), CoveredPivot::HeadShoulder);
@@ -1432,6 +1434,52 @@ TEST(CoveredLegs, ShoulderPoint) {
   EXPECT_NEAR((fromChest - neck).dot(Eigen::Vector3d(-1, 0, 0)), kChestShoulder.forward, 1e-9);  // forward is the body's front
   // scaled about the neck base by the body height
   EXPECT_LT((ShoulderPoint(neck, chest - neck, -strapped.col(2), true, 0.9, kChestShoulder) - (neck + 0.9 * (fromChest - neck))).norm(), 1e-12);
+}
+
+// The accelerometer's estimate of a covered device: still, it stays; a shift that ends at rest is followed.
+TEST(CoveredImu, ShiftThenRest) {
+  CoveredImu::Start st;
+  st.x[18] = 9.80665;
+  st.x[25] = st.x[26] = st.x[27] = 1;
+  CoveredImu imu;
+  imu.Begin(st);
+  // 1 kHz: 1 s still, a 0.35 s push at 2 m/s^2 along x then 0.35 s braking (0.245 m), then 2 s still. Gentler than
+  // 1.5 m/s^2 off gravity reads as rest (zvRes: what calibration leaves at rest), as only a perfectly smooth push would.
+  double t = 0;
+  const auto run = [&](double seconds, double ax) {
+    for (const double end = t + seconds; t < end; t += 0.001) imu.Step(t, Eigen::Vector3d(ax, 9.80665, 0), Eigen::Vector3d::Zero(), 0);
+  };
+  run(1, 0);
+  EXPECT_LT(imu.Pose().translation().norm(), 0.005);
+  run(0.35, 2);
+  run(0.35, -2);
+  run(2, 0);
+  // followed, if short: the soft rest (zvSoft) bleeds some speed off as the braking slows (0.18 m)
+  EXPECT_GT(imu.Pose().translation().x(), 0.12);
+  EXPECT_LT(imu.Pose().translation().x(), 0.3);
+  EXPECT_LT(std::abs(imu.Pose().translation().y()) + std::abs(imu.Pose().translation().z()), 0.02);
+}
+
+// A foot off its hip (no knee tracker), lying in bed along +x: the hip at the origin, a straight 0.8 m leg.
+TEST(CoveredLegs, LegFromTheHip) {
+  const Eigen::Vector3d hip(0, 0, 0), thigh0(0.4, 0, 0), shin0(0.4, 0, 0);
+  const auto turn = [](double deg) { return Eigen::AngleAxisd(deg * M_PI / 180, Eigen::Vector3d::UnitZ()).toRotationMatrix(); };
+  // still: the foot stays put
+  EXPECT_LT((CoveredLegFromHip(hip, thigh0, shin0, Eigen::Matrix3d::Identity(), Eigen::Matrix3d::Identity(), 0) - Eigen::Vector3d(0.8, 0, 0)).norm(), 1e-12);
+  // a straight leg lifted 30 deg from the hip: the foot rises with it, not around a knee fixed to the pelvis
+  const Eigen::Vector3d lifted = CoveredLegFromHip(hip, thigh0, shin0, turn(30), turn(30), 0);
+  EXPECT_NEAR(lifted.x(), 0.8 * std::cos(M_PI / 6), 1e-12);
+  EXPECT_NEAR(lifted.y(), 0.8 * std::sin(M_PI / 6), 1e-12);
+  // a knee drawn up: the shin tips its foot end down 40 deg; the foot stays on the bed and slides towards the hip
+  const Eigen::Vector3d bent = CoveredLegFromHip(hip, thigh0, shin0, turn(-40), turn(-40), 0);
+  EXPECT_NEAR(bent.y(), 0, 1e-12);
+  EXPECT_LT(bent.x(), 0.8 - 0.05);
+  // the knee keeps the thigh's length
+  const Eigen::Vector3d knee = bent - turn(-40) * shin0;
+  EXPECT_NEAR(knee.norm(), 0.4, 1e-12);
+  EXPECT_GT(knee.y(), 0.2);
+  // the hip carried (the pelvis moved): the leg moves with it
+  EXPECT_LT((CoveredLegFromHip(Eigen::Vector3d(0, 0, 0.3), thigh0, shin0, Eigen::Matrix3d::Identity(), Eigen::Matrix3d::Identity(), 0) - Eigen::Vector3d(0.8, 0, 0.3)).norm(), 1e-12);
 }
 
 // A foot under its knee tracker stays on the floor: at its covered height and its distance from the knee.
@@ -2793,4 +2841,46 @@ TEST(RoomMap, RoomLearnedWithoutModelScalesIsRefinedOnce) {
   ASSERT_TRUE(again.Load(path));
   std::filesystem::remove(path);
   for (const auto& line : again.TakeLogs()) EXPECT_EQ(line.find("model scales"), std::string::npos);
+}
+
+// A leg measured standing straight, then placed covered: hip on the waist, shin from the foot tracker's turn.
+TEST(BodyCalibration, MeasuresAndBendsALeg) {
+  Eigen::Isometry3d waist = Eigen::Isometry3d::Identity();
+  waist.translation() = Eigen::Vector3d(0, 1.0, 0);
+  Eigen::Isometry3d foot = Eigen::Isometry3d::Identity();
+  // the tracker on the ankle, turned on it: its shin axis is wherever up is in its frame
+  foot.linear() = Eigen::AngleAxisd(0.7, Eigen::Vector3d(1, 2, 3).normalized()).toRotationMatrix();
+  foot.translation() = Eigen::Vector3d(0.12, 0.08, 0);
+  const auto leg = MeasureLeg(waist, foot);
+  ASSERT_TRUE(leg);
+  EXPECT_NEAR((foot.linear() * leg->shinAxis - Eigen::Vector3d::UnitY()).norm(), 0, 1e-9);
+  EXPECT_NEAR(leg->thigh + leg->shin, 0.83, 0.01);
+  // not standing: lying, the waist level with the feet
+  Eigen::Isometry3d lying = waist;
+  lying.translation().y() = 0.1;
+  EXPECT_FALSE(MeasureLeg(lying, foot));
+  // standing still: the foot stays where it is
+  const Eigen::Vector3d still = CalibratedFoot(*leg, waist, foot.linear(), foot.translation(), 0);
+  EXPECT_LT((still - foot.translation()).norm(), 0.01);
+  // the shin turned 90 deg forward (knee drawn up, lying): the foot comes up and towards the hip, its bones kept
+  const Eigen::Matrix3d bent = Eigen::AngleAxisd(M_PI / 2, Eigen::Vector3d::UnitX()).toRotationMatrix() * foot.linear();
+  const Eigen::Vector3d moved = CalibratedFoot(*leg, waist, bent, foot.translation(), 0);
+  const Eigen::Vector3d hip = waist * leg->hipInWaist, knee = moved + leg->shin * (bent * leg->shinAxis);
+  EXPECT_NEAR((knee - hip).norm(), leg->thigh, 1e-6);
+  EXPECT_GT((moved - foot.translation()).norm(), 0.1);
+}
+
+// Roles from where trackers sit, standing, facing -z (the headset's +x is the right).
+TEST(BodyCalibration, GuessesRoles) {
+  Eigen::Isometry3d head = Eigen::Isometry3d::Identity();
+  head.translation() = Eigen::Vector3d(0, 1.65, 0);
+  const std::vector<std::pair<std::string, Eigen::Vector3d>> trackers = {
+      {"L", Eigen::Vector3d(-0.12, 0.08, 0)}, {"R", Eigen::Vector3d(0.13, 0.09, 0)}, {"W", Eigen::Vector3d(0, 0.98, 0.08)},
+      {"C", Eigen::Vector3d(0, 1.30, 0.1)}};
+  const auto roles = GuessRoles(head, trackers);
+  EXPECT_EQ(roles.at("L"), BodyRole::LeftFoot);
+  EXPECT_EQ(roles.at("R"), BodyRole::RightFoot);
+  EXPECT_EQ(roles.at("W"), BodyRole::Waist);
+  EXPECT_EQ(roles.at("C"), BodyRole::Chest);
+  EXPECT_TRUE(GuessRoles(std::nullopt, trackers).empty());
 }

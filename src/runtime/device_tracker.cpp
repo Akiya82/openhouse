@@ -163,6 +163,7 @@ void DeviceTracker::EndHoldDark(const std::string& why) {
                 darkSamples_ ? std::sqrt(darkAccelSq_ / (3.0 * darkSamples_)) / 9.80665 * 1000 : 0.0);
   Log(text);
   darkPose_.reset();
+  coveredImu_.reset();
   // Rest found while holding mustn't pin the held pose once light is back.
   still_ = false;
   quietSince_.reset();
@@ -173,6 +174,7 @@ void DeviceTracker::EndHoldDark(const std::string& why) {
 void DeviceTracker::StartHoldDark(const char* kind) {
   if (!holdDark_ || darkPose_ || imuDisabled_ || !output_.valid || !carry_) return;
   darkPose_ = darkStart_ = output_.worldFromImu;
+  heldMovedBySession_ = false;
   darkSince_ = Now();
   darkTurn_ = darkRested_ = darkAccelSq_ = 0;
   darkOffset_.setZero();
@@ -236,12 +238,25 @@ void DeviceTracker::OnImu(const ImuSample& sample) {
     *darkRate_ += std::min(1.0, dt / 0.5) * (gyro - darkBias_ - *darkRate_);
   }
   if (!imuDisabled_) TrackStillness(sample, dt);
+  if (coveredImu_)
+    coveredImu_->Step(sample.time, Eigen::Vector3d(sample.accel[0], sample.accel[1], sample.accel[2]), gyro, sample.saturated);
   if (darkPose_) {
     if (dt > 0.25) EndHoldDark("IMU gap");  // nothing else fills a gap in: integrate up to the filter's own limit
     else if (sample.time - darkSince_ > holdDarkFor_) EndHoldDark("time limit");
     else if (sample.saturated & 0x38) EndHoldDark("gyro clipped");
     else if (!carry_) EndHoldDark("calibration dropped");
-    else HoldDarkStep(sample, dt, gyro);
+    else {
+      HoldDarkStep(sample, dt, gyro);
+      // Placed by the accelerometer unless the session places it (the covered body), which it gets 0.2 s to claim. Its
+      // estimate runs from the light's last pose, so the first placement can jump from the filter's coast: that glides,
+      // as MoveHeld's do.
+      if (coveredImu_ && !heldMovedBySession_ && !slideFrom_ && sample.time - darkSince_ > 0.2) {
+        const Eigen::Vector3d p = coveredImu_->Pose().translation(), step = p - darkPose_->translation();
+        if (step.norm() > 0.05) darkOffset_ -= step;
+        darkPose_->translation() = p;
+        output_.worldFromImu.translation() = p + darkOffset_;
+      }
+    }
   }
   source_.OnImu(sample);
 }
@@ -284,7 +299,7 @@ void DeviceTracker::HoldDarkStep(const ImuSample& sample, double dt, const Eigen
     }
     // The slide: moved by the accelerometer, flat, within 2 s of a rest of 4 s or more. Levelling (3 s) leaves ~26%
     // of the tilt then, which leaks gravity into it (1 deg: 14 cm over 1.5 s unlevelled); hence the limits.
-    if (slide_ && !slideFrom_ && restLength_ >= 4 && sample.time - restEnded_ <= 2 && room_->LevelSettled()) {
+    if (slide_ && !coveredImu_ && !slideFrom_ && restLength_ >= 4 && sample.time - restEnded_ <= 2 && room_->LevelSettled()) {
       slideFrom_ = sample.time;
       slideV_.setZero();
       slideStart_ = darkPose_->translation();
@@ -1093,7 +1108,10 @@ void DeviceTracker::CheckHealth() {
     // acquisition from it refused the light, lost it before converging, and carried the same one
     // into the next: four trackers lost every 2-3 s for minutes, while a replay of their light
     // from a fresh start tracked throughout. A few such losses in a row and it's dropped.
-    const bool quickLoss = acquiredWithCarry_ && f.updateCount < updatesAtAcquire_ + 200;
+    // Covered again (the light stopped, hardly any of it refused) isn't the calibration's fault: counted, brief light
+    // between covers in bed dropped the calibration, and with it the hold.
+    const bool covered = reason.find("no optical samples") != std::string::npos && refusedLit_ < 3;
+    const bool quickLoss = acquiredWithCarry_ && f.updateCount < updatesAtAcquire_ + 200 && !covered;
     carryStrikes_ = quickLoss ? carryStrikes_ + 1 : 0;
     if (carryStrikes_ >= kCarryStrikes && carry_) {
       Log("lost again soon after every reacquisition with its carried IMU calibration: starting from a fresh one");
@@ -1349,6 +1367,20 @@ void DeviceTracker::UpdateOutput() {
     if (out.angularVelocity.norm() < 0.08) out.angularVelocity.setZero();
   }
   output_ = out;
+  // The light's last pose and speed, for the accelerometer's estimate (CoveredImu): a coast with the hold on starts it
+  // there, so a covered hold 2 s later has the motion since the light went, not the filter's coast.
+  if (out.valid && out.state == TrackingState::Tracking) {
+    lastLit_ = out.worldFromImu;
+    lastLitVelocity_ = out.velocity;
+    if (!darkPose_) coveredImu_.reset();
+  } else if (holdDark_ && !coveredImu_ && !darkPose_ && lastLit_ && carry_ && !imuDisabled_) {
+    CoveredImu::Start st;
+    st.worldFromImu = *lastLit_;
+    st.velocity = lastLitVelocity_;
+    for (int i = 16; i <= 30; ++i) st.x[i] = carry_->x[i];
+    coveredImu_ = std::make_unique<CoveredImu>();
+    coveredImu_->Begin(st);
+  }
 }
 
 TrackerOutput DeviceTracker::Output() const {

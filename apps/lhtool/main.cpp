@@ -460,12 +460,25 @@ int SessionCommand(int argc, char** argv) {
       const auto b = v.rfind(':'), c = b == std::string::npos ? b : v.rfind(':', b - 1);
       if (c == std::string::npos || c == 0) { fprintf(stderr, "--hide-light takes SERIAL:FROM:TO\n"); return 2; }
       options.replayHideLight.push_back({v.substr(0, c), std::atof(v.substr(c + 1).c_str()), std::atof(v.substr(b + 1).c_str())});
+    } else if (a == "--hide-keep-sensors" && i + 1 < argc) {  // 0,3,5: the hidden devices keep these sensors' light
+      std::stringstream ss(argv[++i]);
+      for (std::string n; std::getline(ss, n, ',');) options.replayHideKeepSensors.push_back(std::atoi(n.c_str()));
     } else if (a == "--role" && i + 1 < argc) {  // SERIAL=left foot, as tracker_roles.json
       const std::string v = argv[++i];
       const auto eq = v.find('=');
       const lh::BodyRole role = eq == std::string::npos ? lh::BodyRole::None : lh::runtime::BodyRoleFromName(v.substr(eq + 1));
       if (role == lh::BodyRole::None) { fprintf(stderr, "--role takes SERIAL=ROLE: chest, waist, left/right elbow, hand, knee or foot\n"); return 2; }
       roles[v.substr(0, eq)] = role;
+    } else if (a == "--host-head" && i + 1 < argc) {  // the driver's recording (driver.jsonl, unpacked): its hostHead lines
+      std::ifstream in(argv[++i]);
+      for (std::string line; std::getline(in, line);) {
+        const auto j = nlohmann::json::parse(line, nullptr, false);
+        if (!j.is_object() || !j.contains("hostHead")) continue;
+        const auto& v = j["hostHead"];
+        options.replayHostHead.push_back({j["t"].get<double>(), lh::Pose{{v[0].get<double>(), v[1].get<double>(), v[2].get<double>()}, {v[3].get<double>(), v[4].get<double>(), v[5].get<double>(), v[6].get<double>()}}});
+      }
+    } else if (a == "--calibrate-body" && i + 1 < argc) {  // capture seconds, as VRChat's calibration live
+      options.replayCalibrateBody.push_back(std::atof(argv[++i]));
     } else if (a == "--body-height" && i + 1 < argc) {
       bodyHeight = std::atof(argv[++i]);
       if (!(bodyHeight >= 1.2 && bodyHeight <= 2.2)) { fprintf(stderr, "--body-height takes metres, 1.2 to 2.2\n"); return 2; }

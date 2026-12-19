@@ -85,11 +85,28 @@ inline Eigen::Vector3d CoveredFootOnFloor(const Eigen::Vector3d& swing, const Ei
   return out;
 }
 
+// A covered foot hanging off its hip: thigh0 and shin0 are hip to knee and knee to foot at pickup, each turned
+// since (thighTurn, shinTurn). A foot that would go below its covered height y0 (the floor or the
+// bed) bends the knee instead: the knee rises, along the thigh's heading, until the foot is back at y0. Drawing a
+// knee up in bed then slides the foot towards the hip, and a straight leg lifted from the hip lifts the foot.
+inline Eigen::Vector3d CoveredLegFromHip(const Eigen::Vector3d& hip, const Eigen::Vector3d& thigh0, const Eigen::Vector3d& shin0,
+                                         const Eigen::Matrix3d& thighTurn, const Eigen::Matrix3d& shinTurn, double y0) {
+  const Eigen::Vector3d thigh = thighTurn * thigh0, shin = shinTurn * shin0, foot = hip + thigh + shin;
+  if (foot.y() >= y0) return foot;
+  const double a = thigh0.norm(), dy = std::clamp(y0 - shin.y() - hip.y(), -a, a);
+  Eigen::Vector3d heading(thigh.x(), 0, thigh.z());
+  if (heading.norm() < 1e-6) heading = Eigen::Vector3d(shin.x(), 0, shin.z());
+  if (heading.norm() < 1e-6) return Eigen::Vector3d(foot.x(), y0, foot.z());
+  Eigen::Vector3d out = hip + heading.normalized() * std::sqrt(a * a - dy * dy) + Eigen::Vector3d(0, dy, 0) + shin;
+  out.y() = std::max(out.y(), y0);
+  return out;
+}
+
 // What a covered device swings around. The shoulder hangs off the head's neck, so it needs the headset.
 // A pivot is usable lit, or held and moved itself; a held one that nothing moves would only pass its drift on.
 // None: the plain hold, and the pickup cleared, so a pivot that comes back is picked up late, from the pose then,
 // without a jump. A different pivot is picked up afresh the same way.
-enum class CoveredPivot { None, Head, LowerBack, HeadLowerBack, Waist, EstimatedKnee, Knee, ChestShoulder, HeadShoulder, Elbow, ChestElbow, HeadElbow };
+enum class CoveredPivot { None, Pelvis, Head, LowerBack, Waist, EstimatedKnee, Knee, ChestShoulder, HeadShoulder, Elbow, ChestElbow, HeadElbow };
 struct PivotCandidate {
   bool live = false, held = false, moved = false;
   bool Usable() const { return live && (!held || moved); }
@@ -103,8 +120,9 @@ inline CoveredPivot CoveredPivotChoice(BodyRole role, const PivotCandidates& c, 
   using P = CoveredPivot;
   switch (role) {
     case R::Chest: return c.head.Usable() ? P::Head : P::None;
-    // most people have no chest tracker: then the lower back hangs off the head's neck, as the chest does
-    case R::Waist: return c.chest.Usable() ? P::LowerBack : c.head.Usable() ? P::HeadLowerBack : P::None;
+    // Without a chest tracker it turns in place, and the legs hang off it. Not off
+    // the head: lying down, every head turn swung it, and it ended further off than the plain hold.
+    case R::Waist: return c.chest.Usable() ? P::LowerBack : P::Pelvis;
     case R::LeftKnee: case R::RightKnee: return c.waist.Usable() ? P::Waist : P::None;
     case R::LeftFoot: case R::RightFoot: return c.knee.Usable() ? P::Knee : c.waist.Usable() ? P::EstimatedKnee : P::None;
     case R::LeftElbow: case R::RightElbow: return !c.head.Usable() ? P::None : c.chest.Usable() ? P::ChestShoulder : P::HeadShoulder;

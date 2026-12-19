@@ -25,6 +25,8 @@
 #include "device_role.hpp"
 #include "device_tracker.hpp"
 #include "covered_legs.hpp"
+#include "covered_pose_memory.hpp"
+#include "body_calibration.hpp"
 #include "index_input.hpp"
 #include "lh/angles.hpp"
 #include "lh/input_sink.hpp"
@@ -380,12 +382,29 @@ class SessionImpl final : public Session, public InputSinkBase {
     // bodyStart is set with bodyPivot0 and only read while bodyPivot0 is.
     Eigen::Isometry3d bodyStart = Eigen::Isometry3d::Identity();
     std::optional<Eigen::Vector3d> bodyPivot0;
+    std::optional<Eigen::Vector3d> bodyHead0;
+    // a covered foot: the turn since bodyStart its leg is given (LegTurn), and when it was last updated
+    std::optional<Eigen::Vector3d> legTurn;
+    double legTurnAt = 0;  // a covered waist: the head then, or when first seen
     Eigen::Isometry3d bodyRef0 = Eigen::Isometry3d::Identity();
     HeadCarry headCarry;  // a pivot on the headset: how far it carried it (CarryHead)
     std::string bodyRef;
     BodyRole bodyRole = BodyRole::None;
     BodyRole handLogged = BodyRole::None;  // a controller's hand role, as last logged
-    double legLength = 0;  // a foot under its knee tracker: the knee to the foot at its covered height (CoveredFootOnFloor)
+    Eigen::Vector3d legThigh0 = Eigen::Vector3d::Zero(), legShin0 = Eigen::Vector3d::Zero();  // a foot off its hip, at pickup
+    CoveredPoseMemory poseMemory;  // a leg's poses against the waist, learned lit
+    BodyRole poseMemoryRole = BodyRole::None;
+    bool recalling = false;
+    std::optional<Eigen::Vector3d> calibratedFoot;  // a covered foot on its calibrated leg, where the leg last put it
+    Eigen::Vector3d calibratedOffset = Eigen::Vector3d::Zero();
+    std::optional<Eigen::Vector3d> placed;  // a covered body part's glide (MoveCoveredBody's place)
+    double placedAt = 0;  // where it was against the leg when covered
+    // a standing foot on the floor: the lowest it was seen lit, where it's planted, where it left, its recent turn
+    std::optional<double> floorY;
+    std::optional<Eigen::Vector3d> footLock, footRelease;
+    double footReleasedAt = 0, footTurnAt = -1, footQuietSince = -1;
+    Eigen::Matrix3d footTurnRef = Eigen::Matrix3d::Identity();
+  double legLength = 0;  // a foot under its knee tracker: the knee to the foot at its covered height (CoveredFootOnFloor)
     // UpdateLh1Keyframes: as last set on the tracker, and when to look again.
     bool lh1Keyframes = true;
     bool multiLayout = false;   // what this device's source last said of the multi-station round
@@ -460,6 +479,64 @@ class SessionImpl final : public Session, public InputSinkBase {
     bodyScale_ = metres > 0 ? metres / 1.75 : 1;
   }
   void MoveCoveredBody(Device& d);
+  void CalibrateBody(const std::string& reason) override {
+    std::lock_guard lock(mutex_);
+    calibrateAsked_ = reason;
+    calibrateAskedAt_ = now_;
+  }
+  std::string BodyCalibration() const override {
+    std::lock_guard lock(mutex_);
+    if (legs_.empty()) return {};
+    nlohmann::json j;
+    j["waist"] = legsWaist_;
+    j["reason"] = legsReason_;
+    for (const auto& [serial, leg] : legs_)
+      j["legs"][serial] = {{"hip", {leg.hipInWaist.x(), leg.hipInWaist.y(), leg.hipInWaist.z()}},
+                           {"shinAxis", {leg.shinAxis.x(), leg.shinAxis.y(), leg.shinAxis.z()}}, {"thigh", leg.thigh}, {"shin", leg.shin}};
+    return j.dump();
+  }
+  int BodyCalibrationVersion() const override {
+    std::lock_guard lock(mutex_);
+    return legsVersion_;
+  }
+  void LoadBodyCalibration(const std::string& text) override {
+    std::lock_guard lock(mutex_);
+    const auto j = nlohmann::json::parse(text, nullptr, false);
+    if (!j.is_object() || !j.contains("legs") || !j["legs"].is_object()) return;
+    const auto vec = [](const nlohmann::json& v) {
+      return v.is_array() && v.size() == 3 ? Eigen::Vector3d(v[0].get<double>(), v[1].get<double>(), v[2].get<double>()) : Eigen::Vector3d::Zero();
+    };
+    std::map<std::string, CalibratedLeg> legs;
+    for (const auto& [serial, l] : j["legs"].items()) {
+      CalibratedLeg leg;
+      leg.hipInWaist = vec(l.value("hip", nlohmann::json()));
+      leg.shinAxis = vec(l.value("shinAxis", nlohmann::json()));
+      leg.thigh = l.value("thigh", 0.0);
+      leg.shin = l.value("shin", 0.0);
+      if (leg.shinAxis.norm() < 0.5 || leg.thigh < 0.2 || leg.thigh > 0.7 || leg.shin < 0.2 || leg.shin > 0.7) continue;
+      leg.shinAxis.normalize();
+      legs[serial] = leg;
+    }
+    if (legs.empty()) return;
+    legs_ = std::move(legs);
+    legsWaist_ = j.value("waist", std::string());
+    legsReason_ = j.value("reason", std::string());
+    Emit(SessionEventType::Log, "", "body calibration loaded (" + std::to_string(legs_.size()) + " legs)");
+  }
+  void UpdateBodyCalibration();
+  std::map<std::string, BodyRole> GuessBodyRoles() const override {
+    std::lock_guard lock(mutex_);
+    std::optional<Eigen::Isometry3d> head = hostHead_;
+    std::vector<std::pair<std::string, Eigen::Vector3d>> trackers;
+    for (const auto& [id, o] : devices_) {
+      if (!o.tracker || !o.attached || now_ - o.lastData > 1.0) continue;
+      const auto& out = o.tracker->Output();
+      if (!out.valid || out.state != TrackingState::Tracking) continue;
+      if (o.info.role == DeviceRole::Hmd) head = out.worldFromImu * o.imuFromHead;
+      else if (o.info.role == DeviceRole::Tracker) trackers.emplace_back(o.info.serial, out.worldFromImu.translation());
+    }
+    return GuessRoles(head, trackers);
+  }
   void SetMixedLight(const MixedLightOptions& options) override;
   MixedLightOptions MixedLight() const override {
     std::lock_guard lock(mutex_);
@@ -523,6 +600,13 @@ class SessionImpl final : public Session, public InputSinkBase {
   std::map<std::string, BodyRole> bodyRoles_;  // SetBodyRoles
   double bodyScale_ = 1;  // SetBodyHeight, against 1.75 m
   std::optional<Eigen::Isometry3d> hostHead_;  // SetHostHead: a headset that isn't ours
+  // CalibrateBody: the legs measured standing (foot serial -> leg) against legsWaist_'s tracker
+  std::map<std::string, CalibratedLeg> legs_;
+  std::string legsWaist_, legsReason_;
+  Eigen::Vector3d pelvisInWaist_ = Eigen::Vector3d::Zero();  // the pelvis center in the waist tracker's frame (UpdateBodyCalibration)
+  int legsVersion_ = 0;
+  std::string calibrateAsked_;  // a reason while a calibration is asked for
+  double calibrateAskedAt_ = 0, standingStillSince_ = -1, legsAutoAt_ = -1e9;
   std::map<std::string, std::string> roles_;  // settings.json "roles": serial -> tracked_controller_role
   bool persist_ = false;
   MixedLightOptions mixed_;  // SetMixedLight
@@ -541,11 +625,16 @@ class SessionImpl final : public Session, public InputSinkBase {
   std::atomic<bool> running_{false}, finished_{false}, stop_{false};
   std::atomic<bool> warming_{false};  // replay: before the window
   double captureStart_ = -1;          // replay: the capture's first host time
-  bool LightHidden(const Device& d) const {  // SessionOptions::replayHideLight
+  bool LightHidden(const Device& d, int sensor = -1) const {  // SessionOptions::replayHideLight
     for (const auto& h : options_.replayHideLight)
-      if (captureStart_ >= 0 && h.serial == d.info.serial && now_ - captureStart_ >= h.from && now_ - captureStart_ < h.to) return true;
+      if (captureStart_ >= 0 && h.serial == d.info.serial && now_ - captureStart_ >= h.from && now_ - captureStart_ < h.to) {
+        const auto& keep = options_.replayHideKeepSensors;
+        return std::find(keep.begin(), keep.end(), sensor) == keep.end();
+      }
     return false;
   }
+  std::set<double> replayCalibrated_;
+  size_t replayHeadAt_ = 0;  // SessionOptions::replayHostHead, the latest one due  // SessionOptions::replayCalibrateBody done
   std::thread replay_;
   // Room solver.
   KeyframeStore keyframes_;
@@ -1265,7 +1354,7 @@ void SessionImpl::OnLightPulse(const DeviceId& id, const LightPulse& pulse) {
   auto found = devices_.find(id);
   if (found == devices_.end() || !found->second.tracker) return;
   Touch(found->second, pulse.time);
-  if (LightHidden(found->second)) return;
+  if (LightHidden(found->second, pulse.sensor)) return;
   if (pulse.width >= 56e-6 && pulse.width <= 140e-6) found->second.lastGoodLight = now_;  // a sync flash
   found->second.lastPulse = now_;
   found->second.lastPulseDeviceTime = pulse.time;
@@ -1371,6 +1460,20 @@ void SessionImpl::Process(const DeviceId& id, Device& d) {
   for (const auto& [config, dynamic] : decoded) ObserveBaseConfig(id, config, dynamic);
   room_.SetClock(now_);
   d.tracker->Process();
+  if (!options_.replayHostHead.empty()) {
+    auto& h = options_.replayHostHead;
+    while (replayHeadAt_ + 1 < h.size() && h[replayHeadAt_ + 1].first <= now_) ++replayHeadAt_;
+    const auto& [t, pose] = h[replayHeadAt_];
+    if (t <= now_ && now_ - t < 0.5) hostHead_ = IsometryFromPose(pose);
+    else hostHead_.reset();
+  }
+  for (const double at : options_.replayCalibrateBody)
+    if (captureStart_ >= 0 && now_ - captureStart_ >= at && !replayCalibrated_.count(at)) {
+      replayCalibrated_.insert(at);
+      calibrateAsked_ = "VRChat";
+      calibrateAskedAt_ = now_;
+    }
+  UpdateBodyCalibration();
   MoveCoveredBody(d);
   ShareMultiLayout(id, d);
   TakeKeyframes(d);
@@ -1387,11 +1490,98 @@ void SessionImpl::Process(const DeviceId& id, Device& d) {
 
 // A covered device swings around the joint above it (CoveredPivotChoice): its pivot is picked up when the hold
 // starts (or late, when it becomes usable) and carried by its reference device from then on. No pivot: the plain hold.
+void SessionImpl::UpdateBodyCalibration() {
+  // The waist and both feet by role, lit and not held.
+  const Device* waist = nullptr;
+  const Device* feet[2] = {nullptr, nullptr};
+  for (auto& [id, o] : devices_) {
+    const auto it = bodyRoles_.find(o.info.serial);
+    if (it == bodyRoles_.end() || !o.tracker || !o.attached || now_ - o.lastData > 1.0) continue;
+    const auto& out = o.tracker->Output();
+    if (!out.valid || out.state != TrackingState::Tracking || o.tracker->CoveredHold()) continue;
+    if (it->second == BodyRole::Waist) waist = &o;
+    if (it->second == BodyRole::LeftFoot) feet[0] = &o;
+    if (it->second == BodyRole::RightFoot) feet[1] = &o;
+  }
+  const bool asked = !calibrateAsked_.empty();
+  if (asked && now_ - calibrateAskedAt_ > 5) {
+    Emit(SessionEventType::Log, "", "body calibration (" + calibrateAsked_ + ") skipped: the waist and both feet weren't standing still and lit");
+    calibrateAsked_.clear();
+  }
+  if (!waist || !feet[0] || !feet[1]) { standingStillSince_ = -1; return; }
+  const auto slow = [](const Device* o, double speed) {
+    return o->tracker->Output().velocity.norm() < speed && o->tracker->Output().angularVelocity.norm() < 3 * speed;
+  };
+  // VRChat's confirmed calibration is a moment they stand calibrated, slow is enough; the rest wait to be still
+  const bool gameNow = asked && calibrateAsked_ == "VRChat";
+  const bool still = slow(waist, 0.05) && slow(feet[0], 0.05) && slow(feet[1], 0.05);
+  if (!still) standingStillSince_ = -1;
+  else if (standingStillSince_ < 0) standingStillSince_ = now_;
+  const bool settled = standingStillSince_ >= 0 && now_ - standingStillSince_ >= (asked ? 0.5 : 2.0);
+  const bool ready = gameNow ? slow(waist, 0.2) && slow(feet[0], 0.2) && slow(feet[1], 0.2) : settled;
+  // by itself: once a minute at most
+  if (!ready || (!asked && now_ - legsAutoAt_ < 60)) return;
+  const Eigen::Isometry3d w = waist->tracker->Output().worldFromImu;
+  std::map<std::string, CalibratedLeg> legs;
+  for (const Device* f : feet) {
+    const auto leg = MeasureLeg(w, f->tracker->Output().worldFromImu, bodyScale_);
+    if (!leg) {
+      if (asked) Emit(SessionEventType::Log, "", "body calibration (" + calibrateAsked_ + ") skipped: not standing straight");
+      calibrateAsked_.clear();
+      legsAutoAt_ = now_;
+      return;
+    }
+    legs[f->info.serial] = *leg;
+  }
+  // the two legs of one body: within 8 cm of each other
+  const auto& a = legs[feet[0]->info.serial];
+  const auto& b = legs[feet[1]->info.serial];
+  if (std::abs(a.thigh + a.shin - b.thigh - b.shin) > 0.08) {
+    if (asked) Emit(SessionEventType::Log, "", "body calibration (" + calibrateAsked_ + ") skipped: legs measured unequal");
+    calibrateAsked_.clear();
+    legsAutoAt_ = now_;
+    return;
+  }
+  // A repeat that barely differs stays quiet (and keeps the version, so nothing is saved).
+  bool changed = legs_.size() != 2 || legsWaist_ != waist->info.serial;
+  for (const auto& [serial, leg] : legs) {
+    const auto old = legs_.find(serial);
+    changed |= old == legs_.end() || (old->second.hipInWaist - leg.hipInWaist).norm() > 0.02 ||
+               std::abs(old->second.thigh - leg.thigh) > 0.02 || old->second.shinAxis.dot(leg.shinAxis) < std::cos(5 * kRadiansPerDegree);
+  }
+  const std::string reason = asked ? calibrateAsked_ : "standing";
+  calibrateAsked_.clear();
+  legsAutoAt_ = now_;
+  if (!changed && !asked) return;
+  legs_ = legs;
+  legsWaist_ = waist->info.serial;
+  // The pelvis center, standing straight: between the feet, at 53% of the height (a standard body's, as a game's
+  // calibration scales its avatar by). A covered waist turns around it: the tracker sits on the body's surface, and
+  // rolling onto a side carries it 15-20 cm around, which turning in place missed (bed: 6.9 -> 4.9 cm).
+  {
+    const Eigen::Vector3d fa = feet[0]->tracker->Output().worldFromImu.translation(), fb = feet[1]->tracker->Output().worldFromImu.translation();
+    const Eigen::Vector3d mid = (fa + fb) / 2;
+    const double floor = std::min(fa.y(), fb.y()) - 0.03;
+    const Eigen::Vector3d center(mid.x(), floor + 0.53 * 1.75 * bodyScale_, mid.z());
+    pelvisInWaist_ = w.inverse() * center;
+  }
+  legsReason_ = reason;
+  ++legsVersion_;
+  const auto& l = legs_[feet[0]->info.serial];
+  const auto& r = legs_[feet[1]->info.serial];
+  char text[200];
+  std::snprintf(text, sizeof text, "body calibrated (%s): legs %.2f / %.2f m, hips %.2f m apart", reason.c_str(), l.thigh + l.shin,
+                r.thigh + r.shin, (w * l.hipInWaist - w * r.hipInWaist).norm());
+  Emit(SessionEventType::Log, "", text);
+}
+
 void SessionImpl::MoveCoveredBody(Device& d) {
   // shortcut: the head point, neck and forearm lengths are adult guesses at 1.75 m (the chest shoulder's were set from
   // one user's recording), scaled by the body height (SetBodyHeight; not the head point, since head size barely tracks
   // height); fit them per session if other users' recordings disagree.
-  constexpr double kHeadPointBack = 0.10, kNeck = 0.10, kLowerBack = 0.6, kKneeUp = 0.54, kForearm = 0.39;
+  // The hip joints: under the waist tracker, towards the feet (deeper in the pelvis ended further off, lying down).
+  constexpr double kHeadPointBack = 0.10, kNeck = 0.10, kLowerBack = 0.6, kForearm = 0.39;
+  constexpr double kHipDown = 0.09;
   const double s = bodyScale_;
   BodyRole role = BodyRole::None;
   if (const auto it = bodyRoles_.find(d.info.serial); it != bodyRoles_.end()) role = it->second;
@@ -1402,6 +1592,93 @@ void SessionImpl::MoveCoveredBody(Device& d) {
     d.handLogged = role;
   }
   const auto hold = (ArmRole(role) ? moveCoveredArms_ : moveCoveredBody_) ? d.tracker->CoveredHold() : std::nullopt;
+  // A leg remembers where it sits against the waist for each way it's turned, while both are lit; covered, a turn it
+  // has seen puts it there.
+  const bool leg = role == BodyRole::LeftFoot || role == BodyRole::RightFoot || role == BodyRole::LeftKnee || role == BodyRole::RightKnee;
+  if (d.poseMemoryRole != role) d.poseMemory.Clear(), d.poseMemoryRole = role, d.floorY.reset();
+  // Standing, a foot on the floor that isn't turning is planted: it stays where it stands while the body above it
+  // turns (the knee bends), as the hanging leg would swing it. Once it moves it goes from there to the estimate over a
+  // second. Not lying down: a foot on a mattress slides with the leg.
+  const bool foot = role == BodyRole::LeftFoot || role == BodyRole::RightFoot;
+  const Device* waistNow = nullptr;
+  for (auto& [other, o] : devices_) {
+    const auto it = bodyRoles_.find(o.info.serial);
+    if (it != bodyRoles_.end() && it->second == BodyRole::Waist && o.tracker && o.tracker->Output().valid && o.attached && now_ - o.lastData < 1.0)
+      waistNow = &o;
+  }
+  if (foot && !hold && d.tracker->Output().valid && d.tracker->Output().state == TrackingState::Tracking) {
+    const double y = d.tracker->Output().worldFromImu.translation().y();
+    // the lowest it stood, rising back slowly (a new floor, a step up)
+    d.floorY = d.floorY ? std::min(y, *d.floorY + 0.001) : y;
+  }
+  if (!hold) d.calibratedFoot.reset(), d.placed.reset();
+  if (!hold) d.footLock.reset(), d.footRelease.reset(), d.footTurnAt = -1, d.footQuietSince = -1;
+  const auto placeFoot = [&](const Eigen::Vector3d& estimate) {
+    if (!foot) return d.tracker->MoveHeld(estimate);
+    if (d.footTurnAt < 0 || now_ - d.footTurnAt >= 0.25) {
+      const double turn = Eigen::AngleAxisd(hold->second.linear() * d.footTurnRef.transpose()).angle();
+      const bool quiet = d.footTurnAt >= 0 && turn < 3 * kRadiansPerDegree;
+      if (!quiet) d.footQuietSince = -1;
+      else if (d.footQuietSince < 0) d.footQuietSince = now_;
+      d.footTurnRef = hold->second.linear();
+      d.footTurnAt = now_;
+    }
+    const Eigen::Vector3d at = hold->second.translation();
+    const bool standing = waistNow && waistNow->tracker->Output().worldFromImu.translation().y() - at.y() > 0.5;
+    const bool onFloor = d.floorY && at.y() - *d.floorY < 0.09;
+    if (standing && onFloor && d.footQuietSince >= 0) {
+      if (!d.footLock) d.footLock = d.footRelease ? d.footRelease->eval() : at;
+      d.footRelease.reset();
+      return d.tracker->MoveHeld(Eigen::Vector3d(d.footLock->x(), estimate.y(), d.footLock->z()));
+    }
+    if (d.footLock) d.footRelease = *d.footLock, d.footReleasedAt = now_, d.footLock.reset();
+    if (!d.footRelease) return d.tracker->MoveHeld(estimate);
+    const double w = std::clamp(now_ - d.footReleasedAt, 0.0, 1.0);
+    const Eigen::Vector3d p = *d.footRelease + w * (estimate - *d.footRelease);
+    if (w >= 1) d.footRelease.reset();
+    d.tracker->MoveHeld(p);
+  };
+  // Covered lying down, it glides to where the body puts it: a guess can change from one frame to the next (another remembered
+  // pose, another model), and a body part doesn't jump.
+  const auto place = [&](const Eigen::Vector3d& estimate) {
+    constexpr double tau = 0.2, vmax = 1.5;  // s to close most of the way, m/s at most (halved the jumps covered)
+    // standing it doesn't: a walking foot is quick, and lagging it ended further off. Sitting with the feet down
+    // still glides (the waist 0.45-0.6 m over them, which the 0.5 m it took for standing flipped between).
+    const bool upright = waistNow && d.floorY && waistNow->tracker->Output().worldFromImu.translation().y() - *d.floorY > 0.8;
+    if (upright) {
+      d.placed.reset();
+      return placeFoot(estimate);
+    }
+    if (!d.placed) d.placed = hold->second.translation(), d.placedAt = now_;
+    const double dt = std::clamp(now_ - d.placedAt, 0.0, 0.1);
+    d.placedAt = now_;
+    Eigen::Vector3d step = (estimate - *d.placed) * (1 - std::exp(-dt / tau));
+    if (step.norm() > vmax * dt) step *= vmax * dt / step.norm();
+    *d.placed += step;
+    placeFoot(*d.placed);
+  };
+  if (leg && moveCoveredBody_) {
+    const auto lit = [](const Device& o) { return o.tracker->Output().state == TrackingState::Tracking && !o.tracker->CoveredHold(); };
+    if (waistNow) {
+      if (!hold && lit(d) && lit(*waistNow)) d.poseMemory.Learn(waistNow->tracker->Output().worldFromImu, d.tracker->Output().worldFromImu);
+      if (hold) {
+        // the waist's pose, held or lit: held, it stays where it was covered and turns with its gyro
+        const auto p = d.poseMemory.Recall(waistNow->tracker->Output().worldFromImu, hold->second.linear());
+        if (p != std::nullopt) {
+          if (!d.recalling) Emit(SessionEventType::Log, d.info.serial, d.info.serial + ": covered: placed from a pose seen lit");
+          d.recalling = true;
+          d.bodyPivot0.reset();  // the body model picks up again from here when the pose isn't known
+          // Trusted as far as the leg turned since it was covered: a still leg stays put (a remembered pose is a few
+          // cm off its own spot), one turned 25 deg or more goes all the way.
+          const double turned = Eigen::AngleAxisd(hold->second.linear() * hold->first.linear().transpose()).angle();
+          const double w = std::clamp((turned - 0.09) / (0.44 - 0.09), 0.0, 1.0);
+          const Eigen::Vector3d from = hold->first.translation();
+          return place(from + w * (*p - from));
+        }
+      }
+    }
+  }
+  d.recalling = false;
   if (!hold || role == BodyRole::None) {
     d.bodyPivot0.reset();
     return;
@@ -1436,16 +1713,17 @@ void SessionImpl::MoveCoveredBody(Device& d) {
   using P = CoveredPivot;
   Device* ref = nullptr;
   switch (pivot) {
-    case P::None: break;
-    case P::Head: case P::HeadLowerBack: case P::HeadShoulder: case P::HeadElbow: ref = head; break;
+    case P::None: case P::Pelvis: break;
+    case P::Head: case P::HeadShoulder: case P::HeadElbow: ref = head; break;
     case P::LowerBack: case P::ChestShoulder: case P::ChestElbow: ref = chest; break;
     case P::Waist: case P::EstimatedKnee: ref = waist; break;
     case P::Knee: ref = knee; break;
     case P::Elbow: ref = elbow; break;
   }
-  const bool headRef = pivot == P::Head || pivot == P::HeadLowerBack || pivot == P::HeadShoulder || pivot == P::HeadElbow;
-  const bool none = headRef ? !headPose : !ref;
-  const std::string refName = none ? std::string() : headRef ? (head ? head->info.serial : "headset") : ref->info.serial;
+  const bool headRef = pivot == P::Head || pivot == P::HeadShoulder || pivot == P::HeadElbow;
+  const bool pelvis = pivot == P::Pelvis;
+  const bool none = pelvis ? false : headRef ? !headPose : !ref;
+  const std::string refName = none ? std::string() : pelvis ? "pelvis" : headRef ? (head ? head->info.serial : "headset") : ref->info.serial;
   // A new reference or role is a new pickup: together they decide the pivot's kind and side (the headset and the chest
   // tracker each carry several).
   if (none || d.bodyRef != refName || d.bodyRole != role) d.bodyPivot0.reset();
@@ -1455,12 +1733,44 @@ void SessionImpl::MoveCoveredBody(Device& d) {
   // A chest swings around the neck, at the neck base under the head point; a waist with no chest tracker around a
   // lower back point under the neck base.
   const auto refPose = [&]() -> Eigen::Isometry3d {
-    if (headRef) return pivot == P::Head || pivot == P::HeadLowerBack ? headPoint() * Eigen::Translation3d(0, -kNeck * s, 0) : headPoint();
+    if (headRef) return pivot == P::Head ? headPoint() * Eigen::Translation3d(0, -kNeck * s, 0) : headPoint();
     return ref->tracker->Output().worldFromImu;
   };
   const Eigen::Isometry3d& now = hold->second;
+  // A waist with nothing above it turns in place: around a point deeper in the pelvis, or where the accelerometer
+  // has it, it ended further off lying down. Picked up all the same, so the legs can hang off it.
+  if (pelvis) {
+    if (!d.bodyPivot0) {
+      // From the last lit pose: the hold starts up to 2 s after the light went, keeping the position but not the
+      // rotation, so a turn in between was swung back the wrong way (a 60 deg turn and back ended 14 cm off).
+      const auto lit = d.tracker->CoveredLastLit();
+      d.bodyStart = lit && (lit->translation() - now.translation()).norm() < 0.05 ? *lit : now;
+      d.bodyRef = refName;
+      d.bodyRole = role;
+      d.bodyPivot0 = now.translation();
+      d.bodyHead0.reset();
+      Emit(SessionEventType::Log, d.info.serial, d.info.serial + ": covered: turning in place, with the legs hanging off it");
+    }
+    if (headPose && !d.bodyHead0) d.bodyHead0 = headPose->translation();
+    // calibrated: around the pelvis center, the tracker riding on the body's surface
+    Eigen::Vector3d at = d.bodyStart.translation();
+    if (legsWaist_ == d.info.serial && !legs_.empty()) at += d.bodyStart.linear() * pelvisInWaist_ - now.linear() * pelvisInWaist_;
+    // Sitting, shifting on the seat carries the pelvis along with the head, by about a third of the head's sideways
+    // move. Lying, the head moves on its own. The head's height over the waist tells them apart (sitting: 6.6 -> 5.4 cm).
+    if (headPose && d.bodyHead0) {
+      const double above = std::min(d.bodyHead0->y(), headPose->translation().y()) - d.bodyStart.translation().y();
+      const double share = 0.3 * std::clamp((above - 0.15) / 0.25, 0.0, 1.0);
+      Eigen::Vector3d moved = headPose->translation() - *d.bodyHead0;
+      moved.y() = 0;
+      at += share * moved;
+    }
+    return d.tracker->MoveHeld(at);
+  }
   if (!d.bodyPivot0) {
     d.bodyStart = now;  // a late pickup starts from here, not the hold's start, so the body doesn't jump
+    d.legTurn.reset();
+    // still where the light left it: its rotation then, as the waist does
+    if (const auto lit = d.tracker->CoveredLastLit(); lit && (lit->translation() - now.translation()).norm() < 0.05) d.bodyStart.linear() = lit->linear();
     d.bodyRef = refName;
     d.bodyRole = role;
     d.bodyRef0 = refPose();
@@ -1469,8 +1779,18 @@ void SessionImpl::MoveCoveredBody(Device& d) {
     const Eigen::Vector3d r0 = d.bodyRef0.translation(), self = now.translation();
     const char* estimated = nullptr;
     switch (pivot) {
-      case P::LowerBack: case P::HeadLowerBack: d.bodyPivot0 = r0 + kLowerBack * (self - r0), estimated = "lower back"; break;
-      case P::EstimatedKnee: d.bodyPivot0 = self + kKneeUp * (r0 - self), estimated = "knee"; break;
+      case P::LowerBack: d.bodyPivot0 = r0 + kLowerBack * (self - r0), estimated = "lower back"; break;
+      case P::EstimatedKnee: {
+        // the hip joint, carried with the pelvis; a straight leg from it to the foot, its knee halfway
+        const Eigen::Vector3d center = d.bodyRef0.translation();
+        const Eigen::Vector3d down = (self - center).norm() > 1e-6 ? Eigen::Vector3d((self - center).normalized()) : Eigen::Vector3d(0, -1, 0);
+        const Eigen::Vector3d hip = center + kHipDown * s * down;
+        d.bodyPivot0 = hip;
+        d.legThigh0 = 0.5 * (self - hip);
+        d.legShin0 = 0.5 * (self - hip);
+        estimated = "hip";
+        break;
+      }
       case P::ChestShoulder: case P::HeadShoulder: {
         // Chest frame (its mounting face points along its head -z, as a headset's view does) when the chest is
         // usable, else the head's: a held chest nothing moves has a stale pose.
@@ -1491,14 +1811,56 @@ void SessionImpl::MoveCoveredBody(Device& d) {
          (pivot == P::Head ? std::string("the neck") : estimated ? std::string("an estimated ") + estimated : d.bodyRef));
   }
   const Eigen::Isometry3d refNow = refPose();
+  // A foot turns at the ankle too, freely and quickly, without the leg: the leg is given the foot's turn with some
+  // play, so a wiggle back and forth stays at the ankle, and a turn held drifts in over a second or two. Given all of it,
+  // a 3 deg ankle wiggle swung the foot 5 cm at the end of the leg, back and forth (sitting, moving the feet covered).
+  Eigen::Matrix3d legNow = now.linear();
+  if (foot) {
+    const Eigen::AngleAxisd full(now.linear() * d.bodyStart.linear().transpose());
+    const Eigen::Vector3d r = full.angle() * full.axis();
+    if (!d.legTurn) d.legTurn = r, d.legTurnAt = now_;
+    constexpr double play = 12 * kRadiansPerDegree, relax = 1.5;
+    const double dt = std::clamp(now_ - d.legTurnAt, 0.0, 0.1);
+    d.legTurnAt = now_;
+    Eigen::Vector3d& leg = *d.legTurn;
+    const Eigen::Vector3d gap = r - leg;
+    if (gap.norm() > play) leg += gap - play * gap.normalized();
+    leg += (r - leg) * (1 - std::exp(-dt / relax));
+    legNow = (leg.norm() > 1e-9 ? Eigen::AngleAxisd(leg.norm(), leg.normalized()).toRotationMatrix() : Eigen::Matrix3d::Identity()) *
+             d.bodyStart.linear();
+  }
   // On the headset: only what a body can do with it is carried (CarryHead), so a glitch in its pose isn't passed on.
   const Eigen::Vector3d pivotNow = headRef ? Eigen::Vector3d(*d.bodyPivot0 + CarryHead(d.headCarry, refNow.translation(), now_))
-                                           : CarriedPoint(*d.bodyPivot0, d.bodyRef0, refNow, ref == chest);
-  const Eigen::Vector3d p = CoveredLegPosition(d.bodyStart.translation(), *d.bodyPivot0, pivotNow, d.bodyStart.linear(), now.linear());
-  if (pivot != P::Knee) return d.tracker->MoveHeld(p);
+                                           : CarriedPoint(*d.bodyPivot0, d.bodyRef0, refNow, ref == chest || pivot == P::EstimatedKnee);
+  // A calibrated leg (CalibrateBody, against this waist): a two-bone leg from the hip, its shin where the tracker
+  // points it.
+  if (pivot == P::EstimatedKnee && legsWaist_ == refName) {
+    if (const auto leg = legs_.find(d.info.serial); leg != legs_.end()) {
+      // only the leg's motion is used: it moves from where the foot was, so what the calibration has wrong stays out
+      const double floorY = hold->first.translation().y() - 0.03;
+      if (!d.calibratedFoot) {
+        const Eigen::Vector3d at = now.translation();
+        d.calibratedFoot = CalibratedFoot(leg->second, refNow, legNow, at, -INFINITY);
+        d.calibratedOffset = at - *d.calibratedFoot;
+        Emit(SessionEventType::Log, d.info.serial, d.info.serial + ": covered: on its calibrated leg");
+      }
+      d.calibratedFoot = CalibratedFoot(leg->second, refNow, legNow, *d.calibratedFoot, -INFINITY);
+      Eigen::Vector3d out = *d.calibratedFoot + d.calibratedOffset;
+      out.y() = std::max(out.y(), floorY);
+      return place(out);
+    }
+  }
+  if (pivot == P::EstimatedKnee) {
+    // The foot's turn is the shin's and the ankle's together, which it can't tell apart: the thigh stays with the hip
+    // (turning the thigh with it, even half as much, ended further off lying down).
+    const Eigen::Matrix3d turn = legNow * d.bodyStart.linear().transpose();
+    return place(CoveredLegFromHip(pivotNow, d.legThigh0, d.legShin0, Eigen::Matrix3d::Identity(), turn, hold->first.translation().y()));
+  }
+  const Eigen::Vector3d p = CoveredLegPosition(d.bodyStart.translation(), *d.bodyPivot0, pivotNow, d.bodyStart.linear(), legNow);
+  if (pivot != P::Knee) return place(p);
   // unclamped: the clamped direction lags past ~72 deg of shin turn and flips past ~90 deg
-  const Eigen::Vector3d swing = CoveredLegPosition(d.bodyStart.translation(), *d.bodyPivot0, pivotNow, d.bodyStart.linear(), now.linear(), INFINITY);
-  d.tracker->MoveHeld(CoveredFootOnFloor(swing, p, refNow.translation(), hold->first.translation().y(), d.legLength));
+  const Eigen::Vector3d swing = CoveredLegPosition(d.bodyStart.translation(), *d.bodyPivot0, pivotNow, d.bodyStart.linear(), legNow, INFINITY);
+  place(CoveredFootOnFloor(swing, p, refNow.translation(), hold->first.translation().y(), d.legLength));
 }
 
 void SessionImpl::ObserveBaseConfig(const DeviceId& id, const BaseConfig& config, const BaseDynamicState& dynamic) {

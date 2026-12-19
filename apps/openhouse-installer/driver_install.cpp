@@ -611,6 +611,14 @@ void InstallDriver(const fs::path& steamvr, const InstallOptions& options, const
       log(std::string("Base station helper not updated (is it running?): ") + e.what());
     }
   }
+  // The headset's pose under Monado and WiVRn (Linux): the driver starts it for Move covered body and arms.
+  if (const fs::path h = tools / "openhouse-headpose"; fs::exists(h, ec)) {
+    try {
+      CopyOver(h, p.data / h.filename());
+    } catch (const std::exception& e) {
+      log(std::string("Headset pose helper not updated (is it running?): ") + e.what());
+    }
+  }
   // The firmware updater: the driver starts it when a device's radio is too old, SteamVR's Update button
   // and the overlay's firmware warning open it (through the installer's --dongles).
   if (const fs::path u = tools / (std::string("openhouse-updater") + kExe); fs::exists(u, ec)) {
@@ -726,7 +734,7 @@ void UninstallDriver(const fs::path& steamvr, const std::function<void(const std
   for (const char* name : {"update-checker", "update-checker.exe", "update-checker.vrmanifest", "openhouse-installer", "openhouse-installer.exe", "openhouse-overlay",
                            "openhouse-overlay.exe", "openhouse-overlay.vrmanifest", "openhouse-monado-watch", "doorman-dongle-manager",
                            "doorman-dongle-manager.exe", "openhouse-updater", "openhouse-updater.exe", "openhouse-basestations",
-                           "openhouse-basestations.exe", kBleLibrary})
+                           "openhouse-basestations.exe", "openhouse-headpose", kBleLibrary})
     RemoveFile(p.data / name);
   fs::remove_all(p.data / "icons", ec);
   fs::remove_all(p.data / "package", ec);

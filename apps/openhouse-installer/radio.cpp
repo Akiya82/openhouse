@@ -747,7 +747,10 @@ bool FlashWired(const fs::path& steamvr, const WiredDevice& device, const fs::pa
   if (!fs::exists(tool, ec)) { *error = lh::i18n::Fmt(TR("SteamVR's firmware updater isn't there (%s)"), Utf8(tool).c_str()); return false; }
   std::vector<std::string> args{Utf8(tool)};
   if (device.model.family == RadioFamily::Newer) {
-    args.insert(args.end(), {"-s", device.serial, "--target=nrf52", Utf8(image)});
+    args.insert(args.end(), {"-s", device.serial, "--target=nrf52"});
+    // left in its bootloader: sent through it (through the missing application, it fails to start)
+    if (device.bootloader) args.push_back("--via-bootloader");
+    args.push_back(Utf8(image));
   } else if (device.model.hwid == kWandHwid) {
     // The wand: "-r" radio, "n" its NEO VRC (28de:2012; "v" is 28de:2010, not a wand). The tool
     // restarts it into its LPC bootloader (28de:2011), which relays the radio update. In one

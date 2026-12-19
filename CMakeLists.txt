@@ -483,6 +483,20 @@ if(LH_BUILD_VIEWER)
         target_link_options(openhouse-updater PRIVATE /ENTRY:mainCRTStartup)
       endif()
       install(TARGETS openhouse-updater RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+      # openhouse-headpose (Linux): the headset's pose under Monado and WiVRn, which don't give it to drivers.
+      # Only the OpenXR headers at build time: it opens the loader at run time.
+      if(UNIX AND NOT APPLE)
+        find_path(OPENXR_HEADERS openxr/openxr.h)
+        if(OPENXR_HEADERS)
+          add_executable(openhouse-headpose apps/openhouse-headpose/main.cpp)
+          target_include_directories(openhouse-headpose PRIVATE ${OPENXR_HEADERS})
+          target_link_libraries(openhouse-headpose PRIVATE ${CMAKE_DL_LIBS})
+          target_compile_options(openhouse-headpose PRIVATE -Wno-missing-field-initializers)  # OpenXR's {XR_TYPE_...} style
+          install(TARGETS openhouse-headpose RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+        else()
+          message(WARNING "No OpenXR headers (openxr/openxr.h): no openhouse-headpose, so no headset for covered bodies under Monado")
+        endif()
+      endif()
       # openhouse-basestations: base station power and channels over Bluetooth (ShayBox's Lighthouse library),
       # run by the driver as a helper process so the library never loads into vrserver / monado-service.
       add_executable(openhouse-basestations apps/openhouse-basestations/main.cpp)

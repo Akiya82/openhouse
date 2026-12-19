@@ -301,6 +301,12 @@ struct SessionOptions {
     double from = 0, to = 0;
   };
   std::vector<HiddenLight> replayHideLight;
+  // A partial cover: the hidden devices keep the light of these sensors (a blanket leaving part of one out).
+  std::vector<int> replayHideKeepSensors;
+  // Replay: the body calibration asked at these capture times (s), as when it happened live (VRChat's, the button).
+  std::vector<double> replayCalibrateBody;
+  // Replay: a headset that isn't ours (SetHostHead), by host time (s), as the driver recorded it.
+  std::vector<std::pair<double, Pose>> replayHostHead;
 };
 
 class Session {
@@ -349,6 +355,18 @@ class Session {
   // The body height (the overlay's slider or measured standing), which scales the neck, shoulder and
   // forearm lengths; <= 0 = 1.75 m.
   virtual void SetBodyHeight(double metres) { (void)metres; }
+  // Measures the legs (hip joints, shin directions, bone lengths) for SetHoldCovered's body from the waist and feet
+  // standing straight and lit: now, or within 5 s once they hold still. reason goes in the log ("button", "VRChat").
+  // The session also does it by itself whenever they stand still for 2 s.
+  virtual void CalibrateBody(const std::string& reason) { (void)reason; }
+  // The last calibration as JSON ("" none), to keep across restarts; its version counts up with each new one.
+  virtual std::string BodyCalibration() const { return {}; }
+  virtual int BodyCalibrationVersion() const { return 0; }
+  virtual void LoadBodyCalibration(const std::string& json) { (void)json; }
+  // Body roles guessed from where the lit trackers are against the headset (ours or SetHostHead's), standing: the
+  // lowest pair the feet, then knees, waist, chest and elbows by height, left and right by the head's facing. Empty
+  // without a headset or trackers.
+  virtual std::map<std::string, BodyRole> GuessBodyRoles() const { return {}; }
   // Applied at once: devices that stop reading both kinds of base station go back to the
   // usual choice of light mode, and those that start go to LH2 mode to time the 2.0 stations.
   virtual void SetMixedLight(const MixedLightOptions& options) = 0;

@@ -288,6 +288,15 @@ static int bank_signed(uint32_t b)
 static uint32_t running_bank(void) { return (uint32_t)__isr_vector - BANK_IMAGE_OFS; }
 static uint32_t other_bank(void) { return running_bank() == BANK_A ? BANK_B : BANK_A; }
 static void nvmc_ready(void) { while (!NRF_NVMC->READY) {} }
+/* Some Valve radios' stock firmware or bootloader starts the watchdog, and a soft reset doesn't stop it: unfed it
+   resets our firmware every few seconds. */
+static void wdt_feed_running(void)
+{
+#if BANK_LAYOUT_VALVE && !USE_WDT
+    if (!NRF_WDT->RUNSTATUS) return;
+    for (int i = 0; i < 8; i++) if (NRF_WDT->RREN & (1u << i)) NRF_WDT->RR[i] = WDT_RR_RR_Reload;
+#endif
+}
 static void nvmc_erase(uint32_t addr, uint32_t len)
 {
     for (uint32_t a = addr; a < addr + len; a += 0x1000) {
@@ -295,6 +304,7 @@ static void nvmc_erase(uint32_t addr, uint32_t len)
         NRF_NVMC->ERASEPAGE = a; nvmc_ready();          /* ~85 ms each: the CPU waits */
         NRF_NVMC->CONFIG = NVMC_CONFIG_WEN_Ren; nvmc_ready();
         hb_ms = ms_ticks;                               /* not a hang */
+        wdt_feed_running();
     }
 }
 static void nvmc_write(uint32_t addr, const uint8_t *src, uint32_t n)
@@ -562,6 +572,8 @@ int main(void) {
     for (;;) {
 #if USE_WDT
         NRF_WDT->RR[0] = WDT_RR_RR_Reload;
+#else
+        wdt_feed_running();
 #endif
         hb_ms = ms_ticks;
         usb_task();

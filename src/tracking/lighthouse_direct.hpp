@@ -122,6 +122,9 @@ class LighthouseDirect {
   direct::DirectFilter& FilterForTest() { return filter_; }
   // Read-only synchronous diagnostics, also used by the original-function oracle.
   const TrackedObjectModel& Model() const { return model_; }
+  int SensorIndex(int channel) const {
+    return size_t(channel) < sensorIndex_.size() ? sensorIndex_[size_t(channel)] : model_.IndexOf(channel);
+  }
   const std::deque<ImuSample>& PendingImu() const { return imu_; }
   uint32_t BaseSerial(int slot) const { return slot >= 0 && slot < 4 ? slots_[slot] : 0; }
   double LastOpticalTime() const { return lastOpticalTime_; }
@@ -192,6 +195,7 @@ class LighthouseDirect {
                          const std::vector<bool>& sorted, bool referenced, std::vector<double>* z, const direct::Mat& R);
 
   TrackedObjectModel model_;
+  std::array<int, 32> sensorIndex_;  // immutable channel map in the IMU frame
   direct::DirectFilter filter_;
   std::vector<direct::Residual> imuResiduals_;
   direct::Mat imuNoise_;

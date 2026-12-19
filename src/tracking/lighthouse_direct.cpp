@@ -45,6 +45,7 @@ Eigen::Isometry3d SolverPose(const solver::Pose& p) {
 
 LighthouseDirect::LighthouseDirect(TrackedObjectModel model, double opticalTimeout)
     : model_(model.InImuFrame()), opticalTimeout_(opticalTimeout) {
+  for (size_t i = 0; i < sensorIndex_.size(); ++i) sensorIndex_[i] = model_.IndexOf(int(i));
   filter_.DefaultState();
   filter_.omegaCorrectionLimit2 = model_.deviceClass == "hmd" ? 304.61741978670864 : 4873.878716587338;
   for (int i = 0; i < 3; ++i) {
@@ -91,7 +92,7 @@ std::vector<OpticalSample> LighthouseDirect::Gather(const std::vector<OpticalSam
   out.reserve(std::min<size_t>(input.size(), 64));
   for (const auto& s : input) {
     if (s.sensor < 0 || s.sensor >= 32 || s.axis < 0 || s.axis >= 2) continue;
-    if (counts[s.axis][s.sensor] != 1 || model_.IndexOf(s.sensor) < 0) continue;
+    if (counts[s.axis][s.sensor] != 1 || SensorIndex(s.sensor) < 0) continue;
     if (!(1.0610329539459692e-6 <= s.width && s.width <= 0.00013262911924324613)) continue;
     if (!std::isfinite(s.time) || !std::isfinite(s.angle)) continue;
     out.push_back(s);
@@ -570,20 +571,24 @@ bool LighthouseDirect::ApplyOpticalResiduals(const OpticalFrame& frame, const Ba
   facing.reserve(samples.size());
   sorted.reserve(samples.size());
   bool referenced = false;  // FollowRotorWobble
+  // These callbacks run synchronously below. Borrow the model and calibration
+  // arrays for the frame instead of copying them into every residual.
+  const double* cal = base.cal.data();
+  const int baseModel = base.model;
   for (const auto& s : samples) {
-    const int idx = model_.IndexOf(s.sensor);
-    const auto point = model_.points[size_t(idx)], normal = model_.normals[size_t(idx)];
+    const int idx = SensorIndex(s.sensor);
+    const double* point = model_.points[size_t(idx)].data();
     const double offset = s.time + 0.5 * s.width - time;
-    const double cos = SensorNormalCosAngle(filter_.xLin, 0.0, point.data(), normal.data(), alt);
+    const double cos = SensorNormalCosAngle(filter_.xLin, 0.0, point, model_.normals[size_t(idx)].data(), alt);
     if (!(cos >= 0.3)) continue;
-    const auto cal = base.cal;
-    const int baseModel = base.model;
+    const int axis = s.axis;
     // LH2: a point outside the plane model's domain has no prediction; skip it.
-    if (baseModel != 1 && !std::isfinite(SensorAngular(filter_.xLin, offset, point.data(), s.axis, cal.data(), alt, baseModel)))
+    if (baseModel != 1 && !std::isfinite(SensorAngular(filter_.xLin, offset, point, axis, cal, alt, baseModel)))
       continue;
-    residuals.push_back({1,
-      [=](const double* x, double* r) { r[0] = SensorAngular(x, offset, point.data(), s.axis, cal.data(), alt, baseModel); },
-      [=](const Jet* x, Jet* r) { r[0] = SensorAngular(x, offset, point.data(), s.axis, cal.data(), alt, baseModel); }});
+    const auto angular = [=](const auto* x, auto* r) {
+      r[0] = SensorAngular(x, offset, point, axis, cal, alt, baseModel);
+    };
+    residuals.push_back({1, angular, angular});
     z.push_back(s.angle); facing.push_back(cos);
     sorted.push_back((s.flags2 & kSampleSorted) != 0);
     referenced |= (s.flags2 & kSampleReferenced) != 0;
@@ -815,7 +820,7 @@ int LighthouseDirect::ExpectedHits(int sensor, double t, ExpectedHit* out) const
   // doesn't: on those alone a still headset slid 3 m, refusing what would have held it.
   constexpr double kTooOld = 0.25;
   if (!slots_[0] || observedTime_.value_or(time_) - lastWellLit_ > kTooOld) return 0;
-  const int idx = model_.IndexOf(sensor);
+  const int idx = SensorIndex(sensor);
   if (idx < 0) return 0;
   if (expectedFilterTime_ != time_ || (!imu_.empty() && imu_.back().time - expectedTime_ > 0.002)) {
     const Predicted now = PredictNow();

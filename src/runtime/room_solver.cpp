@@ -254,6 +254,7 @@ RoomSolveOutput SolveRoom(const RoomSolveInput& in) {
     bool ok = false;
   };
   std::vector<KF> kfs;
+  kfs.reserve(in.keyframes.size());
   const size_t firstFresh = in.fresh < 0 ? 0 : in.keyframes.size() - std::min(in.keyframes.size(), size_t(in.fresh));
   for (size_t index = 0; index < in.keyframes.size(); ++index) {
     const auto& kp = in.keyframes[index];
@@ -314,11 +315,25 @@ RoomSolveOutput SolveRoom(const RoomSolveInput& in) {
   }
 
   // ---- bundle adjustment ------------------------------------------------------------------
+  // Fixed slots give Ceres stable pointers. A retry may drop keyframes and
+  // change the facing gate, but the sample at each slot is always the same.
+  std::vector<size_t> firstSample{0};
+  firstSample.reserve(kfs.size() + 1);
+  for (const auto& kf : kfs) {
+    size_t next = firstSample.back();
+    for (const auto& [base, samples] : kf.k->samples)
+      if (bases.count(base)) next += samples.size();
+    firstSample.push_back(next);
+  }
+  std::vector<std::optional<AngleCost>> costs(firstSample.back());
+  ceres::HuberLoss loss(kHuber);
   auto solve = [&](const std::vector<char>& use, std::vector<double>* kfRms) {
+    ceres::ProductManifold<ceres::QuaternionManifold, ceres::EuclideanManifold<3>> poseManifold;
     ceres::Problem::Options po;
     po.manifold_ownership = ceres::DO_NOT_TAKE_OWNERSHIP;
+    po.cost_function_ownership = ceres::DO_NOT_TAKE_OWNERSHIP;
+    po.loss_function_ownership = ceres::DO_NOT_TAKE_OWNERSHIP;
     ceres::Problem problem(po);
-    ceres::ProductManifold<ceres::QuaternionManifold, ceres::EuclideanManifold<3>> poseManifold;
     auto* ordering = new ceres::ParameterBlockOrdering;
     std::set<uint32_t> used;
     int observations = 0;
@@ -329,6 +344,8 @@ RoomSolveOutput SolveRoom(const RoomSolveInput& in) {
       int linked = 0;
       for (const auto& [base, s] : kf.k->samples) linked += bases.count(base) != 0;
       if (linked < 2) continue;
+      size_t slot = firstSample[i];
+      ids[i].reserve(firstSample[i + 1] - slot);
       for (const auto& [base, samples] : kf.k->samples) {
         auto b = bases.find(base);
         if (b == bases.end()) continue;
@@ -337,6 +354,7 @@ RoomSolveOutput SolveRoom(const RoomSolveInput& in) {
         const int baseModel = bm == in.baseModels.end() ? 1 : bm->second;
         const Eigen::Isometry3d worldFromBase = b->second.Get(), worldFromDevice = kf.pose.Get();
         for (const auto& ks : samples) {
+          auto& cost = costs[slot++];
           const auto& s = ks.sample;
           if (s.axis < 0 || s.axis > 1) continue;
           // Same facing gate as the filter (0x36f740, cos >= 0.3): back-facing hits
@@ -345,9 +363,8 @@ RoomSolveOutput SolveRoom(const RoomSolveInput& in) {
           const Eigen::Vector3d normal = worldFromDevice.rotation() * ks.normal;
           const Eigen::Vector3d toSensor = (point - worldFromBase.translation()).normalized();
           if (-normal.dot(toSensor) < 0.3) continue;
-          const AngleResidual residual{ks.point, Eigen::Vector3d::Zero(), s.axis, cal.data(), s.angle, baseModel};
-          auto* cost = new AngleCost(residual);
-          ids[i].push_back(problem.AddResidualBlock(cost, new ceres::HuberLoss(kHuber), b->second.v, kf.pose.v));
+          if (!cost) cost.emplace(AngleResidual{ks.point, Eigen::Vector3d::Zero(), s.axis, cal.data(), s.angle, baseModel});
+          ids[i].push_back(problem.AddResidualBlock(&*cost, &loss, b->second.v, kf.pose.v));
           ++observations;
           // Only a base with a residual is in the problem: one whose samples all failed the
           // facing gate isn't, and SetManifold on it was a fatal Ceres error (abort).

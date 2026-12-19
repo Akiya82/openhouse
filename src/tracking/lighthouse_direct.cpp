@@ -15,6 +15,22 @@ namespace lh {
 namespace {
 using namespace direct;
 
+// Each instrument computes all three components together. Emit just the axes
+// retained by the saturation checks, in measurement order.
+struct ImuAxes {
+  int kind;
+  int count = 0;
+  int axes[3] = {};
+
+  template <typename T>
+  void operator()(const T* x, T* out) const {
+    T predicted[3];
+    if (kind == 0) ImuGyro(x, predicted);
+    else ImuAccel(x, predicted);
+    for (int i = 0; i < count; ++i) out[i] = predicted[axes[i]];
+  }
+};
+
 Residual Normalizer() {
   return {1, [](const double* x, double* out) { out[0] = QuaternionNormalizer(x); },
           [](const Jet* x, Jet* out) { out[0] = QuaternionNormalizer(x); }};
@@ -127,7 +143,7 @@ bool LighthouseDirect::ImuUpdate(const ImuSample& sample) {
   if (!(0 <= dt && dt <= 0.25)) return false;
   auto& residuals = imuResiduals_;
   residuals.clear();
-  residuals.reserve(7);
+  residuals.reserve(3);
   // Three axes per instrument plus the quaternion normalizer.
   std::array<double, 7> measurements, variances;
   int m = 0;
@@ -149,6 +165,7 @@ bool LighthouseDirect::ImuUpdate(const ImuSample& sample) {
   double predicted[2][3] = {};
   if (sample.saturated && !stockSat) { ImuGyro(filter_.xLin, predicted[0]); ImuAccel(filter_.xLin, predicted[1]); }
   for (int kind = 0; kind < 2; ++kind) {
+    ImuAxes active{kind};
     for (int axis = 0; axis < 3; ++axis) {
       const int bit = kind == 0 ? axis + 3 : axis;
       bool bound = false;
@@ -158,17 +175,12 @@ bool LighthouseDirect::ImuUpdate(const ImuSample& sample) {
         if (limit == 0 || predicted[kind][axis] * (limit > 0 ? 1 : -1) >= std::fabs(limit)) continue;
         bound = true;
       }
-      residuals.push_back({1,
-        [=](const double* x, double* out) {
-          double r[3]; if (kind == 0) ImuGyro(x, r); else ImuAccel(x, r); out[0] = r[axis];
-        },
-        [=](const Jet* x, Jet* out) {
-          Jet r[3]; if (kind == 0) ImuGyro(x, r); else ImuAccel(x, r); out[0] = r[axis];
-        }});
+      active.axes[active.count++] = axis;
       measurements[m] = kind == 0 ? sample.gyro[size_t(axis)] : sample.accel[size_t(axis)];
       variances[m] = bound ? (kind == 0 ? 0.25 : 4.0) : kind == 0 ? 1.6e-5 : (axis == 2 ? 0.003 : 0.0015) * vibrationAccelScale_;
       ++m;
     }
+    if (active.count) residuals.push_back({active.count, active, active});
   }
   if (sample.saturated) filter_.flags |= 0x400;
   {

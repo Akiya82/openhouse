@@ -135,6 +135,25 @@ bool LighthouseDirect::ImuUpdate(const ImuSample& sample) {
   // was worse on both. Gyro saturation is left alone (it added rotation spikes).
   if (swing_ && (sample.saturated & 0x7)) filter_.Q.topLeftCorner(9, 9) *= kSaturatedJerkScale;
   if (sample.saturated & 0x7) accelClippedAt_ = sample.time;
+  // Not stock: a device falling when its accelerometer clips was stopped by something (a foot stamping down):
+  // the clipped reading says only part of how hard, so the filter kept most of the fall and went on through the
+  // floor, 15-60 cm, until the light (2.0 bases: ~60 ms behind) pulled it back over most of a second. Its velocity
+  // and acceleration are let go once the clip ends, so the next light sets them (a user's stamping: worst 54 -> 14
+  // cm under the floor, none past 15 cm). Swings, shaken devices: no change (their clips are rarely falling ones).
+  if (sample.saturated & 0x7) {
+    if (!accelClipping_) {
+      const double* x = filter_.x;
+      const Eigen::Vector3d tilt(x[16], 0, x[17]);
+      const Eigen::Vector3d up = tilt.norm() > 1e-12 ? Eigen::Vector3d(Eigen::AngleAxisd(tilt.norm(), tilt.normalized()) * Eigen::Vector3d::UnitY())
+                                                     : Eigen::Vector3d::UnitY();
+      clipFalling_ = Eigen::Vector3d(x[3], x[4], x[5]).dot(up) < -kClipFallingSpeed;
+    }
+    accelClipping_ = true;
+  } else if (accelClipping_) {
+    accelClipping_ = false;
+    if (swing_ && clipFalling_)
+      for (int i = 3; i < 9; ++i) filter_.P(i, i) += i < 6 ? kClipLetGo * kClipLetGo : 100 * kClipLetGo * kClipLetGo;
+  }
   filter_.Predict(dt, dt);
   // Not stock: a saturated axis still says the true value is at least its reading
   // (the range limit), that way. Stock drops it, and the filter, left to the light

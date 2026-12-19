@@ -207,7 +207,11 @@ class LighthouseDirect {
   bool swing_ = false;
   bool impactStops_ = false;
   bool imuDisabled_ = false;
-  double accelClippedAt_ = -1e300;  // the last sample with an accelerometer axis clipped
+  double accelClippedAt_ = -1e300;
+  // ImuUpdate: the accelerometer clipping now, and whether the device was falling when it started
+  bool accelClipping_ = false, clipFalling_ = false;
+  static constexpr double kClipFallingSpeed = 0.8;  // m/s down
+  static constexpr double kClipLetGo = 0.5;         // m/s: the velocity's spread added when the clip ends  // the last sample with an accelerometer axis clipped
   double violentUntil_ = -1e300;  // IMU calibration held until (freezeImuCalibration)
   // Vibration: the accelerometer's first and second differences between samples,
   // averaged over ~0.25 s. Jitter over kVibrationJitter (m/s2) with roughness over

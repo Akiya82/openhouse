@@ -43,6 +43,9 @@ static uintptr_t test_pair_page;
 #define BOARD_PAIR_PAGE test_pair_page
 #include "../dongle-fw/src/link.c"
 
+/* main.c's: this test links link.c alone; the USB interface count is the full DONGLE_NIF (no compatibility/fail-safe). */
+int usb_nif(void) { return DONGLE_NIF; }
+
 volatile uint32_t ms_ticks;
 NRF_RADIO_Type stub_radio;
 NRF_TIMER_Type stub_timer1, stub_timer2, stub_timer3;

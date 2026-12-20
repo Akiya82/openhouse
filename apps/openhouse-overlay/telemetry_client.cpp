@@ -173,6 +173,7 @@ void TelemetryClient::Handle(const std::string& line) {
         r.hearsMainRssi = p.value("hearsMainRssi", 0); r.heardRssi = p.value("heardRssi", 0);
         x.repeaters.push_back(std::move(r));
       }
+      x.compat = d.value("compat", false); x.usbMode = d.value("usbMode", -1);
       x.relaying = d.value("relaying", false); x.uselessFor = d.value("uselessFor", 0); x.state = d.value("state", -1);
       x.repeaterId = d.value("repeaterId", 0); x.main = d.value("main", ""); x.mainBase = d.value("mainBase", "");
       x.following = d.value("following", false); x.mainRssi = d.value("mainRssi", 0);

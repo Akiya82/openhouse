@@ -37,6 +37,7 @@ constexpr uint8_t kCmdChannels = 0x27, kCmdHopTuning = 0x30, kCmdHome = 0x36, kC
 constexpr size_t kNameMax = 59;   // what the dongle keeps (link.c DML_NAME_MAX): 43 from 0x003B (its pairing list)
 size_t NameMax(int firmware) { return firmware >= 0x003B ? 43 : kNameMax; }
 constexpr uint8_t kCmdRole = 0x3F, kCmdRepStatus = 0x3D, kCmdRelay = 0x3E, kCmdSync = 0x44;   // repeaters (ai/doorman/protocol.md)
+constexpr uint8_t kCmdCompat = 0x4E;     // compatibility mode and the USB fail-safe (firmware 0x005A+)
 constexpr uint8_t kCmdUsbStats = 0x02;   // the dongle's own USB counters (not kCmdStats, a slot's link)
 constexpr uint8_t kCmdDown = 0x21, kCmdStats = 0x23, kCmdPair = 0x24, kCmdSlots = 0x25, kCmdLive = 0x29, kCmdIdent = 0x2A;
 
@@ -67,7 +68,6 @@ void AddSensorType(std::string* json, int type) {
 
 }  // namespace
 
-int DoormanInterfaceCount(unsigned short firmware) { return firmware >= 0x002B ? 5 : 4; }
 
 bool DongleOutdated(int firmware) { return firmware > 0 && firmware != DONGLE_FW_VERSION; }   // older or newer
 // Only radios running openhouse's firmware (0x6A Index family, 0x0A HTC): a stock radio is the
@@ -143,8 +143,17 @@ std::vector<DoormanDongleFound> FindDoormanDongles(const std::vector<HidEntry>& 
   std::vector<DoormanDongleFound> out;
   for (const auto& [usbSerial, found] : bySerial) {
     const std::string serial = "OHDG-" + usbSerial;
-    // Version unknown (0, not in the listing): as many interfaces as are listed.
-    const int count = found.firmware ? DoormanInterfaceCount(found.firmware) : found.paths[4].empty() ? 4 : 5;
+    // Firmware 0x005A+: as many as are listed from interface 0 on, 5, or 2 in compatibility mode, 1 in the USB
+    // fail-safe (3 or 4: still being listed); the dongle says which it has (kCmdCompat) once open, and is opened again
+    // if that's more. Older firmware has a fixed count: five from 0x002B, four before. Version unknown (0, not in
+    // the listing): as many as are listed.
+    int count = 0;
+    while (count < kDoormanInterfaces && !found.paths[size_t(count)].empty()) ++count;
+    if (found.firmware >= 0x005A) {
+      if (count == 3 || count == 4) continue;
+    } else if (found.firmware) {
+      count = found.firmware >= 0x002B ? 5 : 4;
+    }
     size_t most = 0, fewest = SIZE_MAX;
     for (int i = 0; i < count; ++i) {
       most = std::max(most, found.paths[size_t(i)].size());
@@ -154,7 +163,7 @@ std::vector<DoormanDongleFound> FindDoormanDongles(const std::vector<HidEntry>& 
       if (shared) (*shared)[serial] = int(most);
       continue;
     }
-    if (fewest == 0) continue;   // not every interface listed yet
+    if (fewest == 0 || count == 0) continue;   // not every interface listed yet
     DoormanDongleFound f{serial, {}};
     for (int i = 0; i < count; ++i) f.paths[size_t(i)] = found.paths[size_t(i)].front();
     out.push_back(std::move(f));
@@ -337,6 +346,10 @@ bool DoormanDongle::TakeOpened() {
   haveSentTuning_ = false;
   chLogLastMask_ = 0; chLogSamples_ = 0; chLogLossSum_ = {}; chLogOnCount_ = {};
   Send(kCmdInfo, nullptr, 0);   // how many slots it has
+  {
+    std::lock_guard lock(mutex_);
+    usb_ = {};
+  }
   nextLive_ = 0;
   repFw_ = -1; roleTries_ = 0; roleSeq_ = -1; repSeq_ = {-1, -1, -1, -1}; readRole_ = true; nextRep_ = 0;
   rep_ = {};
@@ -474,6 +487,7 @@ void DoormanDongle::SetHopTuning(const DoormanChannelPolicy::HopTuning& tuning) 
 
 void DoormanDongle::Pump(double now) {
   if (!dev_ && !TakeOpened()) return;   // the transport opens it again when it's listed again
+  if (std::exchange(reopen_, false)) { Drop(); return; }
   if (writeFailed_) {   // unplugged, or OUT stuck: the writer saw it first
     outSuspect_ = true;
     log_(LogLevel::Warn, "Doorman Dongle " + serial_ + ": a write failed (" + Narrow(hid_error(writeDev_)) + ")");
@@ -924,6 +938,10 @@ void DoormanDongle::OnReport(double t, const uint8_t* r, int n, bool last) {
       log_(DongleOutdated(firmware) ? LogLevel::Warn : LogLevel::Info, "Doorman Dongle " + serial_ + b);
       if (firmware >= 0x002C) Send(kCmdRadios, nullptr, 0);   // the radios it remembers, devices off too
     }
+    if (firmware >= 0x005A) {
+      const uint8_t read = 0xFF;
+      Send(kCmdCompat, &read, 1);
+    }
     if (std::exchange(logBoot_, false)) {   // each open: did it reset or crash (a stuck dongle doesn't)
       static const char* const kCrash[] = {"?", "hard fault", "memory fault", "bus fault", "usage fault", "watchdog", "hang"};
       const uint32_t crashes = Rd32(d + 28), type = Rd32(d + 32);
@@ -935,6 +953,29 @@ void DoormanDongle::OnReport(double t, const uint8_t* r, int n, bool last) {
       if (d[58]) std::snprintf(b + k, sizeof b - k, ", safe mode");
       log_(LogLevel::Info, "Doorman Dongle " + serial_ + b);
       if (firmware >= 0x0056) Send(kCmdUsbStats, nullptr, 0);
+    }
+  } else if (r[0] == kCmdCompat && r[2] == 0 && n >= 7) {
+    UsbMode u;
+    u.compat = d[0] != 0; u.mode = d[1]; u.slotsLive = d[2]; u.failsafeWhy = d[3];
+    bool changed;
+    {
+      std::lock_guard lock(mutex_);
+      changed = usb_.mode != u.mode || usb_.compat != u.compat;
+      usb_ = u;
+    }
+    int opened = 0;
+    for (auto* h : devs_) opened += h != nullptr;
+    const int want = u.mode == 2 ? 1 : u.mode == 1 ? 2 : kDoormanInterfaces;
+    if (changed && u.mode == 2)
+      log_(LogLevel::Warn, "Doorman Dongle " + serial_ + ": USB fail-safe (" +
+                               (u.failsafeWhy == 2 ? "the host never configured it" : "the host kept resetting it") +
+                               "): only its command interface is on; move it to another USB port or hub, or turn on compatibility mode");
+    else if (changed && u.compat)
+      log_(LogLevel::Info, "Doorman Dongle " + serial_ + ": compatibility mode (" + std::to_string(u.slotsLive) + " slots)");
+    if (opened < want) {   // listed while its interfaces were still showing up
+      log_(LogLevel::Info, "Doorman Dongle " + serial_ + ": " + std::to_string(opened) + " of its " + std::to_string(want) +
+                               " interfaces open, opening it again");
+      reopen_ = true;
     }
   } else if (r[0] == kCmdUsbStats && r[2] == 0 && n >= 45 &&
              (r[1] ? firmware_ >= 0x0056 : outSuspect_ || (firmware_ >= 0x0056 && !logBoot_))) {
@@ -1814,17 +1855,24 @@ DoormanRepeaterStatus DoormanDongle::Repeater() const {
   std::lock_guard lock(mutex_);
   DoormanRepeaterStatus x = opened_ ? repCache_ : DoormanRepeaterStatus();
   x.board = board_;
+  if (opened_) { x.compat = usb_.compat; x.usbMode = usb_.mode; x.slotsLive = usb_.slotsLive; x.failsafeWhy = usb_.failsafeWhy; }
   return x;
 }
 
 void DoormanDongle::RefreshStatsCache(double now) {     // reader thread: slots_ is its own
   std::vector<SlotStat> out;
+  int live;
+  {
+    std::lock_guard lock(mutex_);
+    live = usb_.slotsLive;
+  }
   int joined = 0;
   for (const auto& s : slots_) joined += s.active;
   for (int i = 0; i < slotCount_; ++i) {
     const Slot& s = slots_[i];
     SlotStat st;
     st.slot = i; st.used = s.used; st.active = s.active; st.serial = s.attached ? s.serial : DeviceId();
+    st.off = live > 0 && i >= live;
     if (s.active) {
       st.kBytesPerSec = s.kBps; st.framesPerSec = s.fps; st.lossPercent = s.loss; st.dropsPerSec = s.dps;
       st.rssiDongle = s.rssiD; st.rssiDevice = s.rssiT;

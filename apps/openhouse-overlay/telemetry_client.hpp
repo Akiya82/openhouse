@@ -69,6 +69,8 @@ struct Dongle {
   std::string serial, role, netBase;   // role "main" or "repeater"
   int board = -1;                      // 0 Pro Micro, 1 Holyiot, 2 PCA10059, 3 Kuroshin
   bool autoRole = false;               // repeater: on its own, a dongle again once it pairs or its device turns on
+  bool compat = false;                 // compatibility mode (4 slots)
+  int usbMode = -1;                    // -1 not known, 0 all interfaces, 1 compatibility mode, 2 the USB fail-safe
   struct Repeater {
     int id = 0; bool answering = false; double lastAnswer = -1, asksPerSec = 0, answersPerSec = 0;
     bool wireless = false;             // joined on its own over the air: what it said of itself

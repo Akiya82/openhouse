@@ -276,6 +276,7 @@ void Ui::Poll(double now) {
   PollBaseChannels();
   CheckInterference(client_.Current());
   CheckBaseWaking(client_.Current());
+  CheckUsbFailsafe(client_.Current());
   for (const auto& r : client_.TakeReplies()) {
     const auto it = pending_.find(r.id);
     const std::string what = it == pending_.end() ? "command" : it->second;
@@ -1408,6 +1409,18 @@ void Ui::CheckBaseWaking(const State& s) {
   baseWaking_ = waking;
 }
 
+// A dongle in its USB fail-safe: once each time it goes in.
+void Ui::CheckUsbFailsafe(const State& s) {
+  std::set<std::string> now;
+  for (const auto& [serial, d] : s.dongles)
+    if (d.usbMode == 2) now.insert(serial);
+  for (const auto& serial : now)
+    if (!failsafeTold_.count(serial))
+      alerts_.push_back(lh::i18n::Fmt(TR("Doorman Dongle %s lost its USB connection. Move it to another USB port, or turn on Compatibility Mode in Doorman Dongle Manager."),
+                                      serial.substr(5, 4).c_str()));
+  failsafeTold_ = std::move(now);
+}
+
 void Ui::CheckInterference(const State& s) {
   constexpr double kLoss = 20, kStrong = -60, kEvery = 15 * 60, kTau = 30;
   if (interferenceT_ < 0) interferenceT_ = now_;
@@ -2116,8 +2129,9 @@ void Ui::Readiness(const State& s) {
   lines.push_back({EstimationOn(s), false, EstimationOn(s) ? TR("Covered trackers are kept") : TR("Turned off")});
   if (trackers.empty()) lines.push_back({false, true, TR("No trackers connected")});
   else if (withRole == 0) lines.push_back({false, true, TR("No roles yet, trackers only stay in place")});
-  else lines.push_back({withRole == int(trackers.size()), withRole < int(trackers.size()),
-                        lh::i18n::Fmt(TR("%d of %d trackers have a role"), withRole, int(trackers.size()))});
+  // The waist is what the rest hangs from: with it, trackers left without a role (a headset's own) don't hold it up.
+  else if (!roles.count("waist")) lines.push_back({false, true, TR("Waist assignment is pending")});
+  else lines.push_back({true, false, lh::i18n::Fmt(TR("%d of %d trackers have a role"), withRole, int(trackers.size()))});
   if (headset) lines.push_back({true, false, TR("Headset found")});
   else if (steamvr) lines.push_back({true, false, TR("Using your streamed headset")});
   else lines.push_back({false, true, TR("No headset, the chest, waist and arms won't move")});
@@ -2132,7 +2146,10 @@ void Ui::Readiness(const State& s) {
     if (!vr.value("found", false)) lines.push_back({false, true, TR("VRChat's logs not found")});
     else if (vr.value("calibratedAt", 0.0) > 0)
       lines.push_back({true, false, lh::i18n::Fmt(TR("Calibrated in VRChat %s"), Ago(vr.value("calibratedAt", 0.0)).c_str())});
-    else lines.push_back({false, true, TR("Calibrate FBT in VRChat")});
+    else {
+      lines.push_back({false, true, TR("Calibrate FBT in VRChat")});
+      lines.push_back({false, true, TR("If you're having problems, check if IK Debug is enabled in Settings > Tracking & IK > IK Debug Logging")});
+    }
   }
   const json cal = st.value("bodyCalibration", json::object());
   if (cal.contains("legs")) lines.push_back({true, false, TR("Legs measured")});
@@ -2467,12 +2484,12 @@ void Ui::EstimationSetup() {
       if (choice(TR("Automatic"), TR("From VRChat"), found ? TR("Recommended") : nullptr, setupMode_ == 0, kGood, w)) pick(0);
       ImGui::SameLine(0, fs);
       if (choice(TR("Manual"), TR("Pick roles yourself"), nullptr, setupMode_ == 1, kBlue, w)) pick(1);
-      if (!found) {
-        ImGui::Spacing();
-        ImGui::PushTextWrapPos(0);
-        ImGui::TextColored(kWarn, "%s", TR("VRChat's logs weren't found. Run VRChat once to use Automatic."));
-        ImGui::PopTextWrapPos();
-      }
+      ImGui::Spacing();
+      ImGui::PushTextWrapPos(0);
+      if (!found) ImGui::TextColored(kWarn, "%s", TR("VRChat's logs weren't found. Run VRChat once to use Automatic."));
+      ImGui::TextColored(kBlue, "%s", TR("Automatic needs IK Debug Logging turned on in VRChat."));
+      ImGui::TextDisabled("%s", TR("Settings > Tracking & IK > IK Debug Logging"));
+      ImGui::PopTextWrapPos();
       canGoOn = setupMode_ >= 0;
     } else if (page == kVrchat) {
       const double at = vr.value("calibratedAt", 0.0);
@@ -2488,10 +2505,15 @@ void Ui::EstimationSetup() {
         const double waited = UnixNow() - setupWaitFrom_;
         const int dots = int(waited * 2) % 4;
         ImGui::TextColored(kBlue, "%s%s", TR("Waiting for VRChat"), std::string(size_t(dots), '.').c_str());
+        ImGui::Spacing();
+        ImGui::PushTextWrapPos(0);
+        ImGui::TextColored(waited > 60 ? kWarn : kBlue, "%s", TR("If you're having problems, check if IK Debug is enabled."));
+        ImGui::TextDisabled("%s", TR("Settings > Tracking & IK > IK Debug Logging"));
+        ImGui::PopTextWrapPos();
         if (waited > 60) {
           ImGui::Spacing();
           ImGui::PushTextWrapPos(0);
-          ImGui::TextColored(kWarn, "%s", TR("Nothing from VRChat yet. Turn on IK debug logging in VRChat's debug settings, restart VRChat, then calibrate again."));
+          ImGui::TextColored(kWarn, "%s", TR("Nothing from VRChat yet. Turn on IK Debug Logging, restart VRChat, then calibrate again."));
           ImGui::PopTextWrapPos();
           if (ImGui::Button(TR("Wait again"))) setupWaitFrom_ = UnixNow();
           ImGui::SameLine();

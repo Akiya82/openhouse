@@ -958,6 +958,28 @@ bool RebootToBootloader(const DoormanDongleInfo& d) {
   return true;
 }
 
+DongleUsb ReadDongleUsb(const DoormanDongleInfo& d) {
+  DongleUsb u;
+  if (hid_device_info* list = hid_enumerate(kDoormanVid, kDoormanPid)) {
+    for (hid_device_info* i = list; i; i = i->next) u.interfaces += i->serial_number && Narrow(i->serial_number) == d.serial;
+    hid_free_enumeration(list);
+  }
+  DoormanDongle dev(d.path);
+  uint8_t r[62];
+  const uint8_t read = 0xFF;
+  if (!dev.Ok() || !dev.Command(0x01, nullptr, 0, r)) return u;   // (INFO first: a host the dongle counts as there)
+  u.answered = true;
+  if (dev.Command(0x4E, &read, 1, r)) { u.compat = r[1] != 0; u.mode = r[2]; }
+  return u;
+}
+
+bool SetDongleCompat(const DoormanDongleInfo& d, bool on) {
+  DoormanDongle dev(d.path);
+  const uint8_t a = on ? 1 : 0;
+  uint8_t r[62];
+  return dev.Ok() && dev.Command(0x4E, &a, 1, r);
+}
+
 void ReleaseDeviceHandles() {
   std::set<std::string> keep;
   {

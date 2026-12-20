@@ -72,6 +72,7 @@ typedef struct {
 #define ROLE_F_LAT_SHIFT 2                   /* bits 2-3: low latency on (nonzero; cmd 0x4A, air 'Q'); 0 as ever */
 #define ROLE_F_LAT_MASK  0x0Cu
 #define ROLE_F_LED_ALWAYS 0x10u              /* keep LED always on (cmd 0x4D): disables 60 s auto-dim */
+#define ROLE_F_COMPAT 0x20u                  /* compatibility mode (cmd 0x4E): COMPAT_SLOTS slots, 2 USB interfaces */
 typedef struct {
   uint32_t magic, used; uint8_t id[DML_SLOTS][8]; uint32_t names_magic; char name[DML_SLOTS][64];
   uint32_t radios_magic; uint32_t radio[DML_SLOTS];
@@ -101,6 +102,8 @@ typedef struct {
 } pair_list_t;
 _Static_assert(sizeof(pair_list_t) <= 4096, "the pairing list must fit one flash page");
 static pair_list_t plist;
+/* Slots that take devices: SLOTS_ON, or COMPAT_SLOTS in compatibility mode. The rest keep their pairings and wait. */
+static uint8_t slots_live = SLOTS_ON;
 static int8_t slot_ent[DML_SLOTS];     /* the list entry bound to each slot, -1 none */
 static uint8_t tst_dcdc[DML_SLOTS];    /* per slot, cmd 0x4C: 0 the testing switch, 1 converter off, 2 on (RAM only; kept
                                           through a rejoin, moved with its device, cleared when another device takes the slot) */
@@ -177,7 +180,8 @@ static void pairs_load(void)
     if (listed) pairs_dirty = 1;                            /* (an unlisted page is saved below) */
   }
   kx_issued = plist.kx_reserved;                            /* (epochs reserved before a reset are skipped) */
-  r->flags &= ROLE_F_NO_AUTO | ROLE_F_DEFAULTED | ROLE_F_LAT_MASK | ROLE_F_LED_ALWAYS;
+  r->flags &= ROLE_F_NO_AUTO | ROLE_F_DEFAULTED | ROLE_F_LAT_MASK | ROLE_F_LED_ALWAYS | ROLE_F_COMPAT;
+  slots_live = (r->flags & ROLE_F_COMPAT) && COMPAT_SLOTS < SLOTS_ON ? COMPAT_SLOTS : SLOTS_ON;
   role_defaults(BOARD_NEKO_RADIO);
   /* a repeater without a main (main_base 0) picks one itself */
   for (int k = 0; k < DML_SLOTS; k++) slot_ent[k] = -1;
@@ -407,11 +411,11 @@ static uint8_t assign_id[8], assign_slot = 0xFF, assign_left;
 static int slot_pick(int paired)
 {
   const int pend = pend_ent >= 0 && ms_ticks - pend_ms < 3000u;
-  for (int k = 0; k < SLOTS_ON; k++)
+  for (int k = 0; k < slots_live; k++)
     if (slot_ent[k] < 0 && !(pend && pend_slot == k) && !(assign_left && assign_slot == k) && k != kick_slot && k != guest_slot) return k;
   if (!paired && ms_ticks < 2u * SLOT_TAKE_MS) return -1;   /* just started: the devices it has may still come */
   int best = -1;
-  for (int k = 0; k < SLOTS_ON; k++) {
+  for (int k = 0; k < slots_live; k++) {
     if (sl[k].active || (pend && pend_slot == k) || (assign_left && assign_slot == k) || k == kick_slot || k == guest_slot) continue;
     if (!paired && sl[k].last_resp_ms && ms_ticks - sl[k].last_resp_ms < SLOT_TAKE_MS) continue;
     if (best < 0 || (int32_t)(sl[k].last_resp_ms - sl[best].last_resp_ms) < 0) best = k;
@@ -1553,11 +1557,11 @@ static void join_request(const uint8_t *r, int n)
       if (e < 0) return;                                    /* the list is full */
       memcpy(plist.e[e].id, id, 8); plist.e[e].used = 1; fresh = 1;
     }
-    int to = pair_target < DML_SLOTS ? pair_target : slot >= 0 ? slot : slot_pick(1);
+    int to = pair_target < slots_live ? pair_target : slot >= 0 && slot < slots_live ? slot : slot_pick(1);
     int guest = 0;
     if (kick_slot < DML_SLOTS && !memcmp(kick_id, id, 8)) { to = kick_slot; guest = kick_guest; }   /* already under way */
     else if (to < 0) {                                           /* every slot's device on: a spare, via a borrowed slot */
-      for (int k = 0; k < SLOTS_ON; k++)                    /* the one connected last */
+      for (int k = 0; k < slots_live; k++)                  /* the one connected last */
         if (sl[k].active && (to < 0 || (int32_t)(sl[k].join_ms - sl[to].join_ms) > 0)) to = k;
       if (to < 0) { if (fresh) ent_forget(e); return; }
       guest = !pair_replace;
@@ -1608,7 +1612,7 @@ static void join_request(const uint8_t *r, int n)
     if (slot_ent[slot] < 0) { bind(e, slot); pairs_dirty = 1; }
     else { pend_ent = (int8_t)e; pend_slot = (uint8_t)slot; pend_ms = ms_ticks; }
   }
-  if (slot < 0) return;
+  if (slot < 0 || slot >= slots_live) return;              /* compatibility mode: its slot is off, the pairing kept */
   memcpy(assign_id, id, 8); assign_slot = (uint8_t)slot; assign_left = 5;
   memcpy(sl[slot].au_id, id, 8);
   if (paired_now) sl[slot].au_pair_ms = ms_ticks | 1u;      /* just paired: a key exchange is offered */
@@ -3008,9 +3012,10 @@ int link_stream_pop(uint8_t *rep, int itf)
 {
   static uint8_t rrs[DONGLE_NIF];                /* round-robin position per interface */
   uint8_t rr = rrs[itf];
+  const int nif = usb_nif();
   for (int k = 0; k < DML_SLOTS; k++) {
     uint8_t si = (uint8_t)((rr + k) % DML_SLOTS);
-    if (si % DONGLE_NIF != itf) continue;         /* each slot stays on one interface: fragments in order */
+    if (si % nif != itf) continue;                /* each slot stays on one interface: fragments in order */
     slot_t *s = &sl[si];
     if (usb_packed) {
       if (!stream_pop_packed(rep, s, si)) continue;
@@ -3284,7 +3289,7 @@ int link_cmd(const uint8_t *in, uint8_t *d, uint8_t *st)    /* 0x20..0x3F, 0x43,
   case 0x24:                                                /* pair SECS [SLOT+1] [ANY] (0/absent: first free slot) */
     if (pairs.r.role) { *st = 2; return 1; }                  /* a repeater never opens a network */
     pairing_until_ms = in[2] ? ms_ticks + 1000u * in[2] : 0;
-    pair_target = in[3] >= 1 && in[3] <= SLOTS_ON ? (uint8_t)(in[3] - 1) : 0xFF;
+    pair_target = in[3] >= 1 && in[3] <= slots_live ? (uint8_t)(in[3] - 1) : 0xFF;
     pair_any = in[4] == 1 && pair_target < DML_SLOTS;       /* [4] 1: any unknown device, not only pairing ones */
     pair_replace = in[5] == 1;                              /* [5] 1: replace, never a spare (0x003C+) */
     d[0] = in[2]; d[1] = pair_target; d[2] = pair_any; return 1;
@@ -3435,4 +3440,16 @@ void link_rssi_scan(uint8_t first, uint8_t *out, int n)    /* -dBm per channel, 
     radio_off();
   }
   link_on = was_on;
+}
+
+/* Compatibility mode (cmd 0x4E): stored with the role flags; it takes effect at the next start (the USB
+   descriptor is read once). */
+int link_compat(void) { return (pairs.r.flags & ROLE_F_COMPAT) != 0; }
+int link_slots_live(void) { return slots_live; }
+void link_set_compat(int on)
+{
+  const uint8_t f = on ? (uint8_t)(pairs.r.flags | ROLE_F_COMPAT) : (uint8_t)(pairs.r.flags & ~ROLE_F_COMPAT);
+  if (f == pairs.r.flags) return;
+  pairs.r.flags = f;
+  pairs_save();
 }

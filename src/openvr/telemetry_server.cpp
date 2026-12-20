@@ -153,7 +153,7 @@ void TelemetryServer::PublishState(double time, const SessionSnapshot& snapshot,
     json e = {{"serial", r.serial}, {"connected", r.connected}, {"kind", r.kind}, {"linked", r.linked},
               {"kBytesPerSec", r.kBytesPerSec}, {"framesPerSec", r.framesPerSec}};
     if (r.slot >= 0) {   // a Doorman Dongle slot
-      e["slot"] = r.slot; e["paired"] = r.paired; e["loss"] = r.lossPercent; e["drops"] = r.dropsPerSec;
+      e["slot"] = r.slot; e["paired"] = r.paired; if (r.off) e["off"] = true; e["loss"] = r.lossPercent; e["drops"] = r.dropsPerSec;
       e["rssi"] = {r.rssiDongle, r.rssiDevice};
       if (r.firmware) { e["firmware"] = r.firmware; e["firmwareOld"] = r.firmwareOld; }
       if (r.radio) { e["radio"] = r.radio; e["radioOld"] = r.radioOld; e["radioIncompatible"] = r.radioIncompatible; }
@@ -173,6 +173,7 @@ void TelemetryServer::PublishState(double time, const SessionSnapshot& snapshot,
     char base[12];
     std::snprintf(base, sizeof base, "%08X", unsigned(p.netBase));
     json e = {{"serial", p.serial}, {"role", p.role == 1 ? "repeater" : "main"}, {"netBase", base}, {"board", p.board}, {"auto", p.autoRole}};
+    if (p.usbMode >= 0) { e["compat"] = p.compat; e["usbMode"] = p.usbMode; e["slotsLive"] = p.slotsLive; e["failsafeWhy"] = p.failsafeWhy; }
     if (p.role == 0) {
       json reps = json::array();
       for (const auto& x : p.repeaters)

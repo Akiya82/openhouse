@@ -121,7 +121,12 @@ struct DoormanDongleInfo {
   bool ValveSingleImage() const { return SingleImageRadio() && !Banked(); }
 };
 std::vector<DoormanDongleInfo> FindDoormanDongles();
-bool RebootToBootloader(const DoormanDongleInfo& d);  // its UF2 drive appears (Nordic DFU boards: its serial port)
+bool RebootToBootloader(const DoormanDongleInfo& d);
+// Compatibility mode and the USB fail-safe (0x4E, firmware 0x005A+). mode: 0 all interfaces, 1 compatibility mode,
+// 2 the fail-safe (its USB controller couldn't keep it); interfaces: how many the system lists for it now.
+struct DongleUsb { bool answered = false, compat = false; int mode = -1, interfaces = 0; };
+DongleUsb ReadDongleUsb(const DoormanDongleInfo& d);
+bool SetDongleCompat(const DoormanDongleInfo& d, bool on);   // it restarts  // its UF2 drive appears (Nordic DFU boards: its serial port)
 // One slot of a Doorman Dongle: paired or not, its device on or not, and the device (radio version,
 // model) when it's on and answers.
 struct DongleSlot {

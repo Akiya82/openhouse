@@ -132,7 +132,7 @@ std::string InstallShortcuts(const std::vector<Shortcut>& shortcuts) {
   RemoveDesktop();
   const fs::path desktop = DesktopFolder();
   for (const auto& s : shortcuts) {
-    if (!Write(folder, s, s.name)) failed += (failed.empty() ? "" : ", ") + s.name;
+    if (s.menu && !Write(folder, s, s.name)) failed += (failed.empty() ? "" : ", ") + s.name;
     if (!s.desktop.empty() && !desktop.empty() && !Write(desktop, s, s.desktop))
       failed += (failed.empty() ? "" : ", ") + s.desktop + " (desktop)";
   }

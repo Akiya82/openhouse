@@ -1056,6 +1056,46 @@ bool NekoVrReceiverSynced(Job& j, const std::vector<NekoVrRadio>& picked, const 
   return false;
 }
 
+// After a flash: talks to every radio on the hub for a while, as the driver would. A receiver whose hub or USB controller
+// can't carry all of its radios' interfaces drops radios, lists fewer interfaces or puts one in the USB fail-safe; then
+// every radio goes to compatibility mode (4 slots, 2 interfaces each). Only turns it on, never off.
+void NekoVrUsbCheck(Job& j, const std::string& hub) {
+  using S = NekoVrRadio::State;
+  const auto onHub = [&] {
+    std::vector<NekoVrRadio> v;
+    for (auto& r : FindNekoVrRadios()) if (r.hub == hub && r.state == S::Doorman && r.dongle.firmware >= 0x005A) v.push_back(r);
+    return v;
+  };
+  auto radios = onHub();
+  if (radios.empty()) return;
+  if (std::all_of(radios.begin(), radios.end(), [](const NekoVrRadio& r) { return ReadDongleUsb(r.dongle).compat; })) return;
+  const size_t count = radios.size();
+  int drops = 0, short_ = 0, failsafe = 0, quiet = 0;
+  constexpr int kSeconds = 20;
+  const auto start = std::chrono::steady_clock::now();
+  while (std::chrono::steady_clock::now() - start < std::chrono::seconds(kSeconds)) {
+    const float f = std::chrono::duration<float>(std::chrono::steady_clock::now() - start).count() / kSeconds;
+    j.Status(f, TR("Checking the USB connection"));
+    const auto now = onHub();
+    drops += now.size() < count;
+    for (const auto& r : now) {
+      const DongleUsb u = ReadDongleUsb(r.dongle);
+      quiet += !u.answered;
+      failsafe += u.mode == 2;
+      short_ += u.answered && u.mode == 0 && u.interfaces < 5;
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  }
+  j.Log("USB check: " + std::to_string(drops) + " drops, " + std::to_string(short_) + " short, " + std::to_string(failsafe) +
+        " fail-safe, " + std::to_string(quiet) + " not answering");
+  if (!failsafe && drops < 2 && short_ < 2 && quiet < 3) return;
+  j.Status(1, TR("Turning on Compatibility Mode"));
+  int set = 0;
+  for (const auto& r : onHub()) set += SetDongleCompat(r.dongle, true);
+  j.Log("USB unstable, compatibility mode on for " + std::to_string(set) + " radios");
+  j.Log(TR("The USB connection wasn't stable. Compatibility Mode is on, 4 slots per radio. Turn it off in Doorman Dongle Manager."));
+}
+
 // Flashes Doorman on (restore: their original firmware) one receiver's NekoVR radios one at a time, each checked by its
 // hub port. Which build (or stock firmware) they get is the receiver's (NekoVrReceiverSynced): a synced receiver's
 // radios hold the Valve VR Radio sync build's version (kNekoSyncVersion), and get it back if one lost it; an Index HMD
@@ -1074,6 +1114,10 @@ bool FlashNekoVrRadios(Job& j, const std::vector<NekoVrRadio>& radios, bool rest
   std::error_code ec;
   if (restore && !fs::exists(NekoSyncStockImage(), ec)) { j.Fail(TR("firmware not found in the firmwares folder")); return false; }
   bool sync = chosen.value_or(false) && !tundra;
+  if (chosen && !sync && !tundra && HubRunsSyncBuild(FindNekoVrRadios(), radios.front().hub)) {   // a radio already says synced
+    j.Log("Index HMD picked, but a radio runs the synced build: synced");
+    sync = true;
+  }
   if (!chosen && !tundra) {
     std::string unknown;   // decided on less than the whole receiver: nothing is written (it could still turn out synced)
     sync = NekoVrReceiverSynced(j, radios, package, &unknown);   // the callers pass one receiver's radios
@@ -1151,6 +1195,7 @@ bool FlashNekoVrRadios(Job& j, const std::vector<NekoVrRadio>& radios, bool rest
     }
     j.Log("Radio " + std::to_string(r.port) + ": done");   // the log is English, as the Index job's
   }
+  if (!restore) NekoVrUsbCheck(j, radios.front().hub);
   j.Status(1, TR("Done"));
   return true;
 }
@@ -1215,14 +1260,22 @@ bool WantShortcuts() {
   return !fs::exists(ConfigDirectory() / "installer_no_shortcuts", ec);
 }
 
-void SetWantShortcuts(bool want) {
+bool WantDesktop() {
   std::error_code ec;
-  const fs::path file = ConfigDirectory() / "installer_no_shortcuts";
+  return !fs::exists(ConfigDirectory() / "installer_no_desktop", ec);
+}
+
+void SetWant(const char* name, bool want) {
+  std::error_code ec;
+  const fs::path file = ConfigDirectory() / name;
   if (want) { fs::remove(file, ec); return; }
   fs::create_directories(file.parent_path(), ec);
   std::ofstream out(file, std::ios::binary);
   if (out) out << "1\n";
 }
+
+void SetWantShortcuts(bool want) { SetWant("installer_no_shortcuts", want); }
+void SetWantDesktop(bool want) { SetWant("installer_no_desktop", want); }
 
 bool SetupDismissed() {
   std::error_code ec;
@@ -1241,6 +1294,7 @@ Ui::Ui() {
   steamvr_ = FindSteamVR();
   askSteamVR_ = steamvr_.root.empty();
   shortcuts_ = WantShortcuts();
+  desktop_ = WantDesktop();
   RefreshStatus();
   // Opened with no openhouse installed: the guided setup, until it's finished or skipped once.
   if (!status_.openhouse && !Replaced() && !SetupDismissed()) {
@@ -1335,7 +1389,7 @@ void Ui::ShowForTest(const std::string& page) {
   else if (page == "wired") Go(Page::RadioWired);
   else if (page == "base") Go(Page::BaseStation);
   else if (page == "restore") Go(Page::RestoreMenu);
-  else if (page == "neko") { Go(Page::Dongle); indexRestoreOnly_ = false; WatchNekoVr(); }
+  else if (page == "neko") { Go(Page::Dongle); indexRestoreOnly_ = false; nekoPicked_.reset(); WatchNekoVr(); }
   else if (page.rfind("page:", 0) == 0) {   // any page by number, except the one that downloads and installs
     testOnly_ = true;
     if (Page(std::atoi(page.c_str() + 5)) != Page::SelfUpdate) Go(Page(std::atoi(page.c_str() + 5)));
@@ -2003,7 +2057,8 @@ void Ui::InstallPage(bool install) {
     else ImGui::Text(TR("Installs openhouse v%s"), lh::kVersion);
     ImGui::Spacing();
 #ifdef _WIN32
-    ImGui::Checkbox(TR("Add shortcuts to the Start menu and desktop"), &shortcuts_);
+    ImGui::Checkbox(TR("Add shortcuts to the Start menu"), &shortcuts_);
+    ImGui::Checkbox(TR("Add shortcuts to the desktop"), &desktop_);
 #else
     ImGui::Checkbox(TR("Add shortcuts to the app menu"), &shortcuts_);
     if (FlatpakSteam(steamvr_.root)) ImGui::TextColored(kWarn, TR("Flatpak Steam isn't fully tested and may cause problems"));
@@ -2051,7 +2106,8 @@ void Ui::StartInstall(bool install) {
   InstallOptions options;
   options.monadoCheck = monadoCheck_;
   options.shortcuts = shortcuts_;
-  if (install) SetWantShortcuts(shortcuts_);
+  options.desktop = desktop_;
+  if (install) { SetWantShortcuts(shortcuts_); SetWantDesktop(desktop_); }
   job_.Start([root, options, install](Job& j) {
     auto log = [&j](const std::string& line) { j.Log(line); };
     if (install) InstallDriver(root, options, log);
@@ -2377,7 +2433,7 @@ void Ui::MultiDongleMenu() {
                  {Icon::Dongle, TR("NekoVR Receiver"), TR("Use NekoVR Receiver as a Doorman Dongle"), Tint::Yellow},
                  {Icon::Dongle, TR("Tundra Receiver"), TR("Use a Tundra Labs SW receiver as a Doorman Dongle"), Tint::Yellow}})) {
     case 0: Go(Page::Dongle); confirmedIndex_ = false; indexRestoreOnly_ = false; dongleStep_ = DongleStep::IndexWarning; break;
-    case 1: Go(Page::Dongle); indexRestoreOnly_ = false; receiverTundra_ = false; WatchNekoVr(); break;
+    case 1: Go(Page::Dongle); indexRestoreOnly_ = false; receiverTundra_ = false; nekoPicked_.reset(); WatchNekoVr(); break;
     case 2: Go(Page::Dongle); indexRestoreOnly_ = false; receiverTundra_ = true; WatchNekoVr(); break;
   }
   Back(Page::DoormanMenu);
@@ -2419,7 +2475,7 @@ void Ui::RestoreMenu() {
     case 0: Go(Page::RestoreBase); break;
     case 1: Go(Page::RestoreRadioMenu); break;
     case 2: Go(Page::Dongle); WatchDongles(4); indexRestoreOnly_ = true; break;
-    case 3: Go(Page::Dongle); indexRestoreOnly_ = true; receiverTundra_ = false; WatchNekoVr(); break;
+    case 3: Go(Page::Dongle); indexRestoreOnly_ = true; receiverTundra_ = false; nekoPicked_.reset(); WatchNekoVr(); break;
     case 4: Go(Page::Dongle); indexRestoreOnly_ = true; receiverTundra_ = true; WatchNekoVr(); break;
   }
   Back(Page::Advanced);
@@ -3398,12 +3454,29 @@ void Ui::DonglePage() {
     case DongleStep::Neko: {
       const auto back = [this] {
         RegisterBack([this] {
+          if (!receiverTundra_ && nekoPicked_) { nekoPicked_.reset(); return; }   // back to which version
           dongleSeen_.Stop();
           if (indexRestoreOnly_) Go(Page::RestoreMenu);
           else Go(Page::MultiDongleMenu);
         });
       };
       if (!DeviceAccess()) { back(); return; }
+      // NekoVR: which version it is, first (its order lists it). Tundra has one.
+      if (!receiverTundra_ && !nekoPicked_) {
+        ImGui::Dummy(ImVec2(0, ImGui::GetFontSize()));
+        Prompt(TR("Which NekoVR Receiver do you have?"));
+        switch (Tiles({{Icon::Headset, TR("Index HMD Version"), TR("Uses the Index headset's radio firmware")},
+                       {Icon::Dongle, TR("Valve VR Radio Version"), TR("Uses the Valve VR Radio firmware")}})) {
+          case 0: nekoPicked_ = false; break;
+          case 1: nekoPicked_ = true; break;
+        }
+        ImGui::Spacing();
+        const char* hint = TR("Your NekoVR order lists it.");
+        ImGui::SetCursorPosX((ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(hint).x) / 2);
+        ImGui::TextColored(kMuted, "%s", hint);
+        back();
+        return;
+      }
       Step(1, TR("Plug the receiver in and close SteamVR"));
       ImGui::Spacing();
       if (steamvr_.root.empty()) {
@@ -3517,7 +3590,7 @@ void Ui::DonglePage() {
           dongleStep_ = DongleStep::Flashing;
           nekoJob_ = true;
           nekoAsk_ = false;
-          nekoChosen_.reset();
+          nekoChosen_ = receiverTundra_ ? std::nullopt : nekoPicked_;
           job_.Start(indexFlash_);
         }
         ImGui::SameLine();
@@ -3562,7 +3635,7 @@ void Ui::DonglePage() {
       }
       {
         // Doorman on the dongle: its devices are next. A restore (or a failure) only ends here.
-        const bool next = job_.Ok() && !indexRestore_;
+        const bool next = job_.Ok() && !indexRestore_ && inSetupGuide_;   // the guided setup only
         const TileSpec first = next ? TileSpec{Icon::Next, TR("Go to the next step"), TR("Flash your trackers and controllers"), Tint::Green}
                                     : DoneSpec(inSetupGuide_ && !indexRestore_);
         switch (DoneTiles(first, TR("Flash another dongle"))) {
@@ -3587,7 +3660,7 @@ void Ui::DonglePage() {
 
 void Ui::RadioWiredPage(bool restore) {
   Title(restore ? TR("Restore Tracker/Controller Radio Firmware") : TR("Flash Radio Firmware: Wired"));
-  const Page back = restore ? Page::RestoreRadioMenu : Page::DevicesGuide;
+  const Page back = restore ? Page::RestoreRadioMenu : inSetupGuide_ ? Page::DevicesGuide : Page::FlashMenu;
   if (steamvr_.root.empty()) {
     ImGui::TextColored(kBad, TR("SteamVR not found"));
     if (BigButton(TR("Choose SteamVR folder"))) askSteamVR_ = true;
@@ -3613,8 +3686,9 @@ void Ui::RadioWiredPage(bool restore) {
       ImGui::TextColored(kBad, TR("Failed: %s"), job_.Error().c_str());
     }
     // Doorman on the devices: how to pair them is next. A restore only ends here.
-    switch (DoneTiles(restore ? DoneSpec(false) : TileSpec{Icon::Check, TR("Finish installing Doorman"), TR("How to pair your devices"), Tint::Green})) {
-      case 0: Go(restore ? Page::Home : Page::PairGuide); break;
+    // (the guided setup only: elsewhere it ends here)
+    switch (DoneTiles(restore || !inSetupGuide_ ? DoneSpec(false) : TileSpec{Icon::Check, TR("Finish installing Doorman"), TR("How to pair your devices"), Tint::Green})) {
+      case 0: Go(restore || !inSetupGuide_ ? Page::Home : Page::PairGuide); break;
       case 1: Go(restore ? Page::RestoreRadio : Page::RadioWired); break;
     }
     return;
@@ -3705,7 +3779,7 @@ void Ui::RadioWiredPage(bool restore) {
 
 void Ui::RadioWirelessPage(bool restore) {
   Title(restore ? TR("Restore Radio Firmware: Wireless") : TR("Flash Radio Firmware: Wireless"));
-  const Page back = restore ? Page::RestoreRadioMenu : Page::DevicesGuide;
+  const Page back = restore ? Page::RestoreRadioMenu : inSetupGuide_ ? Page::DevicesGuide : Page::FlashMenu;
   if (restore && steamvr_.root.empty()) {
     ImGui::TextColored(kBad, TR("SteamVR not found"));
     if (BigButton(TR("Choose SteamVR folder"))) askSteamVR_ = true;
@@ -3741,8 +3815,9 @@ void Ui::RadioWirelessPage(bool restore) {
       ImGui::TextColored(kBad, TR("Failed: %s"), job_.Error().c_str());
     }
     // Doorman on the devices: how to pair them is next. A restore only ends here.
-    switch (DoneTiles(restore ? DoneSpec(false) : TileSpec{Icon::Check, TR("Finish installing Doorman"), TR("How to pair your devices"), Tint::Green})) {
-      case 0: Go(restore ? Page::Home : Page::PairGuide); break;
+    // (the guided setup only: elsewhere it ends here)
+    switch (DoneTiles(restore || !inSetupGuide_ ? DoneSpec(false) : TileSpec{Icon::Check, TR("Finish installing Doorman"), TR("How to pair your devices"), Tint::Green})) {
+      case 0: Go(restore || !inSetupGuide_ ? Page::Home : Page::PairGuide); break;
       case 1: Go(restore ? Page::RestoreRadioWireless : Page::RadioWireless); break;
     }
     return;
@@ -3843,6 +3918,9 @@ void Ui::DongleUpdatePick() {
       homeWatching_ = false;
       Go(Page::Dongle);
       indexRestoreOnly_ = false;
+      // On Doorman already: its build says which it is (an Index HMD one may have lost its label: the flash checks)
+      receiverTundra_ = std::any_of(radios.begin(), radios.end(), [](const DoormanDongleInfo& d) { return d.Tundra(); });
+      nekoPicked_ = std::any_of(radios.begin(), radios.end(), [](const DoormanDongleInfo& d) { return d.NekoSync(); });
       WatchNekoVr();
     }
     ImGui::PopID();

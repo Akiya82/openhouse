@@ -536,6 +536,20 @@ TEST(DoormanFind, AListingWithoutTheVersionTakesTheInterfacesListed) {
   EXPECT_EQ(found[1].paths, (std::array<std::string, 5>{"V0", "V1", "V2", "V3", ""}));
 }
 
+TEST(DoormanFind, FromFirmware005AItTakesTheInterfacesListed) {
+  // Compatibility mode lists two interfaces, the USB fail-safe one; three or four are still being listed.
+  std::vector<lh::usb::HidEntry> list;
+  for (int i = 0; i < 2; ++i) list.push_back(Listed("C" + std::to_string(i), L"COMPAT", i, 0x005A));
+  list.push_back(Listed("S0", L"SAFE", 0, 0x005A));
+  for (int i = 0; i < 4; ++i) list.push_back(Listed("L" + std::to_string(i), L"LISTING", i, 0x005A));
+  const auto found = lh::usb::FindDoormanDongles(list, nullptr);
+  ASSERT_EQ(found.size(), 2u);
+  EXPECT_EQ(found[0].serial, "OHDG-COMPAT");
+  EXPECT_EQ(found[0].paths, (std::array<std::string, 5>{"C0", "C1", "", "", ""}));
+  EXPECT_EQ(found[1].serial, "OHDG-SAFE");
+  EXPECT_EQ(found[1].paths, (std::array<std::string, 5>{"S0", "", "", "", ""}));
+}
+
 TEST_F(Doorman, TwoDonglesEnumeratedInterleavedEachReadItsOwnSlots) {
   fake::plugged = Interleaved();
   Step();

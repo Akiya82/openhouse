@@ -660,8 +660,14 @@ void InstallDriver(const fs::path& steamvr, const InstallOptions& options, const
     else envisionHadWindow = EnvisionPluginTicked(OldShortcutFile("openhouse"));
   }
 #endif
-  if (!options.shortcuts)
-    shortcuts.erase(std::remove_if(shortcuts.begin(), shortcuts.end(), [](const Shortcut& s) { return !s.hidden; }), shortcuts.end());
+  if (!options.desktop)
+    for (auto& s : shortcuts) s.desktop.clear();
+  if (!options.shortcuts)   // the menu entries go, the desktop ones stay if asked for
+  {
+    shortcuts.erase(std::remove_if(shortcuts.begin(), shortcuts.end(), [](const Shortcut& s) { return !s.hidden && s.desktop.empty(); }),
+                    shortcuts.end());
+    for (auto& s : shortcuts) if (!s.hidden) s.menu = false;
+  }
   // SteamVR's firmware Update button on a device opens openhouse://update-dongles: the saved installer.
   if (!InstallUrlHandler(saved / (std::string("openhouse-installer") + kExe))) log("SteamVR's Update button won't open the updater");
   if (const std::string failed = InstallShortcuts(shortcuts); !failed.empty()) log("Menu entries not added: " + failed);

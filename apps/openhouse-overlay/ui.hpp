@@ -2,6 +2,7 @@
 // window. It talks to the running driver over its telemetry (lh/telemetry.hpp): the state
 // and log it streams, and commands for settings and actions.
 #pragma once
+#include <set>
 #include <array>
 #include <cstdint>
 #include <functional>
@@ -43,6 +44,8 @@ class Ui {
   std::vector<std::string> TakeAlerts() { return std::exchange(alerts_, {}); }
   void CheckBaseWaking(const viewer::State& s);
   bool baseWaking_ = false;
+  std::set<std::string> failsafeTold_;   // dongles in the USB fail-safe already announced
+  void CheckUsbFailsafe(const viewer::State& s);
   void SaveSettings() const;
 
  private:

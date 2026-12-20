@@ -205,6 +205,7 @@ class Ui {
   SteamVR steamvr_;
   DriverStatus status_;
   bool askSteamVR_ = false;
+  bool desktop_ = true;     // Windows: on the desktop too (WantDesktop)
   bool shortcuts_ = true;   // Install makes shortcuts: the last install's choice (WantShortcuts)
   char steamvrInput_[1024] = {};
   std::string steamvrError_;
@@ -265,6 +266,7 @@ class Ui {
   int nekoCount_ = 0;                      // radios the NekoVR popup is about
   uint16_t nekoVersion_ = 0;               // the packaged Doorman for Index radios, read as the NekoVR list opens
   bool nekoJob_ = false;                   // the job running or done is the NekoVR list's: Flash Again goes back there
+  std::optional<bool> nekoPicked_;        // NekoVR: the version picked on its page (synced: Valve VR Radio), none yet
   std::optional<bool> nekoChosen_;         // the user's answer to nekoAsk_: synced or not (none: read the radios)
   std::atomic<bool> nekoAsk_{false};       // it wrote nothing: no radio said which firmware the receiver came with
   void WatchNekoVr();

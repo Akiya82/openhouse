@@ -2,7 +2,11 @@
 #include <stdint.h>
 void link_init(void);
 void link_poll(void);
-int  link_stream_pop(uint8_t *rep64, int itf);   /* the slots s with s % DONGLE_NIF == itf */
+int  link_stream_pop(uint8_t *rep64, int itf);   /* the slots s with s % usb_nif() == itf */
+int  link_compat(void);                          /* compatibility mode stored (cmd 0x4E) */
+int  link_slots_live(void);                      /* slots taking devices now */
+void link_set_compat(int on);                    /* stored; takes effect at the next start */
+int  usb_nif(void);                              /* main.c: USB interfaces exposed now (5, 2 compatibility, 1 fail-safe) */
 int  link_cmd(const uint8_t *in, uint8_t *d, uint8_t *st);
 void link_rssi_scan(uint8_t first, uint8_t *out, int n);
 void link_set_idle_hook(void (*f)(void));

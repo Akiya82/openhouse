@@ -7,6 +7,9 @@
 //   OPENHOUSE_DONGLE_SNAPSHOT=FILE.ppm  (testing) the frame after ~3 s goes to FILE, then exit
 //   OPENHOUSE_DONGLE_FAKE_RECEIVER=N  (testing) a NekoVR receiver with N stand-in radios
 //   OPENHOUSE_DONGLE_PAGE=slots|radio|channels|firmware|about  (testing) the page shown first
+//   OPENHOUSE_DONGLE_FAKE_USB=compat|failsafe  (testing, with the fake receiver) compatibility mode, or the USB fail-safe
+//   --failsafe OHDG-...  started by the driver for a dongle in its USB fail-safe: that dongle picked (nothing when
+//                        the manager is open already: it shows the warning itself)
 #include <GLFW/glfw3.h>
 #include <imgui.h>
 #include <backends/imgui_impl_glfw.h>
@@ -18,7 +21,17 @@
 #include <thread>
 #include <vector>
 
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <fcntl.h>
+#include <sys/file.h>
+#include <unistd.h>
+#endif
+#include <string>
+
 #include "common/crash_log.hpp"
+#include "platform/platform.hpp"
 #include "common/desktop_identity.hpp"
 #include "common/ui_fonts.hpp"
 #include "common/ui_sharp_text.hpp"
@@ -59,7 +72,25 @@ GLuint UploadRgba(const uint8_t* rgba, int w, int h) {
 }
 }  // namespace
 
-int main() {
+namespace {
+// True for the first manager running (held until exit).
+bool FirstInstance() {
+#ifdef _WIN32
+  CreateMutexW(nullptr, FALSE, L"Local\\openhouse-doorman-dongle-manager");
+  return GetLastError() != ERROR_ALREADY_EXISTS;
+#else
+  const std::string path = lh::platform::DataDirectory() + "/doorman-dongle-manager.lock";
+  const int fd = open(path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0644);
+  return fd < 0 || flock(fd, LOCK_EX | LOCK_NB) == 0;   // (kept open)
+#endif
+}
+}  // namespace
+
+int main(int argc, char** argv) {
+  std::string failsafe;
+  for (int i = 1; i + 1 < argc; ++i)
+    if (std::string(argv[i]) == "--failsafe") failsafe = argv[i + 1];
+  if (!FirstInstance() && !failsafe.empty()) return 0;
   lh::crash::Install("doorman-dongle-manager");
   if (!glfwInit()) { std::fprintf(stderr, "doorman-dongle-manager: no display\n"); return 1; }
   constexpr int kBaseW = 1180, kBaseH = 760;
@@ -89,6 +120,7 @@ int main() {
   int rc = 0;
   {
     openhouse::dongle::Ui ui;
+    if (!failsafe.empty()) ui.Focus(failsafe);
     ui.SetLogo(UploadRgba(kLogoRgba, kLogoSize, kLogoSize));
     if (!snapshot) {
       ui.SetScaleDrawer([&] {

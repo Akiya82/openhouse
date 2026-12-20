@@ -55,9 +55,8 @@ extern bool g_doormanHidapiScan;
 extern bool g_doormanNoOpenThread;
 
 // The dongle's USB data interfaces: interface 0 carries commands and replies, slot s streams on
-// interface s % (its count) (dongle-fw usb_descriptors.c): five from firmware 0x002B, four before.
-constexpr int kDoormanInterfaces = 5;   // the most a dongle has
-int DoormanInterfaceCount(unsigned short firmware);   // from the USB bcdDevice
+// interface s % (its count) (dongle-fw usb_descriptors.c).
+constexpr int kDoormanInterfaces = 5;   // the most a dongle has (2 in compatibility mode, 1 in the USB fail-safe)
 // Older than the firmware this driver was built with (doorman/common/doorman_versions.h).
 bool DongleOutdated(int firmware);
 bool RadioOutdated(uint32_t radio);
@@ -172,6 +171,7 @@ class DoormanDongle {
   // Link stats of each paired slot (dongle command 0x23, polled each second). Any thread.
   struct SlotStat {
     int slot = 0; bool used = false, active = false; DeviceId serial;
+    bool off = false;   // compatibility mode: the slot takes no device (its pairing stays)
     double kBytesPerSec = 0, framesPerSec = 0, lossPercent = -1, dropsPerSec = 0;
     int rssiDongle = 0, rssiDevice = 0, devicesOnDongle = 0;
     std::string name; bool haveName = false;   // the name kept on the dongle (haveName: it keeps names)
@@ -405,6 +405,10 @@ class DoormanDongle {
   std::array<int, 4> repSeq_{-1, -1, -1, -1};       // pending seq: 0x3D p0; 0x3E p0 or 0x3D p1; 0x3E p1; 0x3E p2
   int relayFirst_ = 0;
   int autoMask_ = 0;
+  // Compatibility mode and the USB fail-safe (kCmdCompat), read on each open. Under mutex_.
+  struct UsbMode { bool compat = false; int mode = -1, slotsLive = 0, failsafeWhy = 0; };
+  UsbMode usb_;
+  bool reopen_ = false;   // reader thread: fewer interfaces open than it has
   std::atomic<int> board_{-1};                      // info byte 57                                // repeaters that joined on their own (0x3E byte 38)
   struct AutoInfo { uint32_t base = 0; std::string serial; int board = -1, firmware = 0, state = -1, hearsMain = 0; };
   std::array<AutoInfo, 2> autoInfo_{};              // 0x3E page 2, per repeater id                              // first slot of the last 0x3E page 1 request: 0 or 4

@@ -385,6 +385,7 @@ class Session {
     std::string kind;            // "watchman" (Valve/HTC dongle) or "openhouse" (one slot of ours)
     int slot = -1;               // openhouse slot, -1 for a Watchman dongle
     bool paired = true;          // openhouse: a device is paired to the slot (empty slots are listed too)
+    bool off = false;            // openhouse: compatibility mode keeps the slot off (its pairing stays)
     bool linked = false;         // a device is talking through it now
     double kBytesPerSec = 0;     // payload from the device
     double framesPerSec = 0;     // reports (Watchman) or radio frames (openhouse)

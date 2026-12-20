@@ -205,7 +205,7 @@ class UsbTransport {
   // ("" if none). Any thread.
   struct Receiver {
     std::string serial, connected; uint16_t pid = 0;
-    std::string kind = "watchman"; int slot = -1; bool paired = true, linked = false;
+    std::string kind = "watchman"; int slot = -1; bool paired = true, linked = false, off = false;
     double kBytesPerSec = 0, framesPerSec = 0, lossPercent = -1, dropsPerSec = 0;
     int rssiDongle = 0, rssiDevice = 0, devicesOnDongle = 0;
     std::string name; bool keepsName = false;   // openhouse: the name on the dongle, and whether it keeps one

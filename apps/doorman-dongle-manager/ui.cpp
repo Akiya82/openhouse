@@ -456,6 +456,15 @@ void Ui::Draw(float width, float height) {
   ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0, 0, 0, 0));
   ImGui::BeginChild("page", ImVec2(0, body), ImGuiChildFlags_None);
   ImGui::PopStyleColor();
+  if (!focus_.empty()) {   // started for this dongle: picked once it's listed
+    for (const auto& d : manager_.Dongles()) {
+      if (d->Serial() != focus_) continue;
+      const DongleState st = d->Snapshot();
+      dongle_ = st.ReceiverRadio() ? kReceiver + st.hub : focus_;
+      focus_.clear();
+      break;
+    }
+  }
   const auto dongle = Current();
   const std::string receiver = SelectedReceiver();
   if (page_ == Page::About) About();
@@ -489,6 +498,7 @@ void Ui::Draw(float width, float height) {
   }
   ImGui::EndChild();
   StatusBar();
+  FailsafePopup();
   ImGui::End();
 }
 
@@ -862,6 +872,11 @@ void Ui::Overview(const DongleState& d) {
   ImGui::SameLine();
   if (n) std::snprintf(v, sizeof v, "%.1f %%", loss / n); else std::snprintf(v, sizeof v, "-");
   Tile("t4", v, TR("radio loss (resent)"), n ? LossColor(loss / n) : kOff, tw);
+  if (d.joined && !d.pairing) {
+    ImGui::Spacing();
+    const char* off = TR("Turn off all devices");
+    if (TintButton(off, kWarn, FitWidth(ImGui::GetFontSize() * 12, {off}))) Current()->PowerOffAll(Report(off));
+  }
   // The link full rather than the radio bad: a lot of data, loss everywhere, and answers missing rather
   // than corrupted. The channels can't fix that; fewer devices on this dongle can.
   if (d.haveTiming) {
@@ -944,7 +959,8 @@ void Ui::Overview(const DongleState& d) {
 
 void Ui::SlotCard(const std::shared_ptr<Dongle>& dongle, const DongleState& d, int i, float width, int radio) {
   const auto& s = d.slots[i];
-  const ImVec4 edge = !s.used ? kOff : s.active ? kGood : kWarn;
+  const bool compatOff = d.compat && d.slotsLive > 0 && i >= d.slotsLive;   // compatibility mode: the slot is off
+  const ImVec4 edge = compatOff || !s.used ? kOff : s.active ? kGood : kWarn;
   ImGui::PushID(i);
   ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(edge.x, edge.y, edge.z, s.used ? 0.7f : 0.25f));
   // header (title font) + separator + four lines + the buttons
@@ -971,12 +987,19 @@ void Ui::SlotCard(const std::shared_ptr<Dongle>& dongle, const DongleState& d, i
     ImGui::TextDisabled("%s", lh::i18n::Fmt(TR("Radio %d"), radio).c_str());
   }
   ImGui::SameLine();
-  const char* stateWord = !s.used ? TR("Empty") : s.active ? TR("Connected") : TR("Off");
+  const char* stateWord = compatOff ? TR("Disabled") : !s.used ? TR("Empty") : s.active ? TR("Connected") : TR("Off");
   ImGui::SetCursorPosX(std::max(ImGui::GetCursorPosX(), ImGui::GetContentRegionMax().x - std::max(ImGui::GetFontSize() * 7,
                                                                                                ImGui::CalcTextSize(stateWord).x + ImGui::GetFontSize() * 1.5f)));
   Dot(edge);
   ImGui::TextColored(edge, "%s", stateWord);
   ImGui::Separator();
+  if (compatOff) {
+    ImGui::TextDisabled("%s", TR("Off in Compatibility Mode"));
+    if (s.used) ImGui::TextDisabled("%s", TR("Its device stays paired"));
+    ImGui::EndChild();
+    ImGui::PopID();
+    return;
+  }
   if (!s.used) {
     ImGui::TextDisabled(TR("Nothing paired"));
     ImGui::Spacing();
@@ -1064,12 +1087,18 @@ void Ui::Slots(const DongleState& d) {
   PairBar(Current(), d);
   if (!d.pairing) {
     const char* label = TR("Unpair all");
-    const float width = FitWidth(ImGui::GetFontSize() * 10, {label});
+    const char* off = TR("Turn off all");
+    const float width = FitWidth(ImGui::GetFontSize() * 10, {label, off});
+    const float both = width * 2 + ImGui::GetStyle().ItemSpacing.x;
     if (ImGui::GetContentRegionMax().x - (ImGui::GetItemRectMax().x - ImGui::GetWindowPos().x) >=
-        width + ImGui::GetStyle().ItemSpacing.x) {
+        both + ImGui::GetStyle().ItemSpacing.x) {
       ImGui::SameLine();
-      ImGui::SetCursorPosX(ImGui::GetContentRegionMax().x - width);
+      ImGui::SetCursorPosX(ImGui::GetContentRegionMax().x - both);
     }
+    ImGui::BeginDisabled(d.joined == 0);
+    if (TintButton(off, kWarn, width)) Current()->PowerOffAll(Report(off));
+    ImGui::EndDisabled();
+    ImGui::SameLine();
     ImGui::BeginDisabled(d.paired == 0);
     if (TintButton(label, kBad, width)) ImGui::OpenPopup(TR("Unpair all?"));
     ImGui::EndDisabled();
@@ -1254,9 +1283,16 @@ void Ui::ReceiverOverview(const std::vector<RadioView>& radios) {
   }
   if (!pairing) {
     const char* label = TR("Unpair all");
-    const float width = FitWidth(ImGui::GetFontSize() * 10, {label});
+    const char* off = TR("Turn off all");
+    const float width = FitWidth(ImGui::GetFontSize() * 10, {label, off});
     ImGui::SameLine();
-    ImGui::SetCursorPosX(ImGui::GetContentRegionMax().x - width);
+    ImGui::SetCursorPosX(ImGui::GetContentRegionMax().x - width * 2 - ImGui::GetStyle().ItemSpacing.x);
+    ImGui::BeginDisabled(joined == 0);
+    if (TintButton(off, kWarn, width))
+      for (const auto& rv : radios)
+        if (rv.state.joined) rv.dongle->PowerOffAll(Report(off));
+    ImGui::EndDisabled();
+    ImGui::SameLine();
     ImGui::BeginDisabled(paired == 0);
     if (TintButton(label, kBad, width)) ImGui::OpenPopup(TR("Unpair all?"));
     ImGui::EndDisabled();
@@ -1428,8 +1464,14 @@ void Ui::ReceiverFirmware(const std::vector<RadioView>& radios) {
     ImGui::EndDisabled();
     if (have && Confirm(TR("Update?"), TR("Every device drops for a few seconds"))) StartReceiverUpdate(radios, dir);
   }
-  std::lock_guard lock(updateMutex_);
-  if (!updateStatus_.empty()) ImGui::TextColored(updateError_ ? kBad : updating_ ? kInfo : kGood, "%s", updateStatus_.c_str());
+  {
+    std::lock_guard lock(updateMutex_);
+    if (!updateStatus_.empty()) ImGui::TextColored(updateError_ ? kBad : updating_ ? kInfo : kGood, "%s", updateStatus_.c_str());
+  }
+  std::vector<std::shared_ptr<Dongle>> dongles;
+  std::vector<DongleState> states;
+  for (const auto& r : radios) { dongles.push_back(r.dongle); states.push_back(r.state); }
+  UsbSection(dongles, states, true);
 }
 
 // Each radio updates itself (its bank), one after another; it stops at the first that fails.
@@ -4352,6 +4394,92 @@ void Ui::Firmware(const DongleState& d) {
     std::lock_guard lock(updateMutex_);
     if (!updateStatus_.empty()) ImGui::TextColored(updateError_ ? kBad : updating_ ? kInfo : kGood, "%s", updateStatus_.c_str());
   }
+  if (dongle && d.role != 1) UsbSection({dongle}, {d}, false);
+}
+
+// Compatibility mode: fewer slots and USB interfaces, for USB hubs and controllers that can't carry every radio's
+// endpoints. Turning it on asks first; the dongles restart either way.
+void Ui::UsbSection(const std::vector<std::shared_ptr<Dongle>>& dongles, const std::vector<DongleState>& states, bool receiver) {
+  if (dongles.empty()) return;
+  ImGui::Spacing();
+  ImGui::SeparatorText(TR("USB"));
+  bool old = false, on = false, failsafe = false;
+  for (const auto& d : states) {
+    old |= d.firmware < 0x005A;
+    on |= d.compat;
+    failsafe |= d.usbMode == 2;
+  }
+  if (old) {
+    ImGui::TextDisabled("%s", TR("Update the firmware to use Compatibility Mode"));
+    compatAsk_ = false;
+    return;
+  }
+  bool box = on;
+  if (ImGui::Checkbox(TR("Compatibility Mode"), &box)) {
+    if (box) compatAsk_ = true;
+    else for (const auto& d : dongles) d->SetCompat(false, Report(TR("Compatibility Mode")));
+  }
+  if (on) ImGui::TextDisabled("%s", receiver ? TR("4 slots per radio. Slots 4-9 are off, their devices stay paired.")
+                                             : TR("4 slots. Slots 4-9 are off, their devices stay paired."));
+  if (failsafe) {
+    ImGui::PushTextWrapPos(0);
+    ImGui::TextColored(kBad, "%s", TR("USB fail-safe: the USB controller it's on isn't stable. Move it to another USB port or hub, or turn on Compatibility Mode."));
+    ImGui::PopTextWrapPos();
+  }
+  if (std::exchange(compatAsk_, false)) ImGui::OpenPopup(TR("Turn on Compatibility Mode?"));
+  if (Confirm(TR("Turn on Compatibility Mode?"),
+              receiver ? TR("This will reduce the slots per radio from 10 to 4 to improve compatibility with USB hubs. Are you sure?")
+                       : TR("This will reduce the slots from 10 to 4 to improve compatibility with USB hubs. Are you sure?")))
+    for (const auto& d : dongles) d->SetCompat(true, Report(TR("Compatibility Mode")));
+}
+
+// A dongle (or a receiver's radio) in its USB fail-safe: once each time, which one and the two ways out. Enable takes
+// the user to where the setting is (the dongle's or the receiver's Firmware page), so they know where to turn it off.
+void Ui::FailsafePopup() {
+  std::set<std::string> now;
+  std::string key, name;
+  for (const auto& d : manager_.Dongles()) {
+    const DongleState st = d->Snapshot();
+    if (st.usbMode != 2) continue;
+    const std::string k = st.ReceiverRadio() ? kReceiver + st.hub : st.serial;
+    now.insert(k);
+    if (key.empty() && !failsafeAcked_.count(k)) {
+      key = k;
+      name = st.ReceiverRadio() ? BoardName(st.board, st.softdeviceVariant) : TR("Dongle") + std::string(" ") + ShortSerial(st.serial);
+    }
+  }
+  for (auto it = failsafeAcked_.begin(); it != failsafeAcked_.end();)   // out of it: warned again next time
+    it = now.count(*it) ? std::next(it) : failsafeAcked_.erase(it);
+  const char* id = TR("USB fail-safe");
+  if (!key.empty() && failsafeKey_.empty()) {
+    failsafeKey_ = key;
+    failsafeName_ = name;
+    ImGui::OpenPopup(id);
+  }
+  if (!ImGui::BeginPopupModal(id, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
+  ImGui::PushTextWrapPos(ImGui::GetFontSize() * 28);
+  ImGui::TextWrapped("%s", lh::i18n::Fmt(TR("%s is in fail-safe mode because the USB controller it's connected to isn't stable. "
+                                            "Move it to another USB port or hub, or enable Compatibility Mode."),
+                                         failsafeName_.c_str()).c_str());
+  ImGui::PopTextWrapPos();
+  ImGui::Spacing();
+  const float h = ImGui::GetFrameHeight() * 1.5f;
+  const char* enable = TR("Enable Compatibility Mode");
+  bool close = false;
+  if (ImGui::Button(TR("Ok"), ImVec2(ImGui::GetFontSize() * 7, h))) close = true;
+  ImGui::SameLine();
+  if (ImGui::Button(enable, ImVec2(FitWidth(ImGui::GetFontSize() * 12, {enable}), h))) {
+    dongle_ = failsafeKey_;
+    page_ = Page::Firmware;
+    compatAsk_ = true;
+    close = true;
+  }
+  if (close) {
+    failsafeAcked_.insert(failsafeKey_);
+    failsafeKey_.clear();
+    ImGui::CloseCurrentPopup();
+  }
+  ImGui::EndPopup();
 }
 
 // The package's firmwares/dongle/ (one zip per board): this app runs from the package's apps/, or its root.

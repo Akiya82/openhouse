@@ -220,6 +220,49 @@ void tud_event_hook_cb(uint8_t rhport, uint32_t id, bool in_isr) {
                   id == USBD_EVENT_FUNC_CALL ? &usb_defers : 0;
     if (c) __atomic_fetch_add(c, 1, __ATOMIC_RELAXED);
 }
+/* USB mode: all DONGLE_NIF interfaces, compatibility mode's COMPAT_NIF (stored, cmd 0x4E), or the fail-safe's one.
+   The fail-safe comes on by itself when the host can't keep the dongle (failsafe_check). It lasts until a restart. */
+enum { USB_FULL, USB_COMPAT, USB_FAILSAFE };
+static uint8_t usb_mode, failsafe_why;
+int usb_nif(void) { return usb_mode == USB_FAILSAFE ? 1 : usb_mode == USB_COMPAT ? COMPAT_NIF : DONGLE_NIF; }
+/* The host's tries at the dongle: a bus reset after it was configured (the host gave up on it and starts over), or
+   two in a row that never got it configured (an enumeration takes one or two; Windows retrying a device it has
+   no bandwidth for, Code 10, never configures it). FS_TRIES of them within FS_WINDOW_MS make the fail-safe, but
+   only while a host has sent a command within FS_HOST_MS: a repeater on a charger, or a dongle nothing opened,
+   is left alone. All of it is in RAM, so a power cycle starts it over. */
+#define FS_TRIES      3
+#define FS_WINDOW_MS  120000u
+#define FS_HOST_MS    300000u
+static uint32_t fs_reconnect_ms;
+static void failsafe_check(void)
+{
+    static uint32_t seen, tries[FS_TRIES];
+    static uint8_t configured, unconf, n, kind;
+    if (fs_reconnect_ms) {                  /* off the bus a moment so the host enumerates it again */
+        if ((int32_t)(ms_ticks - fs_reconnect_ms) >= 0) { fs_reconnect_ms = 0; tud_connect(); }
+        return;
+    }
+    if (tud_mounted()) { configured = 1; unconf = 0; }
+    const uint32_t resets = usb_resets;
+    if (resets == seen) return;
+    const uint32_t fresh = resets - seen;
+    seen = resets;
+    if (usb_mode == USB_FAILSAFE || !cmd_ms || ms_ticks - cmd_ms > FS_HOST_MS) { configured = 0; unconf = 0; return; }
+    for (uint32_t i = 0; i < fresh; i++) {
+        int tried = 0;
+        if (configured) { configured = 0; tried = 1; kind = 1; }
+        else if (++unconf >= 2) { unconf = 0; tried = 1; kind = 2; }
+        if (!tried) continue;
+        for (int k = FS_TRIES - 1; k > 0; k--) tries[k] = tries[k - 1];
+        tries[0] = ms_ticks | 1u;
+        if (n < FS_TRIES) n++;
+    }
+    if (n < FS_TRIES || ms_ticks - tries[FS_TRIES - 1] > FS_WINDOW_MS) return;
+    failsafe_why = kind;     /* 1: dropped after being configured, 2: never configured */
+    usb_mode = USB_FAILSAFE;
+    tud_disconnect();
+    fs_reconnect_ms = (ms_ticks + 300u) | 1u;
+}
 static void usb_task(void) {
     static uint32_t done;
     if (ms_ticks - done > task_gap_max) task_gap_max = ms_ticks - done;
@@ -418,6 +461,11 @@ static int handle(const uint8_t *in, uint16_t len, uint8_t *out, uint8_t *action
     case CMD_DFU_UF2: case CMD_DFU_SERIAL: case CMD_RESET: case CMD_CRASH_TEST:
         *action = in[0]; d[0] = len > 2 ? in[2] : 0; break;   /* after the reply has gone out */
     case CMD_CLEAR_CRASH: crash->magic = 0; NRF_POWER->GPREGRET2 = 0; break;
+    case CMD_COMPAT:
+        if (len < 3 || (in[2] > 1 && in[2] != 0xFF)) { st = ST_BAD_ARG; break; }
+        if (in[2] != 0xFF && in[2] != link_compat()) { link_set_compat(in[2]); *action = CMD_RESET; }   /* a new descriptor */
+        d[0] = (uint8_t)link_compat(); d[1] = usb_mode; d[2] = (uint8_t)link_slots_live(); d[3] = failsafe_why;
+        break;
     case CMD_RADIO_RSSI_SCAN: if (len < 3) st = ST_BAD_ARG; break;   /* runs between cycles */
     default: if (!link_cmd(in, d, &st)) st = ST_BAD_CMD;
     }
@@ -487,7 +535,7 @@ void tud_hid_set_report_cb(uint8_t itf, uint8_t id, hid_report_type_t t, const u
 static void usb_send_next(uint8_t itf)
 {
     static uint8_t rep[DONGLE_NIF][64];
-    if (!tud_mounted() || !tud_hid_n_ready(itf)) return;
+    if (itf >= usb_nif() || !tud_mounted() || !tud_hid_n_ready(itf)) return;
     if (itf == 0 && reply_count) {
         const struct hid_reply *entry = &replies[reply_head];
         /* A pending scan holds its place while interface 0 streams. */
@@ -507,14 +555,14 @@ static void usb_send_next(uint8_t itf)
 void tud_hid_report_complete_cb(uint8_t itf, uint8_t const *report, uint16_t len)
 {
     (void)report; (void)len;
-    if (itf < DONGLE_NIF) usb_send_next(itf);
+    if (itf < usb_nif()) usb_send_next(itf);
 }
 
 static void usb_service(void)              /* also called while the link waits inside a cycle */
 {
     hb_ms = ms_ticks;
     usb_task();
-    for (uint8_t itf = 0; itf < DONGLE_NIF; itf++) usb_send_next(itf);
+    for (uint8_t itf = 0; itf < usb_nif(); itf++) usb_send_next(itf);
 }
 
 int main(void) {
@@ -561,6 +609,7 @@ int main(void) {
 
     link_init();
     link_set_idle_hook(usb_service);
+    if (link_compat()) usb_mode = USB_COMPAT;
 
     tud_init(0);                            /* tusb_init() is a no-op without CFG_TUSB_RHPORT0_MODE */
     NRF_POWER->INTENSET = POWER_INTENSET_USBDETECTED_Msk | POWER_INTENSET_USBREMOVED_Msk | POWER_INTENSET_USBPWRRDY_Msk;
@@ -577,6 +626,7 @@ int main(void) {
 #endif
         hb_ms = ms_ticks;
         usb_task();
+        failsafe_check();
         if (ms_ticks > 10000 && NRF_POWER->GPREGRET2 && !safe_mode) NRF_POWER->GPREGRET2 = 0;   /* stable: not a quick crash */
         if (!safe_mode) link_poll();        /* one TDMA cycle; services USB through usb_service() */
         reply_scan();

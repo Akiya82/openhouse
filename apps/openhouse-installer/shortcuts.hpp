@@ -20,6 +20,7 @@ struct Shortcut {
   bool hidden = false;    // Linux: not in the menu (NoDisplay); Envision still lists it
   // Windows: also on the desktop, named this (one of kDesktopNames in shortcuts.cpp, so uninstall finds it).
   std::string desktop;
+  bool menu = true;       // in the Start menu or app menu (off: only on the desktop)
 };
 
 // Writes them and removes ones a previous install made that aren't in the list (Windows: its desktop ones too).

@@ -668,7 +668,7 @@ std::vector<UsbTransport::Receiver> UsbTransport::Receivers() const {
       r.linked = st.active; r.kBytesPerSec = st.kBytesPerSec; r.framesPerSec = st.framesPerSec;
       r.lossPercent = st.lossPercent; r.dropsPerSec = st.dropsPerSec;
       r.rssiDongle = st.rssiDongle; r.rssiDevice = st.rssiDevice; r.devicesOnDongle = st.devicesOnDongle;
-      r.paired = st.used;
+      r.paired = st.used; r.off = st.off;
       r.name = st.name; r.keepsName = st.haveName;
       r.firmware = st.dongleFirmware; r.radio = st.radio; r.firmwareOld = st.dongleOld; r.radioOld = st.radioOld;
       r.viaRepeaterPerSec = st.viaRepeaterPerSec; r.viaRepeaterPercent = st.viaRepeaterPercent;

@@ -221,7 +221,7 @@ class SessionImpl final : public Session, public InputSinkBase {
     if (usb_)
       for (const auto& r : usb_->Receivers()) {
         Receiver o;
-        o.serial = r.serial; o.connected = r.connected; o.kind = r.kind; o.slot = r.slot; o.paired = r.paired; o.linked = r.linked;
+        o.serial = r.serial; o.connected = r.connected; o.kind = r.kind; o.slot = r.slot; o.paired = r.paired; o.off = r.off; o.linked = r.linked;
         o.kBytesPerSec = r.kBytesPerSec; o.framesPerSec = r.framesPerSec; o.lossPercent = r.lossPercent;
         o.dropsPerSec = r.dropsPerSec; o.rssiDongle = r.rssiDongle; o.rssiDevice = r.rssiDevice;
         o.devicesOnDongle = r.devicesOnDongle;

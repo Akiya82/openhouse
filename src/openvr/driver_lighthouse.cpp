@@ -79,9 +79,10 @@ void DesktopNotify(const std::string& text) {
 #endif
 }
 
-bool StartUpdaterApp(const std::vector<std::string>& args) {
+// One of the apps installed with the overlay (name without .exe), started detached.
+bool StartApp(const std::string& name, const std::vector<std::string>& args) {
 #ifdef _WIN32
-  const std::filesystem::path exe = lh::platform::FsPath(lh::platform::DataDirectory()) / "openhouse-updater.exe";
+  const std::filesystem::path exe = lh::platform::FsPath(lh::platform::DataDirectory()) / (name + ".exe");
   std::error_code ec;
   if (!std::filesystem::exists(exe, ec)) return false;
   std::wstring cmd = L"\"" + exe.wstring() + L"\"";
@@ -97,7 +98,7 @@ bool StartUpdaterApp(const std::vector<std::string>& args) {
     }
   return false;
 #else
-  const std::string exe = lh::platform::DataDirectory() + "/openhouse-updater";
+  const std::string exe = lh::platform::DataDirectory() + "/" + name;
   if (access(exe.c_str(), X_OK) != 0) return false;
   std::vector<std::string> argv{exe};
   argv.insert(argv.end(), args.begin(), args.end());
@@ -118,6 +119,7 @@ bool StartUpdaterApp(const std::vector<std::string>& args) {
   return ok;
 #endif
 }
+bool StartUpdaterApp(const std::vector<std::string>& args) { return StartApp("openhouse-updater", args); }
 }  // namespace
 #include "common/doorman_channel_settings.hpp"
 #include "lh/session.hpp"
@@ -1914,6 +1916,7 @@ class Provider : public IServerTrackedDeviceProvider {
           if (found != devices_.end()) found->second->UpdateBase(b);
         }
         SyncRepeaters();
+        WarnUsbFailsafe();
         std::map<std::string, std::string> dongles;  // device -> its receiver
         std::set<std::string> old;                   // devices whose radio or Doorman Dongle has an update
         std::string autoUpdating;   // a radio too old to track with, being updated on its own: its receiver
@@ -2940,6 +2943,7 @@ class Provider : public IServerTrackedDeviceProvider {
   bool wakingShown_ = false;   // links saved to the room map this session   // openhouse-updater started for an automatic radio update
   std::set<std::string> updaterFor_;   // the receivers it was started for (once each)
   bool steamvrHost_ = false;
+  std::set<std::string> failsafeWarned_;   // dongles in the USB fail-safe already warned about (WarnUsbFailsafe)
   bool repeaterIcons_ = false;    // the repeaters' icons are next to SteamVR's: repeaters are listed
 
   // The repeaters' status icons, written next to the stock lighthouse ones (SteamVR finds an icon only
@@ -2978,6 +2982,21 @@ class Provider : public IServerTrackedDeviceProvider {
   // One device per repeater seen (its short serial: "OHDG-1A2B3C4D"), in SteamVR's device list for its state only.
   // Only repeaters connected to a main. Working: relaying answers for its main; standby: connected with nothing to relay;
   // update: older firmware than this driver's; off: no longer heard (devices aren't removed, only off).
+  // A dongle in its USB fail-safe (the USB controller or hub it's on couldn't keep it): once per time it goes in,
+  // the dongle manager opens with its warning (move it, or turn on compatibility mode), and the overlay shows one in
+  // VR from the telemetry.
+  void WarnUsbFailsafe() {
+    std::set<std::string> now;
+    for (const auto& d : session_->DoormanDongles())
+      if (d.usbMode == 2) now.insert(d.serial);
+    for (const auto& serial : now) {
+      if (failsafeWarned_.count(serial)) continue;
+      Log(lh::LogLevel::Warn, serial + ": USB fail-safe, the dongle manager shows how to fix it");
+      if (!StartApp("doorman-dongle-manager", {"--failsafe", serial}))
+        DesktopNotify(serial + " lost its USB connection. Move it to another USB port, or turn on Compatibility Mode in Doorman Dongle Manager.");
+    }
+    failsafeWarned_ = std::move(now);
+  }
   void SyncRepeaters() {
     if (!steamvrHost_ || !repeaterIcons_) return;
     bool gradient = snapshot_.bases.empty();

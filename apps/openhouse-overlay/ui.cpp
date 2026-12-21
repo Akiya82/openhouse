@@ -1416,7 +1416,9 @@ void Ui::CheckUsbFailsafe(const State& s) {
     if (d.usbMode == 2) now.insert(serial);
   for (const auto& serial : now)
     if (!failsafeTold_.count(serial))
-      alerts_.push_back(lh::i18n::Fmt(TR("Doorman Dongle %s lost its USB connection. Move it to another USB port, or turn on Compatibility Mode in Doorman Dongle Manager."),
+      alerts_.push_back(lh::i18n::Fmt(s.dongles.at(serial).compat
+                                          ? TR("Doorman Dongle %s lost its USB connection. Move it to another USB port.")
+                                          : TR("Doorman Dongle %s lost its USB connection. Move it to another USB port, or turn on Compatibility Mode in Doorman Dongle Manager."),
                                       serial.substr(5, 4).c_str()));
   failsafeTold_ = std::move(now);
 }

@@ -233,6 +233,7 @@ int usb_nif(void) { return usb_mode == USB_FAILSAFE ? 1 : usb_mode == USB_COMPAT
 #define FS_TRIES      3
 #define FS_WINDOW_MS  120000u
 #define FS_HOST_MS    300000u
+#define FS_BACK_MS    10000u
 static uint32_t fs_reconnect_ms;
 static void failsafe_check(void)
 {
@@ -243,10 +244,21 @@ static void failsafe_check(void)
         return;
     }
     if (tud_mounted()) { configured = 1; unconf = 0; }
+    /* Unplugged (a receiver hub that keeps its own power stays on) or the PC asleep: the bus goes quiet, then the host
+       sets the dongle up again with a few resets. Those aren't a failing port: the count starts over, and resets in
+       the first FS_BACK_MS after it don't count. Replugging a receiver put it in the fail-safe each time. */
+    static uint32_t quiet_since, back_ms;   /* a host retrying a failing setup leaves the bus idle only briefly */
+    const int vbus = (NRF_POWER->USBREGSTATUS & POWER_USBREGSTATUS_VBUSDETECT_Msk) != 0;
+    if (tud_suspended() || !vbus) { if (!quiet_since) quiet_since = ms_ticks | 1u; }
+    else if (quiet_since) {
+        if (ms_ticks - quiet_since >= 1000u) { n = 0; configured = 0; unconf = 0; back_ms = ms_ticks | 1u; }
+        quiet_since = 0;
+    }
     const uint32_t resets = usb_resets;
     if (resets == seen) return;
     const uint32_t fresh = resets - seen;
     seen = resets;
+    if (back_ms && ms_ticks - back_ms < FS_BACK_MS) { configured = 0; unconf = 0; return; }
     if (usb_mode == USB_FAILSAFE || !cmd_ms || ms_ticks - cmd_ms > FS_HOST_MS) { configured = 0; unconf = 0; return; }
     for (uint32_t i = 0; i < fresh; i++) {
         int tried = 0;

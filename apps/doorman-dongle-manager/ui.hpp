@@ -43,6 +43,7 @@ class Ui {
   bool compatAsk_ = false;                 // open the "turn it on?" confirm on the Firmware page
   std::set<std::string> failsafeAcked_;    // dongles or receivers (selection keys) whose fail-safe pop-up was answered
   std::string failsafeKey_, failsafeName_; // the one the pop-up is about
+  bool failsafeCompat_ = false;              // it's in compatibility mode already: only moving it helps
   enum class Page { Overview, Slots, Paired, Radio, Channels, Timing, Repeater, Firmware, Testing, About };
   void Sidebar(float height);
   void StatusBar();

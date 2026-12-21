@@ -4423,7 +4423,8 @@ void Ui::UsbSection(const std::vector<std::shared_ptr<Dongle>>& dongles, const s
                                              : TR("4 slots. Slots 4-9 are off, their devices stay paired."));
   if (failsafe) {
     ImGui::PushTextWrapPos(0);
-    ImGui::TextColored(kBad, "%s", TR("USB fail-safe: the USB controller it's on isn't stable. Move it to another USB port or hub, or turn on Compatibility Mode."));
+    ImGui::TextColored(kBad, "%s", on ? TR("USB fail-safe: the USB controller it's on isn't stable. Move it to another USB port or hub.")
+                                      : TR("USB fail-safe: the USB controller it's on isn't stable. Move it to another USB port or hub, or turn on Compatibility Mode."));
     ImGui::PopTextWrapPos();
   }
   if (std::exchange(compatAsk_, false)) ImGui::OpenPopup(TR("Turn on Compatibility Mode?"));
@@ -4438,6 +4439,7 @@ void Ui::UsbSection(const std::vector<std::shared_ptr<Dongle>>& dongles, const s
 void Ui::FailsafePopup() {
   std::set<std::string> now;
   std::string key, name;
+  bool compat = false;
   for (const auto& d : manager_.Dongles()) {
     const DongleState st = d->Snapshot();
     if (st.usbMode != 2) continue;
@@ -4446,6 +4448,7 @@ void Ui::FailsafePopup() {
     if (key.empty() && !failsafeAcked_.count(k)) {
       key = k;
       name = st.ReceiverRadio() ? BoardName(st.board, st.softdeviceVariant) : TR("Dongle") + std::string(" ") + ShortSerial(st.serial);
+      compat = st.compat;
     }
   }
   for (auto it = failsafeAcked_.begin(); it != failsafeAcked_.end();)   // out of it: warned again next time
@@ -4454,12 +4457,16 @@ void Ui::FailsafePopup() {
   if (!key.empty() && failsafeKey_.empty()) {
     failsafeKey_ = key;
     failsafeName_ = name;
+    failsafeCompat_ = compat;
     ImGui::OpenPopup(id);
   }
   if (!ImGui::BeginPopupModal(id, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
   ImGui::PushTextWrapPos(ImGui::GetFontSize() * 28);
-  ImGui::TextWrapped("%s", lh::i18n::Fmt(TR("%s is in fail-safe mode because the USB controller it's connected to isn't stable. "
-                                            "Move it to another USB port or hub, or enable Compatibility Mode."),
+  ImGui::TextWrapped("%s", lh::i18n::Fmt(failsafeCompat_
+                                             ? TR("%s is in fail-safe mode because the USB controller it's connected to isn't stable. "
+                                                  "Move it to another USB port or hub.")
+                                             : TR("%s is in fail-safe mode because the USB controller it's connected to isn't stable. "
+                                                  "Move it to another USB port or hub, or enable Compatibility Mode."),
                                          failsafeName_.c_str()).c_str());
   ImGui::PopTextWrapPos();
   ImGui::Spacing();
@@ -4467,8 +4474,8 @@ void Ui::FailsafePopup() {
   const char* enable = TR("Enable Compatibility Mode");
   bool close = false;
   if (ImGui::Button(TR("Ok"), ImVec2(ImGui::GetFontSize() * 7, h))) close = true;
-  ImGui::SameLine();
-  if (ImGui::Button(enable, ImVec2(FitWidth(ImGui::GetFontSize() * 12, {enable}), h))) {
+  if (!failsafeCompat_) ImGui::SameLine();
+  if (!failsafeCompat_ && ImGui::Button(enable, ImVec2(FitWidth(ImGui::GetFontSize() * 12, {enable}), h))) {
     dongle_ = failsafeKey_;
     page_ = Page::Firmware;
     compatAsk_ = true;

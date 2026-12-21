@@ -2787,9 +2787,9 @@ TEST_F(Doorman, ADeviceLitBeforeTheDongleReopenedIsNotCoveredAfterIt) {
   EXPECT_EQ(sink.CountContaining("(" + Serial(kB1) + "): IMU but no light for 15 s"), 1u);
 }
 
-// With the hold off, the same lit-then-dark device is treated as stuck: it rejoins at 15 s and the
-// dongle restarts 30 s later. (kB2: the restart is once per device per run, and kA1 had its own.)
-TEST_F(Doorman, ADeviceDarkAfterHavingLightWithTheHoldOffRejoinsAndRestartsTheDongle) {
+// With the hold off, a lit-then-dark device is still covered or facing away, not stuck: it rejoins once
+// 30 s are over and never restarts the dongle (that dropped every other device on it).
+TEST_F(Doorman, ADeviceDarkAfterHavingLightWithTheHoldOffRejoinsButNeverRestartsTheDongle) {
   Plug("A", L"TESTA");
   Step();
   Connect("A", 0, kB2, 0b11);
@@ -2817,13 +2817,11 @@ TEST_F(Doorman, ADeviceDarkAfterHavingLightWithTheHoldOffRejoinsAndRestartsTheDo
       Access::Pump(*transport, t);
     }
   };
-  run(t0 + 5 + 14);
-  EXPECT_EQ(Sent("A0", 0x33), 0u) << "rejoined before 15 s";
-  run(t0 + 5 + 16);
+  run(t0 + 5 + 28);
+  EXPECT_EQ(Sent("A0", 0x33), 0u) << "rejoined before 30 s";
+  run(t0 + 5 + 32);
   EXPECT_EQ(Sent("A0", 0x33), 1u);
-  EXPECT_EQ(sink.CountContaining("(" + Serial(kB2) + "): IMU but no light for 15 s"), 1u);
-  run(t0 + 5 + 44);
-  EXPECT_EQ(Sent("A0", 0x12), 0u) << "restarted sooner than 30 s after the rejoin";
-  run(t0 + 5 + 47);
-  EXPECT_EQ(Sent("A0", 0x12), 1u);
+  EXPECT_EQ(sink.CountContaining("(" + Serial(kB2) + "): no light for"), 1u);
+  run(t0 + 5 + 120);
+  EXPECT_EQ(Sent("A0", 0x12), 0u) << "restarted the dongle for a covered device";
 }

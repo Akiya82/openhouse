@@ -45,7 +45,6 @@ Keeps trackers that lose tracking, like when you're under a blanket or lying on 
 - **Move covered body**: a covered chest, waist, knee or foot moves with the joint above it
 - **Move covered arms**: a covered elbow, wrist tracker or controller moves with the joint above it
 - **Keep covered controllers**: controllers are kept the same way
-- **Keep them for**: how long a covered device is kept, 2 minutes by default. Longer covers drift more
 - **Your height**: sizes your neck, shoulders and arms. It's measured when you stand up straight in VR
 
 See [Configuration](configuration.md#settingsjson) for how each one works.

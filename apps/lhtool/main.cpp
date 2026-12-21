@@ -491,7 +491,7 @@ int SessionCommand(int argc, char** argv) {
     const auto j = nlohmann::json::parse(in, nullptr, false);
     if (j.is_object())
       session->SetHoldCovered(j.value("holdCoveredTrackers", false), j.value("holdCoveredControllers", false),
-                              std::clamp(j.value("holdCoveredSeconds", 120.0), 2.0, 300.0),
+                              1e9,   // as the driver: held for as long as they're connected
                               j.value("moveCoveredBody", j.value("moveCoveredLegs", false)), j.value("moveCoveredArms", false));
   }
   session->SetBodyRoles(roles);

@@ -335,10 +335,10 @@ class Session {
   // (glide time constants, s; 0 = at once) and whether poses carry the acceleration for
   // the host to predict with. Defaults 0.06 s, 0.06 s, true.
   virtual void SetOutputTuning(double positionSmoothing, double rotationSmoothing, bool reportAcceleration) = 0;
-  // settings.json "holdCoveredTrackers"/"holdCoveredControllers"/"holdCoveredSeconds": a tracker (or controller)
-  // that loses all light keeps a valid pose, held in place and turned by its gyro, for up to that long, and is
+  // settings.json "holdCoveredTrackers"/"holdCoveredControllers": a tracker (or controller) that loses all light
+  // keeps a valid pose, held in place and turned by its gyro, for up to holdSeconds (the driver: no limit), and is
   // reported as tracking (Running_OK) while it coasts and holds, since games freeze a tracker reported out
-  // of range. Off, 120 s by default.
+  // of range. Off by default.
   // With body, a covered chest, waist, knee or foot tracker (SetBodyRoles) also swings around the joint above it (the
   // chest around the neck); with arms, a covered elbow tracker, hand tracker or controller does, sized by SetBodyHeight.
   // One device left out of SetHoldCovered (lost when covered); saved in settings.json (holdCoveredExcept).

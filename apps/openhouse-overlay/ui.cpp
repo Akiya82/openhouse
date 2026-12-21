@@ -2365,7 +2365,7 @@ void Ui::EstimationIntro() {
     ImGui::Spacing();
     ImGui::SeparatorText(TR("What to expect"));
     for (const char* line : {TR("It's an estimate, so the longer a tracker is covered, the more it drifts"),
-                             TR("Trackers are kept for 2 minutes, you can change it later"),
+                             TR("Trackers are kept until they see the base stations again"),
                              TR("Your chest, waist and arms need a headset. A streamed headset only works on SteamVR"),
                              TR("Once light is back, the tracker slides back to where it really is")}) {
       Dot(kBlue, fs * 0.22f);

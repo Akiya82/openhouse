@@ -263,11 +263,17 @@ static void failsafe_check(void)
     tud_disconnect();
     fs_reconnect_ms = (ms_ticks + 300u) | 1u;
 }
+volatile uint16_t stall_marks;
+static uint16_t gap_marks;      /* the parts that ran in the longest gap */
+static uint32_t long_gaps;      /* gaps of 5 ms or more */
 static void usb_task(void) {
     static uint32_t done;
-    if (ms_ticks - done > task_gap_max) task_gap_max = ms_ticks - done;
+    const uint32_t gap = ms_ticks - done;
+    if (gap > task_gap_max) { task_gap_max = gap; gap_marks = stall_marks; }
+    if (gap >= 5 && done) long_gaps++;
     tud_task();
     done = ms_ticks;
+    stall_marks = 0;
 }
 
 /* Command and completion callbacks run in tud_task(), like the main loop's send path.
@@ -295,6 +301,7 @@ static void reply_queue(int scan, uint8_t first) {
 /* Keep a scan's position and command header while its radio work waits for a cycle boundary.
    Run it even when interrupt IN is busy, so the feature-report path can read its result. */
 static void reply_scan(void) {
+    STALL_MARK(SM_SCAN);
     for (unsigned i = 0; i < reply_count; i++) {
         struct hid_reply *entry = &replies[reply_index(i)];
         if (!entry->scan_pending) continue;
@@ -362,6 +369,7 @@ static void nvmc_write(uint32_t addr, const uint8_t *src, uint32_t n)
 
 __attribute__((noipa))   /* ohsign_pentest.py calls it */
 static int handle(const uint8_t *in, uint16_t len, uint8_t *out, uint8_t *action) {
+    STALL_MARK(SM_CMD);
     usb_rx++;
     if (len < 2) return 0;
     memset(out, 0, REPLY_SIZE);
@@ -394,6 +402,7 @@ static int handle(const uint8_t *in, uint16_t len, uint8_t *out, uint8_t *action
         put16(d + 24, tu_asserts); put16(d + 26, tu_assert_line); put16(d + 28, usb_resets); put16(d + 30, usb_suspends);
         put32(d + 32, usb_defers); put16(d + 36, task_gap_max);   /* under HANG_MS, or an erase */
         put32(d + 38, ms_ticks - cmd_ms);
+        put16(d + 42, gap_marks); put32(d + 44, long_gaps);   /* (0x005B) */
         break;
     case CMD_BANK_BEGIN: {
         uint32_t size, crc; memcpy(&size, in + 2, 4); memcpy(&crc, in + 6, 4);
@@ -477,6 +486,7 @@ static int handle(const uint8_t *in, uint16_t len, uint8_t *out, uint8_t *action
    are taken; the reply goes back with the next SREPs. A commit's restart waits a moment, so that reply gets out. */
 static uint32_t remote_reset_ms;
 static void remote_run(void) {
+    STALL_MARK(SM_REMOTE);
     if (reply_count || pending_action) return;      /* a USB command's reply still going out: next pass */
     uint8_t in[64];
     const int n = link_remote_take(in);
@@ -496,11 +506,12 @@ static void remote_run(void) {
 }
 
 static void do_action(uint8_t a, uint8_t arg) {
+    STALL_MARK(SM_ACTION);
     uint32_t t = ms_ticks; while (ms_ticks - t < 20) tud_task();   /* let the reply leave */
     switch (a) {
-    case CMD_DFU_UF2:    enter_bootloader(GPREGRET_UF2_DFU); break;
-    case CMD_DFU_SERIAL: enter_bootloader(GPREGRET_SERIAL_DFU); break;
-    case CMD_RESET:      NVIC_SystemReset(); break;
+    case CMD_DFU_UF2:    link_flush(); enter_bootloader(GPREGRET_UF2_DFU); break;
+    case CMD_DFU_SERIAL: link_flush(); enter_bootloader(GPREGRET_SERIAL_DFU); break;
+    case CMD_RESET:      link_flush(); NVIC_SystemReset(); break;
     case CMD_CRASH_TEST:
         if (arg == 1) { void (*bad)(void) = (void (*)(void))0xFFFFFFF0; bad(); }  /* HardFault */
         if (arg == 2) { __disable_irq(); for (;;) {} }                            /* hang (needs WDT) */
@@ -632,7 +643,7 @@ int main(void) {
         reply_scan();
         usb_service();
         remote_run();
-        if (remote_reset_ms && (int32_t)(ms_ticks - remote_reset_ms) >= 0) NVIC_SystemReset();   /* the stub boots the new bank */
+        if (remote_reset_ms && (int32_t)(ms_ticks - remote_reset_ms) >= 0) { link_flush(); NVIC_SystemReset(); }   /* the stub boots the new bank */
         /* A new assert, or commands stopped coming (an open driver sends several a second): send CMD_STATS unasked
            (seq 0, which no host uses). Interrupt IN still works when OUT is stuck, so the driver logs it. Sent
            straight to an idle IN, never through replies[], so it can't evict a real reply or hold up remote_run();

@@ -203,18 +203,59 @@ static void pairs_load(void)
     pairs_save();
   }
 }
+/* Saving the page without stopping the dongle. A page erase halts the CPU for ~85 ms (the code runs from flash):
+   every cycle restarted, the devices lost data, a follower fell out of step. So the page is erased in 1 ms slices
+   (ERASEPAGEPARTIAL) and written a few words at a time, a step per cycle from link_poll (pairs_step), ~0.2 s in
+   all. A change while one runs saves again after it, so what ends in flash is whole. link_flush() finishes it at
+   once, before a reset. */
+#define SAVE_WORDS 16u                                      /* written a step: ~0.7 ms */
+static uint8_t sv_state, sv_again;                          /* 0 idle, 1 erasing, 2 writing */
+static uint16_t sv_word, sv_slices;
+static int pair_page_ok(void)
+{
+  extern uint32_t __etext;                                  /* never erase our own code */
+  return (uint32_t)&__etext <= PAIR_PAGE;
+}
 static void pairs_save(void)
 {
   view_push();
-  plist.magic = PLIST_MAGIC; plist.r = pairs.r;
-  extern uint32_t __etext;                                  /* never erase our own code */
-  if ((uint32_t)&__etext > PAIR_PAGE) return;
-  NRF_NVMC->CONFIG = 2; nvmc_wait();
-  NRF_NVMC->ERASEPAGE = PAIR_PAGE; nvmc_wait();
-  NRF_NVMC->CONFIG = 1; nvmc_wait();
-  const uint32_t *w = (const uint32_t *)&plist;
-  for (unsigned i = 0; i < sizeof plist / 4; i++) { ((volatile uint32_t *)PAIR_PAGE)[i] = w[i]; nvmc_wait(); }
-  NRF_NVMC->CONFIG = 0; nvmc_wait();
+  if (!pair_page_ok()) return;
+  if (sv_state) { sv_again = 1; return; }
+  sv_state = 1; sv_slices = 0;
+}
+static int pair_page_erased(void)
+{
+  const volatile uint32_t *p = (const volatile uint32_t *)PAIR_PAGE;
+  for (unsigned i = 0; i < 1024u; i++) if (p[i] != 0xFFFFFFFFu) return 0;
+  return 1;
+}
+static void pairs_step(void)
+{
+  if (sv_state == 1) {
+    STALL_MARK(SM_ERASE);
+    if (sv_slices && pair_page_erased()) { sv_state = 2; sv_word = 0; plist.magic = PLIST_MAGIC; plist.r = pairs.r; return; }
+    NRF_NVMC->CONFIG = 2; nvmc_wait();
+    if (sv_slices < 200u) {
+      NRF_NVMC->ERASEPAGEPARTIALCFG = 1;                    /* ms */
+      NRF_NVMC->ERASEPAGEPARTIAL = PAIR_PAGE;
+    } else NRF_NVMC->ERASEPAGE = PAIR_PAGE;                 /* (never: the slices add up to ~90) */
+    nvmc_wait();
+    NRF_NVMC->CONFIG = 0; nvmc_wait();
+    sv_slices++;
+  } else if (sv_state == 2) {
+    STALL_MARK(SM_WRITE);
+    const uint32_t *w = (const uint32_t *)&plist;
+    const unsigned n = sizeof plist / 4;
+    NRF_NVMC->CONFIG = 1; nvmc_wait();
+    for (unsigned k = 0; k < SAVE_WORDS && sv_word < n; k++, sv_word++)
+      if (w[sv_word] != 0xFFFFFFFFu) { ((volatile uint32_t *)PAIR_PAGE)[sv_word] = w[sv_word]; nvmc_wait(); }
+    NRF_NVMC->CONFIG = 0; nvmc_wait();
+    if (sv_word >= n) { sv_state = 0; if (sv_again) { sv_again = 0; pairs_save(); } }
+  }
+}
+void link_flush(void)
+{
+  while (sv_state) pairs_step();
 }
 
 /* ---------------- per-slot state ---------------- */
@@ -1063,6 +1104,7 @@ static uint8_t load_mask, load_kbps;
 static uint32_t load_at;
 static void load_tick(void)
 {
+  STALL_MARK(SM_LOAD);
   const uint32_t now = ms_ticks, dt = now - load_at;
   load_at = now;
   if (!load_mask || !load_kbps || dt > 100) return;
@@ -1118,6 +1160,7 @@ static int down_push(slot_t *s, const uint8_t *f, uint8_t n)   /* a downlink fra
 /* The guest: turned off once it answers; gone (or GUEST_MAX_MS on), its slot is its own device's again. */
 static void guest_tick(void)
 {
+  STALL_MARK(SM_GUEST);
   if (!guest_on()) return;
   slot_t *s = &sl[guest_slot];
   if (guest_answered && !guest_off_sent) {
@@ -1287,6 +1330,7 @@ static unsigned sy_turn(unsigned rank) { return rank < 4u ? 2u * rank : 2u * (ra
 static unsigned sy_turn_rank(unsigned cnt) { return cnt & 1u ? 4u + cnt / 2u : cnt / 2u; }
 static void sy_schedule(int *beacon, int *listen)
 {
+  STALL_MARK(SM_SYNC);
   *beacon = sy_cnt == sy_turn(sy_rank) && (sy_mode != SY_FOLLOW || !sy_probe());
   *listen = SY_RX_NONE;
   if (*beacon) return;
@@ -2581,9 +2625,9 @@ static void au_dev_key(const uint8_t id[8], uint32_t epoch, uint8_t key[16])
   ohauth_b2s_init(&c, 16, plist.master, 32); ohauth_b2s_update(&c, m, sizeof m); ohauth_b2s_final(&c, key);
 }
 static uint32_t ent_epoch(int e) { return plist.e[e].key | (uint32_t)plist.ep_hi[e] << 16; }
-static uint32_t au_next_epoch(void)                       /* reserved 16 at a time: a flash save per 16 exchanges */
+static uint32_t au_next_epoch(void)                       /* reserved 256 at a time: a flash save per 256 exchanges */
 {
-  if (kx_issued >= plist.kx_reserved) { plist.kx_reserved = kx_issued + 16u; pairs_save(); }
+  if (kx_issued >= plist.kx_reserved) { plist.kx_reserved = kx_issued + 256u; pairs_save(); }
   return ++kx_issued;
 }
 /* Drops downlink a keyed device won't take (sent without a tag): what's queued, and a batch it refused. */
@@ -2623,6 +2667,7 @@ static void au_offer(slot_t *s, int e)
    ("no key") never cuts the real device off. */
 static void au_tick(void)
 {
+  STALL_MARK(SM_AUTH);
   for (int k = 0; k < DML_SLOTS; k++) {
     slot_t *s = &sl[k];
     if (!s->active) continue;                               /* (a guest too: au_id is its own) */
@@ -2709,9 +2754,11 @@ static void au_tick(void)
 }
 void link_poll(void)
 {
+  STALL_MARK(SM_POLL);
   load_tick();
   guest_tick();
   if (pairs_dirty) { pairs_dirty = 0; pairs_save(); }
+  if (sv_state) pairs_step();
   au_tick();
   if (!link_on) { radio_off(); sv_started = 0; return; }
   /* role changed (0x3F): restart in it */
@@ -2863,7 +2910,19 @@ void link_poll(void)
   t_c += cycle_len;                                         /* the previous cycle's own length */
   cycle_len = period_us;
   late_tick(period_us, sat);                                /* off while relaying: early POLLs doubled the loss */
-  if ((int32_t)(us_now() - t_c) > (int32_t)period_us || (int32_t)(t_c - us_now()) > (int32_t)period_us)
+  const int32_t late = (int32_t)(us_now() - t_c);
+  if (sync && late > (int32_t)period_us && late < (int32_t)(64u * period_us))
+  {                                                         /* in step and held up (USB, flash): skip the cycles missed */
+    /* Whole cycles, so it stays on the shared grid: a new start at once missed the leader's beacons (a follower),
+       or moved every follower's (the leader). The devices missed their POLLs and are placed again (rebase_slots). */
+    const uint32_t k = (uint32_t)late / period_us;
+    t_c += k * period_us;
+    if (sy_mode != SY_FOLLOW) sy_cnt = (uint8_t)((sy_cnt + k) % SYNC_EVERY);
+    rebase_slots = pairs.used;
+    sy_behind++;
+    if (sy_mode == SY_FOLLOW) sy_anchor_new = 1;            /* (on the grid already: the count from it) */
+  }
+  else if (late > (int32_t)period_us || (int32_t)(t_c - us_now()) > (int32_t)period_us)
   {                                                         /* fell behind / first run: restart the plan */
     t_c = us_now();
     rebase_slots = pairs.used;
@@ -3010,6 +3069,7 @@ static int stream_pop_packed(uint8_t *rep, slot_t *s, uint8_t si)
 }
 int link_stream_pop(uint8_t *rep, int itf)
 {
+  STALL_MARK(SM_STREAM);
   static uint8_t rrs[DONGLE_NIF];                /* round-robin position per interface */
   uint8_t rr = rrs[itf];
   const int nif = usb_nif();
@@ -3056,6 +3116,7 @@ static void put16_(uint8_t *p, uint16_t v) { memcpy(p, &v, 2); }
 
 int link_cmd(const uint8_t *in, uint8_t *d, uint8_t *st)    /* 0x20..0x3F, 0x43, 0x44, 0x46..0x49; d = 61 bytes */
 {
+  STALL_MARK(SM_LINKCMD);
   uint8_t i = in[2] < DML_SLOTS ? in[2] : 0;
   slot_t *s = &sl[i];
   switch (in[0]) {

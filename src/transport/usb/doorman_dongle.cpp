@@ -994,7 +994,16 @@ void DoormanDongle::OnReport(double t, const uint8_t* r, int n, bool last) {
       std::snprintf(b, sizeof b, ": usb: up %.1f s, asserts %d (last line %d), resets %d, suspends %d, dma defers %u, "
                     "longest task gap %d ms, last command %.1f s ago", Rd32(d + 8) / 1000.0,
                     u[0], u16(26), u[1], u[2], unsigned(Rd32(d + 32)), u[3], quiet / 1000.0);
-      log_(warn ? LogLevel::Warn : LogLevel::Info, "Doorman Dongle " + serial_ + b);
+      std::string line = b;
+      if (firmware_ >= 0x005B && n >= 3 + 48) {   // what ran in the longest gap, and how many gaps of 5 ms or more
+        static const char* const kParts[] = {"cycle", "flash erase", "flash write", "link keys", "command", "action",
+                                             "scan", "remote", "guests", "load", "sync", "link command", "stream"};
+        std::string parts;
+        for (int k = 0; k < 13; ++k)
+          if (u16(42) >> k & 1) parts += (parts.empty() ? "" : "+") + std::string(kParts[k]);
+        line += " (in it: " + (parts.empty() ? std::string("USB") : parts) + "), gaps of 5 ms or more " + std::to_string(Rd32(d + 44));
+      }
+      log_(warn ? LogLevel::Warn : LogLevel::Info, "Doorman Dongle " + serial_ + line);
     }
   } else if (r[0] == kCmdChannels && r[2] == 0 && n >= 37) {
     ChannelReport c;
@@ -1233,8 +1242,10 @@ void DoormanDongle::OnSyncStatus(double now, const uint8_t* d) {
     if (counts.lost > syncCounts_.lost)
       log_(LogLevel::Warn, who + ": lost the leading dongle's timing" + (counts.lost - syncCounts_.lost > 1 ? " (" + std::to_string(counts.lost - syncCounts_.lost) + " times)" : std::string()) +
                                ", on its own until it hears it again");
+    // Back on the leader's grid at once (the firmware re-anchors), so a moment's loss at most: not a warning. Often
+    // the dongle's USB port (its main loop held up past a cycle); the sync summary counts them.
     if (counts.behind > syncCounts_.behind)
-      log_(LogLevel::Warn, who + ": its cycle fell behind and restarted" +
+      log_(LogLevel::Info, who + ": its cycle fell behind and restarted" +
                                (counts.behind - syncCounts_.behind > 1 ? " (" + std::to_string(counts.behind - syncCounts_.behind) + " times)" : std::string()) + " while in step");
   }
   if (!haveSync_ || mode != syncMode_ || (mode == 2 && root != syncRoot_)) {
@@ -1625,11 +1636,11 @@ void DoormanDongle::WatchSilent(int i, double now) {
 // a minute. A rejoin hasn't always been enough (live: controllers dark through two reconnects, back
 // only when the dongle restarted): still dark 30 s after one, the dongle is restarted, once per device
 // per run, since every device on it drops for a moment.
-// That stuck state shows from the start of a link: no light since it (re)joined. With the covered hold
-// on, a device whose light came on this link and then stopped is covered or put away, and
-// neither a rejoin nor a restart brings light under a towel; they cut the hold and drop the dongle's
-// other devices, held ones too. It is made to rejoin only once the hold time and 30 s are over (in case
-// its radio did stall), and never restarts the dongle. With the hold off, it rejoins as above.
+// That stuck state shows from the start of a link: no light since it (re)joined. A device whose light
+// came on this link and then stopped is covered, facing away or put away, with the covered hold on or
+// off: neither a rejoin nor a restart brings light under a towel, and a restart drops every other device
+// on the dongle (users took it for the dongle crashing). It is made to rejoin only once the hold time and
+// 30 s are over (in case its radio did stall), and never restarts the dongle.
 // Light mode commands and haptics don't hold this off (sent every few seconds to a dark device in a
 // room with both kinds of stations, they kept it off for good); a feature read does.
 void DoormanDongle::WatchLight(int i, double now) {
@@ -1644,7 +1655,7 @@ void DoormanDongle::WatchLight(int i, double now) {
   if (!othersLit) return;
   const double hold = sink_->CoveredHoldSeconds();   // any device's hold, not this one's: a restart drops them all
   const double wait = hold + 30;                      // the hold, and a margin
-  const bool covered = hold > 0 && (s.lightOnLink || s.darkRejoined);
+  const bool covered = s.lightOnLink || s.darkRejoined;
   if (covered && (now - s.lastLightT < wait || now - s.lightRejoinT < wait)) return;
   const std::string who = "Doorman Dongle " + serial_ + " slot " + std::to_string(i) +
                           (s.serial.empty() ? std::string() : " (" + s.serial + ")");

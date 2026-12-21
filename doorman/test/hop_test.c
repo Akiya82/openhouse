@@ -39,6 +39,19 @@ static NRF_TIMER_Type *test_timer3(void)
 #define NRF_TIMER3 test_timer3()
 /* Give the boot import a RAM-backed flash page. */
 static uintptr_t test_pair_page;
+/* An erase register written erases that page, at the next access. The register holds 32 bits, not the host
+   address: the one page there is is erased. */
+extern NRF_NVMC_Type stub_nvmc;
+static NRF_NVMC_Type *test_nvmc(void)
+{
+  if (stub_nvmc.ERASEPAGE || stub_nvmc.ERASEPAGEPARTIAL) {
+    if (test_pair_page) memset((void *)test_pair_page, 0xFF, 4096);
+    stub_nvmc.ERASEPAGE = stub_nvmc.ERASEPAGEPARTIAL = 0;
+  }
+  return &stub_nvmc;
+}
+#undef NRF_NVMC
+#define NRF_NVMC test_nvmc()
 #undef BOARD_PAIR_PAGE
 #define BOARD_PAIR_PAGE test_pair_page
 #include "../dongle-fw/src/link.c"
@@ -47,6 +60,7 @@ static uintptr_t test_pair_page;
 int usb_nif(void) { return DONGLE_NIF; }
 
 volatile uint32_t ms_ticks;
+volatile uint16_t stall_marks;                             /* main.c's */
 NRF_RADIO_Type stub_radio;
 NRF_TIMER_Type stub_timer1, stub_timer2, stub_timer3;
 NRF_PPI_Type stub_ppi;
@@ -377,6 +391,7 @@ static void check_pair_import(const char *format, uint32_t used, const uint8_t i
                               const char name[][64], const uint32_t *radio, const role_store_t *role)
 {
   pairs_load();
+  link_flush();                                             /* the save runs in steps */
   CHECK(pairs.used == used, "%s keeps the used slots", format);
   CHECK(!memcmp(&pairs.r, role, sizeof *role), "%s keeps the role in the slot view", format);
   CHECK(!memcmp(&plist.r, role, sizeof *role), "%s keeps the role in the list", format);
@@ -2022,7 +2037,7 @@ static void test_link_keys(void)
   const uint8_t *wf = au_find(s, 'w');
   uint8_t k1[16]; au_dev_key(id, 1, k1);
   CHECK(s->au_kx == 2 && wf && s->au_pend == 1 && !memcmp(wf + 2, k1, 16) && ent_epoch(slot_ent[0]) == 0 &&
-        plist.kx_reserved == 16, "link keys: 'N' without a key -> 'w' with epoch 1's key, pending (reserved %u)",
+        plist.kx_reserved == 256, "link keys: 'N' without a key -> 'w' with epoch 1's key, pending (reserved %u)",
         (unsigned)plist.kx_reserved);
   CHECK(au_state(s) == 2, "link keys: the host sees 'exchanging' (%u)", au_state(s));
   if (!wf) { list_reset(); return; }
@@ -2124,7 +2139,7 @@ static void test_link_keys(void)
   CHECK(au_find(s, 'k') && s->au_on && s->au_proved, "link keys: a keyed 'N' in a new session -> a 'k' queued");
   /* epochs are never handed out twice, across resets too */
   const uint32_t res = plist.kx_reserved; kx_issued = res;
-  CHECK(au_next_epoch() == res + 1 && plist.kx_reserved == res + 16, "link keys: after a reset, epochs go on past the reserved ones");
+  CHECK(au_next_epoch() == res + 1 && plist.kx_reserved == res + 256, "link keys: after a reset, epochs go on past the reserved ones");
   /* it lost its key (a radio update that drops an older key record) right after a handout: too early for another,
      so the dongle asks again every second, also when the device answers at once, until one is due */
   s->down_len = s->down_sent = 0; s->au_kx = 0; s->au_kx_ms = ms_ticks | 1u; s->au_ask_ms = 0;

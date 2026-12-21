@@ -827,7 +827,7 @@ void DoormanDongle::OnReport(double t, const uint8_t* r, int n, bool last) {
       const uint8_t* e = d + (i - livePage * 6) * 10;
       Slot& s = slots_[i];
       s.used = e[0] & 1;
-      const bool active = (e[0] & 2) != 0;
+      const bool active = s.used && (e[0] & 2) != 0;   // firmware before 0x005C kept an unpaired slot active
       if (s.active && !active) ResetSlot(i);
       s.active = active;
       const int key = (e[0] >> 2) & 7;

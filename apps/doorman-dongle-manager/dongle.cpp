@@ -296,8 +296,9 @@ void Dongle::Poll(double now) {
         auto& s = state_.slots[i];
         s.used = e[0] & 1;
         const bool wasActive = s.active;
-        s.active = (e[0] & 2) != 0;
-        s.key = (e[0] >> 2) & 7;
+        // An unpaired slot: nothing there. Firmware before 0x005C kept it active with its old device's key.
+        s.active = s.used && (e[0] & 2) != 0;
+        s.key = s.used ? (e[0] >> 2) & 7 : 0;
         // Turned on again: it's asked who it is again. Its tries may have run out while it was on before
         // (the driver running, a weak link), and the slot stayed unnamed until the dongle was replugged.
         if (s.active && !wasActive && s.id.serial.empty()) { identTried_[i] = 0; configTried_[i] = 0; configNext_[i] = 0; }

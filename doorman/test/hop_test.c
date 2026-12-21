@@ -412,6 +412,53 @@ static void check_pair_import(const char *format, uint32_t used, const uint8_t i
   }
 }
 
+/* A save cut short (a crash or unplug partway): the secret survives, so every device's key stays valid. */
+static void test_torn_save(void)
+{
+  void *page = malloc(4096);
+  if (!page) abort();
+  test_pair_page = (uintptr_t)page;
+  stub_nvmc.READY = 1;
+  memset(page, 0xFF, 4096);
+  pairs_load(); link_flush();                               /* a fresh secret, saved */
+  uint8_t master[32]; memcpy(master, plist.master, 32);
+  uint8_t id[8]; dev_id(2, id);
+  const int e = ent_alloc(0);
+  if (e >= 0) { memcpy(plist.e[e].id, id, 8); plist.e[e].used = 1; }
+  CHECK(e >= 0, "torn save: an entry added");
+  if (e < 0) { test_pair_page = 0; free(page); return; }
+  bind(e, 2); plist.e[e].key = 7; link_flush();
+  const unsigned n = sizeof plist / 4;
+  int kept = 0, tries = 0;
+  for (unsigned stop = 1; stop < n + SAVE_WORDS; stop += 37, tries++) {
+    pairs_save();
+    while (sv_state == 1) pairs_step();                     /* erased */
+    while (sv_state == 2 && sv_word < stop) pairs_step();   /* then cut short */
+    sv_state = 0; sv_again = 0;
+    pairs_load();
+    kept += !memcmp(plist.master, master, 32);
+    link_flush();
+  }
+  CHECK(kept == tries, "torn save: the secret kept every time (%d of %d)", kept, tries);
+  /* cut just before the magic: the list is whole and kept */
+  int g = ent_find(id);
+  if (g < 0) { g = ent_alloc(0); if (g >= 0) { memcpy(plist.e[g].id, id, 8); plist.e[g].used = 1; } }
+  if (g >= 0) { bind(g, 2); plist.e[g].key = 7; }
+  pairs_save();
+  while (sv_state == 1) pairs_step();
+  while (sv_state == 2 && sv_word + SAVE_WORDS < n) pairs_step();
+  pairs_step();                                             /* the rest, the magic last: then wiped as if cut off */
+  ((pair_list_t *)page)->magic = 0xFFFFFFFFu;
+  sv_state = 0; sv_again = 0;
+  pairs_load();
+  const int f = ent_find(id);
+  CHECK(f >= 0 && plist.e[f].key == 7 && slot_ent[2] == f, "torn save: the pairing and its key epoch kept");
+  stub_nvmc.READY = 0;
+  test_pair_page = 0;
+  free(page);
+  list_reset();
+}
+
 static void test_pair_import(void)
 {
   const size_t page_size = 4096;
@@ -2232,6 +2279,7 @@ int main(void)
   test_coast_steady();
   radio_step = NULL; run_radio_clock = 0;
   test_current_join_lag();
+  test_torn_save();                                         /* last: it leaves a list behind */
   printf("hop_test: %d checks, %d failed\n", checks, fails);
   return fails != 0;
 }

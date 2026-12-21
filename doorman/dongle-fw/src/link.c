@@ -13,6 +13,7 @@
  *           which its fork disables, so it fires once each time it's armed.
  *   PPI 3   RADIO ADDRESS -> TIMER3 CAPTURE[2].  PPI 7: RADIO TXREADY -> TIMER3 CAPTURE[4].
  *   PPI 6   RADIO END -> TIMER2 COUNT. */
+#include <stddef.h>
 #include <string.h>
 #include "nrf.h"
 #include "doorman_link.h"
@@ -157,7 +158,9 @@ static void pairs_load(void)
     pairs.r = old->r;
   } else memcpy(&pairs, (const void *)PAIR_PAGE, sizeof pairs);
   const pair_list_t *pl = (const pair_list_t *)PAIR_PAGE;
-  const int listed = pl->magic == PLIST_MAGIC;
+  /* A save cut short (a crash, unplugged) writes the secret first and the magic last (pairs_step): with the secret
+     there the list is used as far as it got. Without this a new secret was made, and every device needed pairing again. */
+  const int listed = pl->magic == PLIST_MAGIC || (pl->magic == 0xFFFFFFFFu && pl->kmagic == KMAGIC);
   if (listed) {                                             /* the list: the slot view is built from it */
     memcpy(&plist, pl, sizeof plist);
     memset(&pairs, 0, sizeof pairs);
@@ -194,7 +197,9 @@ static void pairs_load(void)
     }
     for (int k = 0; k < DML_SLOTS; k++) view_slot(k);
   } else {                                                  /* the old slot page: each slot's device on the list */
+    uint8_t master[32]; memcpy(master, plist.master, 32);  /* the secret just made: kept (it was saved as zeros) */
     memset(&plist, 0, sizeof plist);
+    plist.kmagic = KMAGIC; memcpy(plist.master, master, 32);
     for (int i = 0; i < PAIR_LIST_MAX; i++) plist.e[i].slot = 0xFF;
     view_push();
     for (int k = SLOTS_ON; k < DML_SLOTS; k++)              /* a test build with fewer slots: the rest are spares */
@@ -244,11 +249,15 @@ static void pairs_step(void)
     sv_slices++;
   } else if (sv_state == 2) {
     STALL_MARK(SM_WRITE);
+    /* In this order: the secret and the epochs, the list, the magic. Cut short, the page has no magic and pairs_load
+       keeps the secret (the devices' keys stay valid) with the list as far as it got. */
     const uint32_t *w = (const uint32_t *)&plist;
-    const unsigned n = sizeof plist / 4;
+    const unsigned n = sizeof plist / 4, tail = offsetof(pair_list_t, kmagic) / 4;
     NRF_NVMC->CONFIG = 1; nvmc_wait();
-    for (unsigned k = 0; k < SAVE_WORDS && sv_word < n; k++, sv_word++)
-      if (w[sv_word] != 0xFFFFFFFFu) { ((volatile uint32_t *)PAIR_PAGE)[sv_word] = w[sv_word]; nvmc_wait(); }
+    for (unsigned k = 0; k < SAVE_WORDS && sv_word < n; k++, sv_word++) {
+      const unsigned i = sv_word < n - tail ? tail + sv_word : sv_word == n - 1 ? 0 : sv_word - (n - tail) + 1;
+      if (w[i] != 0xFFFFFFFFu) { ((volatile uint32_t *)PAIR_PAGE)[i] = w[i]; nvmc_wait(); }
+    }
     NRF_NVMC->CONFIG = 0; nvmc_wait();
     if (sv_word >= n) { sv_state = 0; if (sv_again) { sv_again = 0; pairs_save(); } }
   }
@@ -1210,6 +1219,13 @@ static void late_tick(uint32_t period, int forbid)
   }
 }
 
+/* An unpaired slot isn't polled, so it never timed out: it stayed active, its old device's key and signal shown
+   on an empty slot. */
+static void forget_slot_state(int k)
+{
+  sl[k].active = 0;
+  sl[k].au_have = 0; sl[k].au_on = 0; sl[k].au_dev_keyed = 0; sl[k].au_kx = 0; sl[k].au_proved = 0;
+}
 static void slot_reset(uint8_t i)
 {
   slot_t *s = &sl[i];
@@ -3140,7 +3156,7 @@ int link_cmd(const uint8_t *in, uint8_t *d, uint8_t *st)    /* 0x20..0x3F, 0x43,
     const int first = in[2] < DML_SLOTS ? in[2] : 0;
     for (int k = first; k < DML_SLOTS && k < first + 6; k++) {
       uint8_t *e = d + (k - first) * 10; slot_t *q = &sl[k];
-      e[0] = (uint8_t)(((pairs.used >> k) & 1) | (q->active << 1) | (au_state(q) << 2));   /* bits 2-4: link key */
+      e[0] = (pairs.used >> k) & 1 ? (uint8_t)(1 | (q->active << 1) | (au_state(q) << 2)) : 0;   /* bits 2-4: link key */
       e[1] = q->rssi_last_d; e[2] = q->rssi_last_t; e[3] = q->rssi_min_d; e[4] = q->rssi_max_d;
       e[5] = cur_ch;
       put32(e + 6, ms_ticks - q->last_resp_ms);
@@ -3368,9 +3384,11 @@ int link_cmd(const uint8_t *in, uint8_t *d, uint8_t *st)    /* 0x20..0x3F, 0x43,
     if (in[2] == 0xFF) {                                    /* every pairing, the list's too */
       for (int i = 0; i < PAIR_LIST_MAX; i++) if (plist.e[i].used == 1) ent_forget(i);
       pend_ent = -1; pend_slot = 0xFF;
+      for (int k = 0; k < DML_SLOTS; k++) if (!((pairs.used >> k) & 1)) forget_slot_state(k);
     }
     else if (in[2] < DML_SLOTS) {
       pairs.used &= ~(1u << in[2]); memset(pairs.name[in[2]], 0, sizeof pairs.name[in[2]]); pairs.radio[in[2]] = 0;
+      forget_slot_state(in[2]);
     }
     pairs_save();
     return 1;

@@ -18,6 +18,7 @@
  *   9. Boot import from both legacy pairing pages keeps the slot data and repeater settings.
  *  10. A follower that missed a change of period, with the leader back on the old one: which phases its tail
  *      listens find without the retry scan (spare tails, sibling turns, probe turns), also while relaying.
+ *  11. In step with more devices than the shared count: no restart storm, every device polled in turn.
  *   hop_test            exit status 0 when every check passed */
 #include <stdio.h>
 #include <stdlib.h>
@@ -2223,7 +2224,7 @@ static void test_link_keys(void)
   list_reset();
 }
 
-/* ---- `hop_test storm`: a follower with more devices than its leader announced (a user's log: a dongle that was an
+/* ---- In step with more devices than the shared count (also `hop_test storm`, with a timeline): a follower with more devices than its leader announced (a user's log: a dongle that was an
    automatic repeater became a main again when its one tracker turned on, and led at once with 472 us x 1; the busy
    dongle, 8 devices, followed). In step a follower's cycle is the leader's fixed period (sy_period: count x shared
    slot + reserve + 700 us), but it still polls every one of its own devices in shared-slot steps, so with more
@@ -2231,7 +2232,8 @@ static void test_link_keys(void)
    it (sy_behind), up to ~260 a second here as in the log. The leader takes the follower's count only from the
    follower's own JOIN beacon (sy_peer), on the leader's next count-0 cycle. Modelled leader: beacons on its grid
    every SYNC_EVERY cycles, the count rising to the follower's need once it has heard a follower JOIN carrying it.
-   Not in `make check`: it shows today's behaviour, it doesn't hold it. ---- */
+   Before sy_trims it restarted every cycle (259 a second; 135 in 0.55 s on the air). Now it polls sy_n of its
+   devices a cycle, in turn, until the leader grows the count. ---- */
 static unsigned storm_joins; static uint8_t storm_need_n, storm_need_slot8;
 static int storm_air;                                     /* 1: each side hears the other only in its listens */
 static uint32_t storm_grid, storm_P;                       /* the leader: a cycle start, its period */
@@ -2247,13 +2249,24 @@ static void storm_join(uint32_t t, const uint8_t *pkt)
   }
   storm_heard++; storm_need_slot8 = p[28]; storm_need_n = p[29];
 }
-static int storm_answer(uint32_t start, uint8_t ch, const uint8_t *p) { (void)start; (void)ch; (void)p; return 1; }
+static unsigned storm_polled[DML_SLOTS], storm_gap[DML_SLOTS], storm_since[DML_SLOTS], storm_cycle;
+static int storm_answer(uint32_t start, uint8_t ch, const uint8_t *p)
+{
+  (void)start; (void)ch;
+  const unsigned i = p[1];
+  if (i < DML_SLOTS) {
+    if (storm_polled[i] && storm_cycle - storm_since[i] > storm_gap[i]) storm_gap[i] = storm_cycle - storm_since[i];
+    storm_polled[i]++; storm_since[i] = storm_cycle;
+  }
+  return 1;
+}
 static unsigned storm_run(int own, uint8_t lead_n, int leader_learns, unsigned ms, int verbose)
 {
   repeater_main(0, 0, own);
   net_base = 2; pairs.r.flags = ROLE_F_NO_AUTO;
   air_tracker_poll = storm_answer; observe_air_join = storm_join;
   storm_joins = storm_heard = 0; storm_need_n = storm_need_slot8 = 0; storm_air = leader_learns == 2;
+  memset(storm_polled, 0, sizeof storm_polled); memset(storm_gap, 0, sizeof storm_gap); storm_cycle = 0;
   const uint32_t root = 1, t0 = stub_timer3.CC[0];
   uint8_t slot8 = 59, n = lead_n;                         /* 472 us x lead_n, no reserve */
   uint32_t anchor = t0 + 300u;                            /* the leader's grid: its cycle starts */
@@ -2285,7 +2298,7 @@ static unsigned storm_run(int own, uint8_t lead_n, int leader_learns, unsigned m
     }
     ms_ticks = stub_timer3.CC[0] / 1000u;
     link_poll();
-    cycles++;
+    cycles++; storm_cycle++;
     if (verbose && (stub_timer3.CC[0] - t0) / 100000u != last_report) {
       last_report = (stub_timer3.CC[0] - t0) / 100000u;
       printf("    %4u ms: %s, shared %u us x %u, follower restarts +%u, its JOINs %u (leader heard %u), windows %u heard %u\n",
@@ -2300,24 +2313,31 @@ static unsigned storm_run(int own, uint8_t lead_n, int leader_learns, unsigned m
   (void)cycles;
   return sy_behind - behind0;
 }
-static int run_storm(void)
+static void test_sync_storm(int verbose)
 {
-  printf("follower with 8 devices, leader announcing 472 us x 1, leader never learns (1 s):\n");
-  const unsigned a = storm_run(8, 1, 0, 1000, 1);
-  printf("  restarts: %u\n", a);
-  printf("same, leader takes the follower's count from its JOIN (1 s):\n");
-  const unsigned b = storm_run(8, 1, 1, 1000, 1);
-  printf("  restarts: %u\n", b);
-  printf("both on the air, each hears the other only inside its own listens (5 s):\n");
-  const unsigned d = storm_run(8, 1, 2, 5000, 1);
-  printf("  restarts: %u\n", d);
-  printf("control: leader announcing 472 us x 8 from the start (1 s):\n");
+  if (verbose) printf("follower with 8 devices, leader announcing 472 us x 1, leader never learns (1 s):\n");
+  const unsigned a = storm_run(8, 1, 0, 1000, verbose);
+  if (verbose) printf("same, leader takes the follower's count from its JOIN (1 s):\n");
+  const unsigned b = storm_run(8, 1, 1, 1000, verbose);
+  if (verbose) printf("both on the air, each hears the other only inside its own listens (5 s):\n");
+  const unsigned d = storm_run(8, 1, 2, 5000, verbose);
   const unsigned c = storm_run(8, 8, 0, 1000, 0);
-  printf("  restarts: %u\n", c);
   CHECK(a < 10, "a follower with more devices than the leader's count restarted %u times in 1 s", a);
   CHECK(b < 10, "until the leader took the follower's count: %u restarts in 1 s", b);
   CHECK(d < 10, "on the air: %u restarts in 5 s", d);
   CHECK(c < 10, "control: %u restarts in 1 s", c);
+  {                                                       /* polled in turn: every device, none left for long */
+    storm_run(8, 1, 0, 300, 0);
+    unsigned worst = 0, least = ~0u;
+    for (int i = 0; i < 8; i++) { if (storm_gap[i] > worst) worst = storm_gap[i]; if (storm_polled[i] < least) least = storm_polled[i]; }
+    CHECK(least > 0 && worst <= 8, "with 1 of 8 polled a cycle: every device in turn (least polled %u, longest gap %u cycles)", least, worst);
+    if (verbose) printf("  1 of 8 a cycle: least polled %u, longest gap %u cycles, short cycles %u\n", least, worst, sy_trims);
+  }
+  printf("  in step with more devices than the shared count: %u / %u / %u restarts (no learning / learning / on the air), control %u\n", a, b, d, c);
+}
+static int run_storm(void)
+{
+  test_sync_storm(1);
   printf("hop_test storm: %d checks, %d failed\n", checks, fails);
   return fails != 0;
 }
@@ -2379,6 +2399,7 @@ int main(int argc, char **argv)
   test_coast_steady();
   radio_step = NULL; run_radio_clock = 0;
   test_current_join_lag();
+  run_radio_clock = 1; test_sync_storm(0); run_radio_clock = 0; radio_step = NULL;
   test_torn_save();                                         /* last: it leaves a list behind */
   printf("hop_test: %d checks, %d failed\n", checks, fails);
   return fails != 0;

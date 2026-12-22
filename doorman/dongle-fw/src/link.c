@@ -1322,6 +1322,13 @@ static GRP_M uint8_t sy_next_slot8, sy_next_n;
 static GRP_M uint8_t sy_r8, sy_next_r8, sy_need_r8;
 static GRP_M uint8_t sy_off;                   /* cmd 0x44 [1][1]: never in step (RAM only, for tests) */   /* leader: the shared cycle its next beacon announces */
 static uint32_t sy_period(void) { return (uint32_t)(sy_n ? sy_n : 1) * sy_slot8 * 8u + sy_r8 * 8u + 700u; }
+/* More devices of its own than the shared count (sy_n): a follower that just took a leader's tuple (the leader learns
+   its count only from its JOIN), or a leader that gained one until its next count-0 beacon. Its POLLs then ran past
+   the fixed period every cycle and each cycle restarted ("fell behind"): ~260 a second with 8 devices behind a
+   newly promoted leader's 472 us x 1, its listens off the leader's grid, for seconds. Now it polls sy_n of them a
+   cycle, in turn, and stays on the grid; its beacon still carries the whole count, so the leader grows the tuple. */
+static GRP_M uint8_t sy_trim_rr;
+static GRP_M uint32_t sy_trims;                /* cycles polled short that way (cmd 0x44 [34]) */
 
 /* Probe on an occasional own beacon turn, even when no other follower is known.
    The first turn is staggered by base. Then the gaps encode two base bits each,
@@ -1977,7 +1984,7 @@ static uint32_t sat_reserve(void)
 static GRP_M uint16_t loss16[DML_SLOTS];
 static uint16_t sat_listen(uint32_t missed)
 {
-  uint16_t listen = (uint16_t)plan; int n = plan_n;
+  uint16_t listen = (uint16_t)plan; int n = popc(plan);   /* (in step it may poll fewer than plan_n: sy_trims) */
   for (int i = 0; i < DML_SLOTS; i++)
     if ((plan >> i) & 1) loss16[i] = (uint16_t)(loss16[i] - (loss16[i] + 15) / 16 + ((missed >> i) & 1 ? 16 : 0));
   while (n > DML_SAT_LISTEN) {                              /* drop the least lossy (the highest slot on a tie) */
@@ -2872,6 +2879,15 @@ void link_poll(void)
     if (own > slot_us && worst > slot_us) max_resp = (uint8_t)(slot_us > 450u + 4u * 32u ? (slot_us - 450u) / 4u : 32u);
     sy_cnt = (uint8_t)((sy_cnt + 1u) % SYNC_EVERY);
   }
+  if (sync && n > (int)sy_n && sy_n) {                      /* (n, sy_need_n, max_resp: still the whole count) */
+    uint32_t keep = 0; int c = 0, last = sy_trim_rr;
+    for (int j = 0; j < DML_SLOTS && c < (int)sy_n; j++) {
+      const int i = (sy_trim_rr + j) % DML_SLOTS;
+      if ((plan >> i) & 1) { keep |= 1u << i; c++; last = i; }
+    }
+    sy_trim_rr = (uint8_t)((last + 1) % DML_SLOTS);
+    plan = keep; sy_trims++;
+  }
   /* Each slot as long as its own device needs: only a Tracker 1.0's has the extra guard, so with one on, the
      Index family's slots stay short. In step and with repeaters every slot is the same (the shared slot, the
      NEEDs' timing); slot_us is the longest. */
@@ -3265,7 +3281,8 @@ int link_cmd(const uint8_t *in, uint8_t *d, uint8_t *st)    /* 0x20..0x3F, 0x43,
     return 1;
   /* in step with other dongles (fw 0x0035+): [1][1 off / 0 on] switches it (RAM only, tests), else reads: [mode 0 alone/1 leading/2 following][rank][cycle of 8]
      [slot / 8 us][slot count][error us s16][corrections u32][times it lost its leader u32][leader's base u32]
-     [its beacon's lag us][dongles heard] */
+     [its beacon's lag us][dongles heard][windows u32 @21][leader heard u32 @25][restarts u32 @29][reserve / 8 us @33]
+     [cycles polled short, more devices than the shared count u32 @34] */
   case 0x44: {
     if (in[2] == 1) { sy_off = in[3] ? 1 : 0; if (sy_off) sy_mode = SY_ALONE; }
     d[0] = sy_mode; d[1] = sy_rank; d[2] = sy_cnt; d[3] = sy_slot8; d[4] = sy_n;
@@ -3275,6 +3292,7 @@ int link_cmd(const uint8_t *in, uint8_t *d, uint8_t *st)    /* 0x20..0x3F, 0x43,
     for (int i = 0; i < SYNC_PEERS; i++) live += sy_peer[i].base && ms_ticks - sy_peer[i].ms <= SYNC_PEER_MS;
     d[20] = (uint8_t)live;
     put32(d + 21, sy_win); put32(d + 25, sy_win_ok); put32(d + 29, sy_behind); d[33] = sy_r8;
+    put32(d + 34, sy_trims);                                /* cycles that polled only sy_n of its devices */
     return 1;
   }
   /* repeater mode: [0 disable / 1 enable / 0xFF read] -> [enabled]. Disabled: never a repeater, on its own or

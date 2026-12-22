@@ -30,7 +30,8 @@ class ControllerInputDecoder {
  public:
   explicit ControllerInputDecoder(ControllerType type = ControllerType::Index) : type_(type) {}
   // Returns true if the visible state changed.
-  bool Apply(const InputReport& report, double hostTime);
+  bool Apply(const InputReport& report, double hostTime, uint64_t sequence = 0, double receiptTime = 0);
+  void ClearFingerSample() { state_.fingerSampleId = 0; }
   const ControllerInput& State() const { return state_; }
 
  private:

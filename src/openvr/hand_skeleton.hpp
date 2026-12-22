@@ -7,6 +7,7 @@
 #include <vector>
 #include <Eigen/Core>
 #include "lh/session.hpp"
+#include "index_finger_hand.hpp"
 
 namespace lh::openvr {
 // The stock Index hand: thumb poses chosen by what the thumb touches, fingers from
@@ -20,7 +21,8 @@ class HandSkeleton {
   // are found from it (or LH_HAND_ANIMS) for the WithoutController fist.
   bool Load(const std::string& glovePoses, bool left, std::string* error);
   // Advances the smoothing and thumb fades by `seconds` with the latest input.
-  void Update(const ControllerInput& input, double seconds);
+  // Explicit calibration already sets the transfer range of the finger channels.
+  void Update(const ControllerInput& input, double seconds, bool fingersCalibrated = false);
   // A Vive wand: no finger sensors, so the index bends as far as the trigger is pulled
   // (on an Index any pull closes it all the way: the finger is already round the trigger).
   void SetIndexFromTrigger(bool on) { indexFromTrigger_ = on; }
@@ -40,7 +42,7 @@ class HandSkeleton {
   // stock lets the open hand settle by how the controller is held. Kept until the next valid one.
   void SetOrientation(const std::array<double, 4>& wxyz) { orientation_ = wxyz; haveOrientation_ = true; }
   // The current hand, after Update.
-  Bones Current(bool withController) const;
+  Bones Current(bool withController, HandJointPositions* joints = nullptr) const;
   // Stateless: the hand once settled on this input.
   Bones Evaluate(const ControllerInput& input, bool withController) const;
   const Bones& GripLimit() const { return grip_; }
@@ -94,7 +96,7 @@ class HandSkeleton {
   bool haveOrientation_ = false;
   Bones Rest(const State& s) const;
   void BuildRig();
-  void UpdateExperimental(const float fingers[4], float force, float dt);
+  void UpdateExperimental(const float fingers[4], float force, float dt, bool fingersCalibrated);
   void ExperimentalFingers(Bones& out, bool withController) const;
   bool experimental_ = false;
   float splayScale_ = 1;

@@ -171,6 +171,20 @@ msgstr "已放置（%.1f mm）"
 msgid "Learning (%.0f mm, needs %.0f)"
 msgstr "学习中（%.0f mm，需要 %.0f）"
 
+#: apps/openhouse-overlay/ui.cpp:295
+msgid "Finger calibration saved"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:298
+#: apps/openhouse-overlay/ui.cpp:1068
+msgid "Could not save finger calibration"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:299
+#, c-format
+msgid "Could not save finger calibration: %s"
+msgstr ""
+
 #: apps/openhouse-overlay/ui.cpp:281
 #, c-format
 msgid "%s failed"
@@ -567,6 +581,10 @@ msgstr "被遮挡时不保持 %s"
 msgid "Off: it's lost when covered"
 msgstr "关闭后，被遮挡时会丢失"
 
+#: apps/openhouse-overlay/ui.cpp:894
+msgid "Calibrate fingers"
+msgstr ""
+
 #: apps/openhouse-overlay/ui.cpp:866
 msgid "Light"
 msgstr "光"
@@ -586,6 +604,120 @@ msgstr "%.1f 个传感器，%d 次扫描"
 #, c-format
 msgid "%s (unused)"
 msgstr "%s（未使用）"
+
+#: apps/openhouse-overlay/ui.cpp:931
+msgid "Save could not be confirmed"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:938
+msgid "Measurement interrupted. Wait for live input and try again."
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:949
+msgid "Too few finger samples. Hold the pose and try again."
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:959
+msgid "Measured thresholds overlap. Adjust the ranges or measure again."
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:967
+msgid "Finger calibration"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:990
+msgid "Driver reconnected. Reopen calibration to continue."
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:991
+msgid "Waiting for live finger input"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1002
+msgid "Measure open hand"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1004
+msgid "Measure grip"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1007
+msgid "Open your hand and hold it still"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1008
+msgid "Grip the controller normally and hold still"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1010
+#, c-format
+msgid "Measuring in %d"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1012
+msgid "Measuring"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1015
+msgid "Index finger"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1015
+msgid "Middle finger"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1015
+msgid "Ring finger"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1015
+msgid "Little finger"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1017
+msgid "Finger"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1018
+msgid "Input"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1019
+msgid "Open"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1020
+msgid "Grip"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1021
+msgid "Preview"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1054
+msgid "Touching"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1054
+msgid "Released"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1055
+#, c-format
+msgid "Thumb contact: %s"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1058
+msgid "The grip threshold must exceed the open threshold for every finger."
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1060
+msgid "Saving finger calibration"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1073
+msgid "Reset"
+msgstr ""
 
 #: apps/openhouse-overlay/ui.cpp:911
 msgid "Channel change cancelled: station or live session changed"
@@ -1570,3 +1702,25 @@ msgstr "地面为估算值：校准地面以获得准确的覆盖范围"
 
 #~ msgid "Dark"
 #~ msgstr "未点亮"
+
+#: apps/openhouse-overlay/ui.cpp:1045
+msgid "Hand pose"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1097
+msgid "Waiting for hand pose"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1192
+msgid "Measure only this finger"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1197
+#, c-format
+msgid "Bend only the selected finger comfortably (%s). Keep the others open."
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1209
+#, c-format
+msgid "Other finger (%s): %d%%"
+msgstr ""

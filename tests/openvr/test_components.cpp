@@ -3,6 +3,9 @@
 #include <atomic>
 #include <Eigen/Geometry>
 #include <gtest/gtest.h>
+#include "common/index_finger_profile_json.hpp"
+#include "common/index_finger_pose_gate.hpp"
+#include "common/index_finger_separation_fit.hpp"
 #include "openvr/hand_skeleton.hpp"
 #include "openvr/raw_alignment.hpp"
 #include "openvr/steam_rooms.hpp"
@@ -709,6 +712,278 @@ TEST(Skeleton, ThumbReleasesAndGlidesBetweenButtons) {
   EXPECT_LT((last - tip(hand.Evaluate(stick, false))).norm(), 2e-3f) << "settles on the stick";
 }
 
+TEST(IndexFingerCalibration, ValidatesProfileAndMapsEndpoints) {
+  using lh::ApplyIndexFingerProfile;
+  using lh::ParseIndexFingerProfile;
+  const auto ranges = nlohmann::json::parse("[[20,220],[0,255],[3,170],[7,160]]");
+  auto profile = ParseIndexFingerProfile(ranges);
+  ASSERT_TRUE(profile);
+  EXPECT_DOUBLE_EQ(ApplyIndexFingerProfile({10.0 / 255}, *profile)[0], 0.0);
+  EXPECT_DOUBLE_EQ(ApplyIndexFingerProfile({120.0 / 255}, *profile)[0], 0.5);
+  EXPECT_DOUBLE_EQ(ApplyIndexFingerProfile({240.0 / 255}, *profile)[0], 1.0);
+  EXPECT_EQ(lh::IndexFingerProfileJson(*profile), ranges);
+  EXPECT_FALSE(ParseIndexFingerProfile(nlohmann::json::array()));
+  for (const auto& pair : {"[0,256]", "[20,20]", "[30,20]", "[-1,255]", "[0.5,255]", "[1,18446744073709551615]"}) {
+    auto invalid = ranges;
+    invalid[3] = nlohmann::json::parse(pair);
+    EXPECT_FALSE(ParseIndexFingerProfile(invalid)) << pair;
+  }
+}
+
+TEST(IndexFingerCalibration, GestureCaptureWaitsForIntentAndFreshStableSignals) {
+  using Kind = lh::IndexFingerPoseKind;
+  using Status = lh::IndexFingerPoseStatus;
+  lh::IndexFingerPoseRequest request;
+  request.kind = Kind::Moderate;
+  request.baseline = lh::IndexFingerHold{};
+  request.source = 1;
+  lh::IndexFingerPoseGate gate;
+  uint64_t id = 0;
+  const auto feed = [&](const std::array<int, 4>& raw, bool trigger = false) {
+    ++id;
+    return gate.Update(request, raw, id, id * 0.05, trigger);
+  };
+  for (int i = 0; i < 80; ++i) EXPECT_EQ(feed({0, 0, 0, 0}), Status::WaitingForPose);
+  for (int i = 0; i < 32; ++i) EXPECT_EQ(feed({130, 0, 0, 0}), Status::WaitingForPose);
+  const std::array<int, 4> pose{0, 142, 43, 0};
+  EXPECT_EQ(feed(pose), Status::Settling);
+  for (int i = 0; i < 32; ++i) EXPECT_EQ(feed(pose, true), Status::WaitingForPose);
+  for (int i = 0; i < 40; ++i)
+    EXPECT_EQ(feed({0, i % 2 ? 110 : 150, 43, 0}), Status::Settling);
+
+  EXPECT_EQ(feed(pose), Status::Settling);
+  for (int i = 1; i < 40; ++i)
+    EXPECT_NE(gate.Update(request, pose, id, (id + i) * 0.05, false), Status::Complete);
+  id += 39;
+  for (int i = 0; i < 13; ++i) feed(pose);
+  ASSERT_GT(gate.Progress(), 0.0f);
+  EXPECT_EQ(feed({0, 0, 0, 0}), Status::WaitingForPose);
+  EXPECT_EQ(gate.Progress(), 0.0f);
+  auto state = Status::WaitingForPose;
+  for (int i = 0; i < 35; ++i) state = feed(pose);
+  EXPECT_EQ(state, Status::Complete);
+  EXPECT_EQ(gate.Hold().center, pose);
+}
+
+TEST(IndexFingerCalibration, GestureCaptureDistinguishesTheRequestedPoses) {
+  using Kind = lh::IndexFingerPoseKind;
+  lh::IndexFingerPoseRequest request;
+  EXPECT_FALSE(lh::IndexFingerPoseReady(request, {0, 120, 0, 0}));
+  EXPECT_TRUE(lh::IndexFingerPoseReady(request, {0, 10, 0, 0}));
+  request.baseline = lh::IndexFingerHold{};
+  request.source = 1;
+  request.kind = Kind::Moderate;
+  EXPECT_FALSE(lh::IndexFingerPoseReady(request, {0, 223, 60, 0}));
+  EXPECT_FALSE(lh::IndexFingerPoseReady(request, {225, 90, 0, 0}));
+  EXPECT_TRUE(lh::IndexFingerPoseReady(request, {0, 140, 38, 0}));
+  request.kind = Kind::Firm;
+  request.moderate = lh::IndexFingerHold{{0, 140, 38, 0}};
+  EXPECT_FALSE(lh::IndexFingerPoseReady(request, {0, 145, 38, 0}));
+  EXPECT_TRUE(lh::IndexFingerPoseReady(request, {0, 220, 60, 0}));
+  request.kind = Kind::Joint;
+  EXPECT_FALSE(lh::IndexFingerPoseReady(request, {135, 135, 0, 135}));
+  EXPECT_FALSE(lh::IndexFingerPoseReady(request, {230, 230, 230, 230}));
+  EXPECT_TRUE(lh::IndexFingerPoseReady(request, {135, 135, 135, 135}));
+  request.kind = Kind::Grip;
+  request.joint = lh::IndexFingerHold{{135, 135, 135, 135}};
+  EXPECT_FALSE(lh::IndexFingerPoseReady(request, {135, 135, 135, 135}));
+  EXPECT_TRUE(lh::IndexFingerPoseReady(request, {235, 235, 235, 235}));
+  request.kind = Kind::Directed;
+  request.target = 2;
+  EXPECT_FALSE(lh::IndexFingerPoseReady(request, {0, 190, 0, 0}));
+  EXPECT_TRUE(lh::IndexFingerPoseReady(request, {0, 190, 92, 0}));
+}
+
+TEST(IndexFingerCalibration, PoseFeedbackUsesTheActualCaptureRange) {
+  using Kind = lh::IndexFingerPoseKind;
+  using Issue = lh::IndexFingerPoseIssue;
+  lh::IndexFingerPoseRequest request;
+  request.kind = Kind::Moderate;
+  request.baseline = lh::IndexFingerHold{};
+  request.source = 1;
+  request.thresholds[1] = {20, 220};
+  const auto feedback = lh::DescribeIndexFingerPose(request, {0, 40, 0, 0});
+  ASSERT_TRUE(feedback.targets[1]);
+  EXPECT_FALSE(feedback.targets[0]);
+  EXPECT_EQ(feedback.targets[1]->low, 66);
+  EXPECT_EQ(feedback.targets[1]->high, 188);
+  for (int value = 0; value <= 255; ++value)
+    EXPECT_EQ(lh::IndexFingerPoseReady(request, {0, value, 0, 0}), value >= 66 && value <= 188);
+  EXPECT_EQ(lh::DescribeIndexFingerPose(request, {225, 85, 0, 0}).issue, Issue::OtherFinger);
+
+  request.thresholds = lh::kDefaultIndexFingerThresholds;
+  request.kind = Kind::Directed;
+  request.target = 2;
+  const auto directed = lh::DescribeIndexFingerPose(request, {0, 150, 140, 0});
+  ASSERT_TRUE(directed.targets[1]);
+  ASSERT_TRUE(directed.targets[2]);
+  EXPECT_GT(directed.targets[1]->low, 150);
+  EXPECT_LT(directed.targets[2]->high, 140);
+  EXPECT_EQ(directed.issue, Issue::RelativeBend);
+  EXPECT_FALSE(directed.ready);
+  EXPECT_TRUE(lh::DescribeIndexFingerPose(request, {0, 190, 120, 0}).ready);
+  request.thresholds[2] = {0, 2};
+  const auto narrow = lh::DescribeIndexFingerPose(request, {0, 102, 1, 0});
+  ASSERT_TRUE(narrow.targets[1]);
+  ASSERT_TRUE(narrow.targets[2]);
+  EXPECT_EQ(narrow.issue, Issue::None);
+  EXPECT_EQ(narrow.targets[1]->low, 159);
+  EXPECT_EQ(narrow.targets[2]->low, 1);
+  EXPECT_TRUE(lh::DescribeIndexFingerPose(request, {0, 159, 1, 0}).ready);
+
+  request.thresholds = lh::kDefaultIndexFingerThresholds;
+  request.kind = Kind::Grip;
+  request.joint = lh::IndexFingerHold{{180, 180, 180, 180}};
+  EXPECT_EQ(lh::DescribeIndexFingerPose(request, {190, 190, 190, 190}).issue, Issue::CombinedGrip);
+}
+
+TEST(IndexFingerCalibration, PoseCaptureExplainsInterruptionsAndAutomaticallyRestarts) {
+  using Status = lh::IndexFingerPoseStatus;
+  using Reason = lh::IndexFingerPoseInterruption;
+  lh::IndexFingerPoseRequest request;
+  request.kind = lh::IndexFingerPoseKind::Moderate;
+  request.source = 1;
+  request.baseline = lh::IndexFingerHold{};
+  lh::IndexFingerPoseGate gate;
+  uint64_t id = 0;
+  const auto capture = [&] {
+    for (int i = 0; i < 13; ++i) {
+      ++id;
+      gate.Update(request, {0, 132, 0, 0}, id, id * 0.05, false);
+    }
+    EXPECT_EQ(gate.Interruption(), Reason::None);
+    EXPECT_GT(gate.Progress(), 0);
+  };
+  capture();
+  ++id;
+  EXPECT_EQ(gate.Update(request, {0, 0, 0, 0}, id, id * 0.05, false), Status::WaitingForPose);
+  EXPECT_EQ(gate.Interruption(), Reason::PoseChanged);
+  capture();
+  ++id;
+  EXPECT_EQ(gate.Update(request, {0, 169, 0, 0}, id, id * 0.05, false), Status::Settling);
+  EXPECT_EQ(gate.Interruption(), Reason::Motion);
+  capture();
+  EXPECT_EQ(gate.Update(request, {0, 132, 0, 0}, id, id * 0.05, true), Status::WaitingForPose);
+  EXPECT_EQ(gate.Interruption(), Reason::TriggerPressed);
+  gate.Suspend(Reason::WindowHidden);
+  EXPECT_TRUE(gate.InputStale());
+  EXPECT_EQ(gate.Interruption(), Reason::WindowHidden);
+  capture();
+  EXPECT_FALSE(gate.InputStale());
+  EXPECT_EQ(gate.Update(request, {0, 132, 0, 0}, id, id * 0.05 + 0.5, false), Status::WaitingForPose);
+  EXPECT_EQ(gate.Interruption(), Reason::SignalLost);
+  EXPECT_TRUE(gate.InputStale());
+}
+
+static lh::IndexFingerSeparationCapture RepeatedIndexFingerPoses() {
+  lh::IndexFingerSeparationCapture holds{};
+  constexpr std::array<int, 4> leads{140, 142, 220, 222};
+  for (std::size_t source = 0; source < 4; ++source) {
+    for (std::size_t step = 0; step < leads.size(); ++step) {
+      auto& hold = holds[1 + source * 4 + step];
+      hold.center[source] = leads[step];
+      hold.center[(source + 1) % 4] = int(std::lround(0.30 * leads[step]));
+    }
+  }
+  holds[17].center.fill(135);
+  holds[18].center.fill(235);
+  return holds;
+}
+
+TEST(IndexFingerCalibration, LearnsFourDirectedChannelsAndKeepsJointGrip) {
+  const auto holds = RepeatedIndexFingerPoses();
+  const auto matrix = lh::FitIndexFingerSeparation(holds, lh::kDefaultIndexFingerThresholds);
+  const lh::IndexFingerProfile profile{lh::kDefaultIndexFingerThresholds, matrix};
+  for (std::size_t source = 0; source < 4; ++source) {
+    const auto target = (source + 1) % 4;
+    for (std::size_t channel = 0; channel < 4; ++channel)
+      EXPECT_NEAR(matrix[channel][source], channel == target ? 0.30 : 0.0, 0.005);
+    lh::IndexFingerSignals input{};
+    input[source] = 0.60;
+    input[target] = 0.18;
+    const auto corrected = lh::ApplyIndexFingerProfile(input, profile);
+    EXPECT_DOUBLE_EQ(corrected[source], input[source]);
+    EXPECT_LT(corrected[target], 0.01);
+  }
+  for (double strength : {0.0, 0.50, 0.90, 1.0}) {
+    lh::IndexFingerSignals simultaneous{};
+    simultaneous.fill(strength);
+    EXPECT_EQ(lh::ApplyIndexFingerProfile(simultaneous, profile), simultaneous);
+  }
+  const auto encoded = lh::IndexFingerProfileJson(profile);
+  EXPECT_EQ(lh::ParseIndexFingerProfile(encoded), profile);
+  auto invalid = encoded;
+  invalid["separation"][0][0] = 0.1;
+  EXPECT_FALSE(lh::ParseIndexFingerProfile(invalid));
+}
+
+TEST(IndexFingerCalibration, RejectsUnstableAndAmbiguousSeparation) {
+  auto holds = RepeatedIndexFingerPoses();
+  holds[2].center[1] = 0;  // A held-out repeat disagrees with the fit for index to middle.
+  holds[17].center = {135, 135, 205, 64};  // Ring and little are genuinely flexed together.
+  const auto matrix = lh::FitIndexFingerSeparation(holds, lh::kDefaultIndexFingerThresholds);
+  EXPECT_DOUBLE_EQ(matrix[1][0], 0.0);
+  EXPECT_DOUBLE_EQ(matrix[3][2], 0.0);
+  EXPECT_GT(matrix[2][1], 0.0);
+  EXPECT_FALSE(lh::SummarizeIndexFingerHold(std::vector<std::array<int, 4>>(4)));
+  std::vector<std::array<int, 4>> samples(20, {50, 27, 38, 89});
+  samples.front()[2] = 100;
+  const auto hold = lh::SummarizeIndexFingerHold(samples);
+  ASSERT_TRUE(hold);
+  EXPECT_EQ(hold->center, (std::array<int, 4>{50, 27, 38, 89}));
+  for (std::size_t i = 0; i < samples.size() / 2; ++i) samples[i][2] = 100;
+  EXPECT_FALSE(lh::SummarizeIndexFingerHold(samples));
+}
+
+TEST(IndexFingerCalibration, ProtectsAsymmetricJointMotionBeforeEnablingCorrection) {
+  using Check = lh::IndexFingerSeparationCheck;
+  const auto check = [](int source, int target) {
+    const lh::IndexFingerHold hold{{0, source, target, 0}};
+    return lh::CheckIndexFingerSeparation(hold, lh::kDefaultIndexFingerThresholds, 2, 1, 0.30);
+  };
+  EXPECT_EQ(check(50, 25), Check::Retry);
+  EXPECT_EQ(check(180, 170), Check::Retry);
+  EXPECT_EQ(check(220, 60), Check::Disable);
+  EXPECT_EQ(check(200, 125), Check::Keep);
+}
+
+TEST(IndexFingerCalibration, PreviewFiltersOwnersAndExpiresWithoutRenewal) {
+  using namespace lh::openvr;
+  const lh::IndexFingerProfile profile{{{{20,220}, {0,255}, {3,170}, {7,160}}}, std::nullopt};
+  const lh::IndexFingerProfile identity;
+  IndexFingerPreview preview;
+  EXPECT_EQ(preview.Current(0), nullptr);
+  preview.Update(1, 0, profile);
+  preview.Update(2, 0.3, std::nullopt);
+  preview.Update(2, 0.4, identity);
+  ASSERT_NE(preview.Current(0.5), nullptr);
+  EXPECT_EQ(*preview.Current(0.5), profile);
+  preview.Update(1, 0.6, identity);
+  ASSERT_NE(preview.Current(2.0), nullptr);
+  EXPECT_EQ(*preview.Current(2.0), identity);
+  EXPECT_EQ(preview.Current(2.4), nullptr);
+  preview.Update(2, 2.5, profile);
+  EXPECT_NE(preview.Current(2.6), nullptr);
+  preview.Update(2, 2.7, std::nullopt);
+  EXPECT_EQ(preview.Current(2.8), nullptr);
+  preview.Update(1, 3.0, profile);
+  preview.Clear();  // Save removes the temporary profile immediately.
+  EXPECT_FALSE(preview.HasProfile());
+}
+
+TEST(IndexFingerCalibration, HandWatchContinuesForOtherClientsAndExpires) {
+  lh::openvr::IndexHandWatch watch;
+  EXPECT_FALSE(watch.HasWatchers());
+  watch.Update(1, 0, true);
+  watch.Update(2, 0.1, true);
+  watch.Update(1, 0.2, false);
+  EXPECT_TRUE(watch.Active(1.0));
+  watch.Update(2, 1.0, true);
+  EXPECT_TRUE(watch.Active(2.0));
+  EXPECT_FALSE(watch.Active(3.0));
+  EXPECT_FALSE(watch.HasWatchers());
+}
+
 TEST(Telemetry, ServesHelloBacklogStateAndLogsOnLoopback) {
   lh::openvr::TelemetryServer server;
   const int port = 36840 + 100 + int(lh::platform::ProcessId() % 500);
@@ -759,7 +1034,43 @@ TEST(Telemetry, ServesHelloBacklogStateAndLogsOnLoopback) {
   dongles[0].repeaters = {{0, true, 0.1, 60, 55}};
   dongles[1].serial = "OHDG-B"; dongles[1].role = 1; dongles[1].mainBase = 0x21436587; dongles[1].mainSerial = "OHDG-A";
   dongles[1].following = true; dongles[1].heardPerSec[2] = 100; dongles[1].heardRssi[2] = -62;
-  server.PublishState(2.0, snapshot, {}, receivers, {false, 3, 0.005}, dongles);
+  lh::DeviceState controller;
+  controller.info.role = lh::DeviceRole::Controller;
+  controller.info.serial = "INDEX";
+  snapshot.devices.push_back(controller);
+  controller.info.serial = "WAND";
+  controller.info.controllerType = lh::ControllerType::ViveWand;
+  snapshot.devices.push_back(controller);
+  controller.info.serial = "STALE-INDEX";
+  controller.info.controllerType = lh::ControllerType::Index;
+  snapshot.devices.push_back(controller);
+  lh::DeviceUpdate update;
+  update.serial = "INDEX";
+  update.connected = true;
+  update.enabled = true;
+  update.input.emplace();
+  update.input->fingerSampleId = 123;
+  update.input->fingerSampleTime = 1.9;
+  update.input->fingerIndex = 51.0 / 255;
+  update.input->fingerMiddle = 102.0 / 255;
+  update.input->fingerRing = 153.0 / 255;
+  update.input->fingerPinky = 204.0 / 255;
+  update.input->aTouch = true;
+  update.input->trigger = 0.2;
+  lh::DeviceUpdate stale = update;
+  stale.serial = "STALE-INDEX";
+  stale.input->fingerSampleTime = 1.4;
+  stale.input->hostTime = 2.0;  // fresh unrelated input does not make old finger data valid
+  lh::IndexFingerSeparation separation{};
+  separation[2][3] = 0.2;
+  const lh::IndexFingerProfile profile{{{{20,220}, {0,255}, {3,170}, {7,160}}}, separation};
+  lh::openvr::HandJointPositions joints{};
+  joints.front() = {0.016f, 0.036f, 0.045f};
+  const std::array<double, 4> root{1.0, 0.0, 0.0, 0.0}, attitude{0.5, 0.5, 0.5, 0.5};
+  const lh::openvr::IndexHandSample tracked{joints, 4, root, attitude};
+  const lh::openvr::IndexHandSample untracked{joints, 4, root, std::nullopt};
+  server.PublishState(2.0, snapshot, {update, stale}, receivers, {false, 3, 0.005}, dongles, {{"INDEX", profile}},
+                      {{"INDEX", lh::IndexFingerProfile{}}}, {{"INDEX", tracked}, {"STALE-INDEX", tracked}});
   server.Log(2.1, lh::LogLevel::Debug, "", "[multi] chatter");
   auto next = readLines(2);
   ASSERT_GE(next.size(), 2u);
@@ -768,6 +1079,26 @@ TEST(Telemetry, ServesHelloBacklogStateAndLogsOnLoopback) {
   EXPECT_FALSE(next[0]["room"]["settled"].get<bool>());
   EXPECT_NEAR(next[0]["bases"][0]["sigma"].get<double>(), 0.017, 1e-9);
   EXPECT_EQ(next[0]["bases"][0]["channel"], "3");
+  const auto& devices = next[0]["devices"];
+  ASSERT_EQ(devices.size(), 3u);
+  const auto& fingers = devices[0]["indexFingers"];
+  EXPECT_EQ(fingers["sample"]["id"], 123);
+  EXPECT_EQ(fingers["sample"]["raw"], nlohmann::json::array({51, 102, 153, 204}));
+  EXPECT_EQ(fingers["sample"]["thumbTouch"], true);
+  EXPECT_EQ(fingers["sample"]["triggerPressed"], true);
+  EXPECT_EQ(fingers["calibration"], nlohmann::json(profile.thresholds));
+  EXPECT_EQ(fingers["separation"], nlohmann::json(separation));
+  EXPECT_EQ(fingers["previewCalibration"], nlohmann::json(lh::kDefaultIndexFingerThresholds));
+  EXPECT_EQ(fingers["previewSeparation"], nullptr);
+  EXPECT_EQ(fingers["handJoints"], nlohmann::json(joints));
+  EXPECT_EQ(fingers["handDeviceIndex"], 4);
+  EXPECT_EQ(fingers["handRootRotation"], nlohmann::json(root));
+  EXPECT_EQ(fingers["handOrientation"], nlohmann::json(attitude));
+  EXPECT_FALSE(devices[2]["indexFingers"].contains("handJoints"));
+  EXPECT_FALSE(devices[2]["indexFingers"].contains("handOrientation"));
+  EXPECT_FALSE(devices[1].contains("indexFingers"));
+  EXPECT_EQ(devices[2]["indexFingers"]["sample"], nullptr);
+  EXPECT_EQ(devices[2]["indexFingers"]["previewCalibration"], nullptr);
   const auto& rx = next[0]["receivers"];
   EXPECT_EQ(rx[0]["lossAlone"], 15);
   EXPECT_EQ(rx[0]["viaRepeater"], 40);
@@ -782,6 +1113,12 @@ TEST(Telemetry, ServesHelloBacklogStateAndLogsOnLoopback) {
   EXPECT_EQ(dj[1]["main"], "OHDG-A");
   EXPECT_EQ(dj[1]["heard"], nlohmann::json::parse(R"([{"slot":2,"perSec":100.0,"rssi":-62}])"));
   EXPECT_EQ(next[1]["level"], "DEBUG");
+  server.PublishState(2.2, snapshot, {update}, receivers, {}, {}, {}, {}, {{"INDEX", untracked}});
+  const auto lost = readLines(1);
+  ASSERT_EQ(lost.size(), 1u);
+  const auto& lostHand = lost[0]["devices"][0]["indexFingers"];
+  EXPECT_EQ(lostHand["handJoints"], nlohmann::json(joints));
+  EXPECT_FALSE(lostHand.contains("handOrientation"));
   lh::net::Close(s);
   server.Stop();
 }
@@ -1345,10 +1682,10 @@ TEST(HandSkeletonTest, ExperimentalFingersSplay) {
   std::string error;
   ASSERT_TRUE(hand.Load(file, false, &error)) << error;
   hand.SetExperimental(true);
-  auto settle = [&](double i, double m, double r, double p) {
+  auto settle = [&](double i, double m, double r, double p, bool calibrated = false) {
     lh::ControllerInput in;
     in.fingerIndex = i; in.fingerMiddle = m; in.fingerRing = r; in.fingerPinky = p;
-    for (int k = 0; k < 400; ++k) hand.Update(in, 0.011);
+    for (int k = 0; k < 400; ++k) hand.Update(in, 0.011, calibrated);
   };
   settle(0, 0, 0, 0);
   EXPECT_LT(hand.Splay(0), -0.05f);
@@ -1357,6 +1694,23 @@ TEST(HandSkeletonTest, ExperimentalFingersSplay) {
   for (int f = 0; f < 4; ++f) EXPECT_NEAR(hand.Splay(f), 0, 0.01) << f;
   settle(0, 1, 1, 1);
   EXPECT_GT(hand.Splay(0), -0.03f);  // pointing: straight
+  // Without a profile these values saturate in the built-in range.
+  settle(0.02, 0.97, 0, 1);
+  EXPECT_NEAR(hand.FilteredCurl(0), 0.f, 1e-4);
+  EXPECT_NEAR(hand.FilteredCurl(1), 1.f, 1e-4);
+  // A manual profile's mapped values keep both ends of its range.
+  settle(0.02, 0.97, 0, 1, true);
+  EXPECT_NEAR(hand.FilteredCurl(0), 0.02f, 1e-4);
+  EXPECT_NEAR(hand.FilteredCurl(1), 0.97f, 1e-4);
+  lh::openvr::HandJointPositions joints{};
+  const auto bones = hand.Current(false, &joints);
+  const Eigen::Quaternionf rotation(bones[0].orientation.w, bones[0].orientation.x,
+                                    bones[0].orientation.y, bones[0].orientation.z);
+  const Eigen::Vector3f root(bones[0].position.v);
+  const Eigen::Vector3f indexTip(bones[27].position.v);
+  // Indices 0 and 9 are the wrist and index fingertip respectively.
+  EXPECT_TRUE(Eigen::Vector3f(joints[0].data()).isApprox(Eigen::Vector3f(bones[1].position.v), 1e-4f));
+  EXPECT_TRUE((root + rotation * Eigen::Vector3f(joints[9].data())).isApprox(indexTip, 1e-4f));
   // every bone stays a unit rotation, with and without the controller
   for (bool controller : {true, false})
     for (const auto& b : hand.Current(controller)) {

@@ -1,6 +1,7 @@
 #include "telemetry_server.hpp"
 
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <nlohmann/json.hpp>
 
@@ -102,7 +103,10 @@ void TelemetryServer::Log(double time, LogLevel level, const std::string& serial
 
 void TelemetryServer::PublishState(double time, const SessionSnapshot& snapshot, const std::vector<DeviceUpdate>& updates,
                                    const std::vector<Session::Receiver>& receivers, const RoomStatus& room,
-                                   const std::vector<DoormanRepeaterStatus>& doormanDongles) {
+                                   const std::vector<DoormanRepeaterStatus>& doormanDongles,
+                                   const IndexFingerProfiles& calibration,
+                                   const IndexFingerProfiles& previews,
+                                   const IndexHandSamples& hands) {
   if (!thread_.joinable()) return;
   {
     std::lock_guard lock(mutex_);
@@ -147,6 +151,40 @@ void TelemetryServer::PublishState(double time, const SessionSnapshot& snapshot,
                        {"primary", pose.primaryBase ? BaseName(pose.primaryBase) : ""}, {"bases", inFilter},
                        {"coverage", coverage}, {"basesSeen", seeing}, {"result", ResultName(pose.result)},
                        {"holdLeft", pose.holdLeft}});
+    if (d.info.IsIndexController()) {
+      json sample = nullptr;
+      // Use the receipt time of the 0xA1 record, not later button/axis reports.
+      constexpr double kMaxSampleAge = 0.5;
+      if (u && u->connected && u->enabled && u->input) {
+        const auto& in = *u->input;
+        if (in.fingerSampleId && time - in.fingerSampleTime <= kMaxSampleAge) {
+          auto raw = [](double proximity) { return int(std::lround(proximity * 255)); };
+          sample = {{"id", in.fingerSampleId},
+                    {"raw", {raw(in.fingerIndex), raw(in.fingerMiddle), raw(in.fingerRing), raw(in.fingerPinky)}},
+                    {"thumbTouch", in.trackpadTouch || in.thumbstickTouch || in.aTouch || in.bTouch || in.systemTouch},
+                    {"triggerPressed", in.triggerClick || in.trigger > 0.05}};
+        }
+      }
+      const auto profile = calibration.find(d.info.serial);
+      const auto preview = previews.find(d.info.serial);
+      const auto hand = hands.find(d.info.serial);
+      const bool showJoints = !sample.is_null() && hand != hands.end();
+      const IndexFingerProfile* stored = profile == calibration.end() ? nullptr : &profile->second;
+      const IndexFingerProfile* temporary = preview == previews.end() ? nullptr : &preview->second;
+      devices.back()["indexFingers"] = {
+          {"sample", std::move(sample)},
+          {"calibration", stored ? json(stored->thresholds) : json(nullptr)},
+          {"previewCalibration", temporary ? json(temporary->thresholds) : json(nullptr)},
+          {"separation", stored && stored->separation ? json(*stored->separation) : json(nullptr)},
+          {"previewSeparation", temporary && temporary->separation ? json(*temporary->separation) : json(nullptr)}};
+      if (showJoints) {
+        auto& payload = devices.back()["indexFingers"];
+        payload["handJoints"] = hand->second.joints;
+        payload["handDeviceIndex"] = hand->second.deviceIndex;
+        payload["handRootRotation"] = hand->second.headFromRoot;
+        if (hand->second.rawFromRoot) payload["handOrientation"] = *hand->second.rawFromRoot;
+      }
+    }
   }
   json rx = json::array();
   for (const auto& r : receivers) {

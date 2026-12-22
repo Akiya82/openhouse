@@ -472,7 +472,10 @@ TEST(IndexInput, DecodesButtonsAxesAndExtendedRecord) {
   InputReport ext;
   ext.hasExtended = true;
   ext.extended = {0xa1, 0x01 | 0x20 | 0x40, 51, 102, 153, 204, 255, 0};
-  d.Apply(ext, 3.0);
+  EXPECT_EQ(d.State().fingerSampleId, 0u);
+  d.Apply(ext, 3.0, 3, 3.01);
+  EXPECT_EQ(d.State().fingerSampleId, 3u);
+  EXPECT_DOUBLE_EQ(d.State().fingerSampleTime, 3.01);
   EXPECT_TRUE(d.State().triggerTouch);
   EXPECT_TRUE(d.State().bTouch);
   EXPECT_TRUE(d.State().thumbstickTouch);
@@ -482,8 +485,17 @@ TEST(IndexInput, DecodesButtonsAxesAndExtendedRecord) {
   EXPECT_DOUBLE_EQ(d.State().fingerPinky, 0.6);
   EXPECT_DOUBLE_EQ(d.State().fingerIndex, 0.8);
   EXPECT_DOUBLE_EQ(d.State().gripForce, 1.0);
-  // Same state again: no change reported.
-  EXPECT_FALSE(d.Apply(ext, 4.0));
+  // Unchanged readings are still a fresh measurement.
+  EXPECT_FALSE(d.Apply(ext, 4.0, 4, 4.01));
+  EXPECT_EQ(d.State().fingerSampleId, 4u);
+  // A subsequent trigger report must not refresh the finger measurement.
+  InputReport trigger;
+  trigger.hasTrigger = true; trigger.trigger = 50;
+  EXPECT_TRUE(d.Apply(trigger, 5.0, 5, 5.01));
+  EXPECT_EQ(d.State().fingerSampleId, 4u);
+  EXPECT_DOUBLE_EQ(d.State().fingerSampleTime, 4.01);
+  d.ClearFingerSample();
+  EXPECT_EQ(d.State().fingerSampleId, 0u);
   // Unknown raw format is ignored.
   InputReport raw;
   raw.format = InputFormat::Raw;

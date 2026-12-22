@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "common/index_finger_profile.hpp"
 #include "common/net.hpp"
 #include "lh/log_level.hpp"
 
@@ -24,10 +25,29 @@ struct LogLine {
 
 struct Coverage { std::string base; int frames = 0; double sensors = 0; };
 
+// Channels are ordered index, middle, ring and pinky.
+using lh::IndexFingerThresholds;
+
+struct IndexFingers {
+  struct Sample {
+    uint64_t id;
+    std::array<int, 4> raw;
+    bool thumbTouch, triggerPressed = false;
+  };
+  using HandJoints = std::array<std::array<float, 3>, 25>;
+  std::optional<Sample> sample;
+  std::optional<HandJoints> handJoints;
+  std::optional<std::array<double, 4>> handOrientation;
+  std::optional<uint32_t> handDeviceIndex;
+  std::array<double, 4> handRootRotation{1, 0, 0, 0};
+  std::optional<lh::IndexFingerProfile> calibration;
+};
+
 struct Device {
   std::string serial, role, model, hand, state, primary, name;
   bool connected = false, enabled = true, charging = false, valid = false, imuDisabled = false, holdCovered = true;
   std::optional<int> battery;
+  std::optional<IndexFingers> indexFingers;
   double holdLeft = 0;  // s left of a covered hold
   std::array<double, 3> p{}, v{};
   std::array<double, 4> q{1, 0, 0, 0};

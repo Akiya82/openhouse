@@ -122,8 +122,11 @@ bool StartApp(const std::string& name, const std::vector<std::string>& args) {
 bool StartUpdaterApp(const std::vector<std::string>& args) { return StartApp("openhouse-updater", args); }
 }  // namespace
 #include "common/doorman_channel_settings.hpp"
+#include "common/index_finger_profile_json.hpp"
 #include "lh/session.hpp"
 #include "hand_skeleton.hpp"
+#include "index_finger_calibration.hpp"
+#include "index_finger_hand.hpp"
 #include "runtime/mapped_input.hpp"
 #include "runtime/covered_legs.hpp"
 #include "runtime/model_scale.hpp"
@@ -477,6 +480,7 @@ class Device : public ITrackedDeviceServerDriver {
   EVRInitError Activate(uint32_t objectId) override {
     active_ = false;
     lastInputTime_ = lastPoseTime_ = -1;
+    lastFingerSampleId_ = 0;
     basePublished_ = false;
     skeletonInput_ = {};
     lastSkeletonSent_ = -1e300;
@@ -538,6 +542,25 @@ class Device : public ITrackedDeviceServerDriver {
   bool Active() const { return active_ && (!externalAlive_ || *externalAlive_); }
   uint32_t Id() const { return id_; }
   bool IsHmd() const { return info_.role == lh::DeviceRole::Hmd; }
+  void SetFingerCalibration(std::optional<lh::IndexFingerProfile> profile) { fingerCalibration_ = profile; }
+  bool IsIndexController() const {
+    return info_.role == lh::DeviceRole::Controller && info_.controllerType == lh::ControllerType::Index;
+  }
+  void PreviewFingerCalibration(uint64_t owner, std::optional<lh::IndexFingerProfile> profile) {
+    fingerPreview_.Update(owner, SteadyNow(), profile);
+  }
+  void ClearFingerPreview() { fingerPreview_.Clear(); }
+  void WatchFingerHand(uint64_t client, bool enabled) { fingerHandWatch_.Update(client, SteadyNow(), enabled); }
+  const lh::openvr::IndexHandSample* FingerHandSample() {
+    if (!fingerHandWatch_.HasWatchers()) return nullptr;
+    const double now = SteadyNow();
+    if (!fingerHandWatch_.Active(now) || !fingerHandValid_ || !Active() ||
+        now - fingerHandTime_ > lh::openvr::IndexHandWatch::kMaxSampleAge) return nullptr;
+    return &fingerHandSample_;
+  }
+  const lh::IndexFingerProfile* FingerPreview() {
+    return fingerPreview_.HasProfile() ? fingerPreview_.Current(SteadyNow()) : nullptr;
+  }
   bool CanPowerOff() const {
     return !info_.repeater && (info_.role == lh::DeviceRole::Controller || info_.role == lh::DeviceRole::Tracker);
   }
@@ -1251,31 +1274,66 @@ class Device : public ITrackedDeviceServerDriver {
     lastSkeletonSent_ = now;
     // A wand's buttons as the fingers they stand for: trigger -> index, grip -> the other three.
     lh::ControllerInput in = skeletonInput_;
+    const auto* profile = FingerPreview();
+    if (!profile && fingerCalibration_) profile = &*fingerCalibration_;
+    const bool haveProfile = profile && in.fingerSampleId != 0;
+    const bool fingersCalibrated = haveProfile && profile->thresholds != lh::kDefaultIndexFingerThresholds;
     if (info_.controllerType == lh::ControllerType::ViveWand) {
       in.fingerIndex = float(in.trigger);
       in.triggerTouch = in.trigger > 0.05 || in.triggerClick;
       in.fingerMiddle = in.fingerRing = in.fingerPinky = in.gripClick ? 1.f : 0.f;
       in.gripForce = in.gripClick ? 0.3f : 0.f;
+    } else if (haveProfile && (fingersCalibrated || profile->separation)) {
+      // The game's button, analog grip and finger scalar components still receive
+      // the original report. Remap only the values used to animate the skeleton.
+      const auto corrected = lh::ApplyIndexFingerProfile({in.fingerIndex, in.fingerMiddle, in.fingerRing, in.fingerPinky}, *profile);
+      in.fingerIndex = corrected[0];
+      in.fingerMiddle = corrected[1];
+      in.fingerRing = corrected[2];
+      in.fingerPinky = corrected[3];
     }
     for (auto [skeleton, handle] : {std::pair{&skeleton_, skeletonHandle_}, std::pair{&skeletonOther_, skeletonOtherHandle_}}) {
       if (!handle) continue;
-      if (const auto q = HeadOrientation()) skeleton->SetOrientation(*q);
+      const auto orientation = HeadOrientation();
+      if (orientation) skeleton->SetOrientation(*orientation);
       skeleton->SetStickDeadzone(stickDeadzone_.load());
       // A wand has no finger sensors: always the stock hand.
       skeleton->SetExperimental(g_experimentalFingers && info_.controllerType == lh::ControllerType::Index);
-      skeleton->Update(in, dt);
+      skeleton->Update(in, dt, fingersCalibrated);
       for (bool withController : {true, false}) {
-        const auto bones = skeleton->Current(withController);
-        VRDriverInput()->UpdateSkeletonComponent(
+        double handTime = 0;
+        bool captureHand = false;
+        if (!withController && skeleton == &skeleton_ && in.fingerSampleId && fingerHandWatch_.HasWatchers()) {
+          handTime = SteadyNow();
+          captureHand = fingerHandWatch_.Active(handTime) &&
+                        handTime - fingerHandTime_ >= lh::openvr::IndexHandWatch::kSampleInterval;
+        }
+        const auto bones = skeleton->Current(withController, captureHand ? &fingerHandSample_.joints : nullptr);
+        const auto result = VRDriverInput()->UpdateSkeletonComponent(
             handle, withController ? VRSkeletalMotionRange_WithController : VRSkeletalMotionRange_WithoutController,
             bones.data(), uint32_t(bones.size()));
+        if (captureHand) {
+          fingerHandValid_ = result == VRInputError_None;
+          fingerHandTime_ = handTime;
+          fingerHandSample_.rawFromRoot.reset();
+          const auto& root = bones[0].orientation;
+          fingerHandSample_.deviceIndex = Id();
+          fingerHandSample_.headFromRoot = {root.w, root.x, root.y, root.z};
+          if (fingerHandValid_ && orientation) {
+            const auto& q = *orientation;
+            const auto rawFromRoot = Eigen::Quaterniond(q[0], q[1], q[2], q[3]) *
+                                     Eigen::Quaterniond(root.w, root.x, root.y, root.z);
+            fingerHandSample_.rawFromRoot = {rawFromRoot.w(), rawFromRoot.x(), rawFromRoot.y(), rawFromRoot.z()};
+          }
+        }
       }
     }
   }
 
   void UpdateInputs(const lh::ControllerInput& raw, double now) {
-    if (raw.hostTime == lastInputTime_) return;
+    if (raw.hostTime == lastInputTime_ && raw.fingerSampleId == lastFingerSampleId_) return;
     lastInputTime_ = raw.hostTime;
+    lastFingerSampleId_ = raw.fingerSampleId;
     // A mapped controller's record, by name, for the hand skeleton and the in-use check.
     lh::ControllerInput named = raw;
     if (info_.controllerType == lh::ControllerType::Mapped)
@@ -1391,8 +1449,15 @@ class Device : public ITrackedDeviceServerDriver {
   lh::runtime::MappedProfile mapped_;
   std::vector<MappedInput> mappedInputs_;
   double lastInputTime_ = -1;
+  uint64_t lastFingerSampleId_ = 0;
   double lastSkeletonSent_ = -1e300;
   lh::ControllerInput skeletonInput_;
+  std::optional<lh::IndexFingerProfile> fingerCalibration_;
+  lh::openvr::IndexFingerPreview fingerPreview_;
+  lh::openvr::IndexHandWatch fingerHandWatch_;
+  lh::openvr::IndexHandSample fingerHandSample_{};
+  double fingerHandTime_ = -1e300;
+  bool fingerHandValid_ = false;
   static constexpr double kSkeletonInterval = 0.005;  // s: at most 200 Hz, with the poses
   lh::openvr::HandSkeleton skeleton_;
   VRInputComponentHandle_t skeletonHandle_ = 0;
@@ -1983,10 +2048,16 @@ class Provider : public IServerTrackedDeviceProvider {
       FollowBodySetup(now);
       if (now - lastTelemetry_ >= 0.05) {  // viewers: ~20 Hz is plenty to watch
         lastTelemetry_ = now;
+        lh::openvr::IndexFingerProfiles previews;
+        lh::openvr::IndexHandSamples hands;
+        for (const auto& [serial, device] : devices_) {
+          if (const auto* profile = device->FingerPreview()) previews.emplace(serial, *profile);
+          if (const auto* hand = device->FingerHandSample()) hands.emplace(serial, *hand);
+        }
         g_telemetry.PublishState(now, snapshot_, updates, session_->Receivers(),
                                  {roomPublisher_.Settled(), roomPublisher_.Epoch(), lh::openvr::RoomSettle::kMaxSigma,
                                   session_->RoomResets()},
-                                 session_->DoormanDongles());
+                                 session_->DoormanDongles(), fingerCalibrations_, previews, hands);
       }
       for (const auto& u : updates) {
         auto found = devices_.find(u.serial);
@@ -2079,6 +2150,10 @@ class Provider : public IServerTrackedDeviceProvider {
     auto device = std::make_unique<Device>(info);
     device->SetStickDeadzone(thumbDeadzone_);
     Device* raw = device.get();
+    if (info.role == lh::DeviceRole::Controller && info.controllerType == lh::ControllerType::Index) {
+      if (const auto it = fingerCalibrations_.find(info.serial); it != fingerCalibrations_.end())
+        raw->SetFingerCalibration(it->second);
+    }
     devices_[info.serial] = std::move(device);
     const std::string shown = info.hostSerial == info.serial ? info.serial : info.serial + " as " + info.hostSerial;
     // The host may call Activate() from inside this call (Monado does).
@@ -2127,6 +2202,7 @@ class Provider : public IServerTrackedDeviceProvider {
   std::atomic<bool> stop_{false};
   std::map<std::string, std::unique_ptr<Device>> devices_;
   lh::SessionSnapshot snapshot_;
+  lh::openvr::IndexFingerProfiles fingerCalibrations_;
   lh::openvr::RawAlignment alignment_;
   bool steamFrame_ = false;
   // The host frame eases into a changed room frame (a base re-solved moves it a few mm or cm)
@@ -2577,6 +2653,14 @@ class Provider : public IServerTrackedDeviceProvider {
         TakeHostPoses(j, hostClock_);
         continue;
       }
+      if (j.value("cmd", "") == "previewIndexFingerCalibration") {
+        PreviewIndexFingers(c.client, j);
+        continue;
+      }
+      if (j.value("cmd", "") == "watchIndexFingerHand") {
+        WatchIndexFingerHand(c.client, j);
+        continue;
+      }
       nlohmann::json reply = {{"type", "reply"}, {"ok", false}};
       if (j.contains("id")) reply["id"] = j.at("id");
       try {
@@ -2588,6 +2672,25 @@ class Provider : public IServerTrackedDeviceProvider {
       }
       g_telemetry.Reply(c.client, reply.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace));
     }
+  }
+
+  void PreviewIndexFingers(uint64_t client, const nlohmann::json& j) {
+    const auto serial = j.find("serial");
+    const auto value = j.find("calibration");
+    if (serial == j.end() || !serial->is_string() || value == j.end()) return;
+    const auto device = devices_.find(serial->get_ref<const std::string&>());
+    if (device == devices_.end() || !device->second->IsIndexController()) return;
+    const auto profile = lh::ParseIndexFingerProfile(*value);
+    if (profile || value->is_null()) device->second->PreviewFingerCalibration(client, profile);
+  }
+
+  void WatchIndexFingerHand(uint64_t client, const nlohmann::json& j) {
+    const auto serial = j.find("serial");
+    const auto active = j.find("active");
+    if (serial == j.end() || !serial->is_string() || active == j.end() || !active->is_boolean()) return;
+    const auto device = devices_.find(serial->get_ref<const std::string&>());
+    if (device != devices_.end() && device->second->IsIndexController())
+      device->second->WatchFingerHand(client, active->get<bool>());
   }
 
   bool RunCommand(const nlohmann::json& j, std::string* error) {
@@ -2684,6 +2787,36 @@ class Provider : public IServerTrackedDeviceProvider {
       return true;
     }
     const std::string serial = text("serial");
+    if (cmd == "setIndexFingerCalibration") {
+      const auto device = std::find_if(snapshot_.devices.begin(), snapshot_.devices.end(),
+          [&](const auto& candidate) { return candidate.info.serial == serial && candidate.info.IsIndexController(); });
+      if (device == snapshot_.devices.end()) { *error = "unknown Index controller"; return false; }
+      const auto value = j.find("calibration");
+      const auto profile = value == j.end() ? std::nullopt : lh::ParseIndexFingerProfile(*value);
+      if (value == j.end() || (!value->is_null() && !profile)) {
+        *error = "invalid finger calibration profile";
+        return false;
+      }
+      if (!UpdateSettings([&](nlohmann::json& settings) {
+            auto profiles = settings.find("indexFingerCalibration");
+            if (!profile || *profile == lh::IndexFingerProfile{}) {
+              return profiles != settings.end() && profiles->is_object() && profiles->erase(serial) != 0;
+            }
+            const auto encoded = lh::IndexFingerProfileJson(*profile);
+            if (profiles != settings.end() && profiles->is_object() && profiles->contains(serial) &&
+                profiles->at(serial) == encoded) return false;
+            if (profiles == settings.end() || !profiles->is_object())
+              settings["indexFingerCalibration"] = nlohmann::json::object();
+            settings["indexFingerCalibration"][serial] = encoded;
+            return true;
+          })) {
+        *error = "couldn't save " + SettingsPath();
+        return false;
+      }
+      LoadFingerCalibrations(ReadSettings());
+      if (const auto active = devices_.find(serial); active != devices_.end()) active->second->ClearFingerPreview();
+      return true;
+    }
     if (cmd == "renameTracker") {
       const auto value = j.find("name");
       const auto name = lh::openvr::ValidateTrackerRename(snapshot_.devices, serial, value == j.end() ? nlohmann::json{} : *value, error);
@@ -3153,10 +3286,28 @@ class Provider : public IServerTrackedDeviceProvider {
       Log("applying the settings failed");
     }
   }
+  void LoadFingerCalibrations(const nlohmann::json& settings) {
+    lh::openvr::IndexFingerProfiles profiles;
+    if (const auto stored = settings.find("indexFingerCalibration"); stored != settings.end() && stored->is_object()) {
+      for (const auto& [serial, value] : stored->items()) {
+        if (auto profile = lh::ParseIndexFingerProfile(value)) profiles.emplace(serial, *profile);
+      }
+    }
+    if (profiles == fingerCalibrations_) return;
+    fingerCalibrations_ = std::move(profiles);
+    for (const auto& [serial, device] : devices_) {
+      const auto& info = device->Info();
+      if (info.role != lh::DeviceRole::Controller || info.controllerType != lh::ControllerType::Index) continue;
+      const auto profile = fingerCalibrations_.find(serial);
+      device->SetFingerCalibration(profile == fingerCalibrations_.end() ? std::nullopt : std::make_optional(profile->second));
+    }
+  }
+
   void ApplyTuningOnce(bool first) {
     (void)first;
     if (!session_) return;
     const nlohmann::json f = ReadSettings();
+    LoadFingerCalibrations(f);
     auto number = [&](const char* key, double fallback) {
       const auto it = f.find(key);
       return it != f.end() && it->is_number() ? it->get<double>() : fallback;

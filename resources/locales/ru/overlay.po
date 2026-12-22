@@ -171,6 +171,20 @@ msgstr "Положение уточнено (%.1f мм)"
 msgid "Learning (%.0f mm, needs %.0f)"
 msgstr "Уточнение (%.0f мм, цель %.0f)"
 
+#: apps/openhouse-overlay/ui.cpp:295
+msgid "Finger calibration saved"
+msgstr "Калибровка пальцев сохранена"
+
+#: apps/openhouse-overlay/ui.cpp:298
+#: apps/openhouse-overlay/ui.cpp:1068
+msgid "Could not save finger calibration"
+msgstr "Не удалось сохранить калибровку пальцев"
+
+#: apps/openhouse-overlay/ui.cpp:299
+#, c-format
+msgid "Could not save finger calibration: %s"
+msgstr "Не удалось сохранить калибровку пальцев: %s"
+
 #: apps/openhouse-overlay/ui.cpp:281
 #, c-format
 msgid "%s failed"
@@ -586,6 +600,116 @@ msgstr "Датч.: %.1f, проходов: %d"
 #, c-format
 msgid "%s (unused)"
 msgstr "%s (не используется)"
+
+#: apps/openhouse-overlay/ui.cpp:931
+msgid "Save could not be confirmed"
+msgstr "Нет подтверждения сохранения"
+
+#: apps/openhouse-overlay/ui.cpp:938
+msgid "Measurement interrupted. Wait for live input and try again."
+msgstr "Замер прерван. Дождитесь сигнала контроллера и повторите замер."
+
+#: apps/openhouse-overlay/ui.cpp:949
+msgid "Too few finger samples. Hold the pose and try again."
+msgstr "Недостаточно данных. Удерживайте положение кисти и повторите замер."
+
+#: apps/openhouse-overlay/ui.cpp:959
+msgid "Measured thresholds overlap. Adjust the ranges or measure again."
+msgstr "Измеренные пороги пересекаются. Измените пороги или повторите замер."
+
+#: apps/openhouse-overlay/ui.cpp:990
+msgid "Driver reconnected. Reopen calibration to continue."
+msgstr "Драйвер переподключился. Откройте окно калибровки заново."
+
+#: apps/openhouse-overlay/ui.cpp:991
+msgid "Waiting for live finger input"
+msgstr "Ожидание сигнала контроллера"
+
+#: apps/openhouse-overlay/ui.cpp:1002
+msgid "Measure open hand"
+msgstr "Замер открытой кисти"
+
+#: apps/openhouse-overlay/ui.cpp:1004
+msgid "Measure grip"
+msgstr "Замер хвата"
+
+#: apps/openhouse-overlay/ui.cpp:1007
+msgid "Open your hand and hold it still"
+msgstr "Раскройте кисть и удерживайте её неподвижно"
+
+#: apps/openhouse-overlay/ui.cpp:1008
+msgid "Grip the controller normally and hold still"
+msgstr "Возьмите контроллер обычным хватом и удерживайте кисть неподвижно"
+
+#: apps/openhouse-overlay/ui.cpp:1010
+#, c-format
+msgid "Measuring in %d"
+msgstr "До замера %d с"
+
+#: apps/openhouse-overlay/ui.cpp:1012
+msgid "Measuring"
+msgstr "Замер"
+
+#: apps/openhouse-overlay/ui.cpp:1015
+msgid "Index finger"
+msgstr "Указательный"
+
+#: apps/openhouse-overlay/ui.cpp:1015
+msgid "Middle finger"
+msgstr "Средний"
+
+#: apps/openhouse-overlay/ui.cpp:1015
+msgid "Ring finger"
+msgstr "Безымянный"
+
+#: apps/openhouse-overlay/ui.cpp:1015
+msgid "Little finger"
+msgstr "Мизинец"
+
+#: apps/openhouse-overlay/ui.cpp:1017
+msgid "Finger"
+msgstr "Палец"
+
+#: apps/openhouse-overlay/ui.cpp:1018
+msgid "Input"
+msgstr "Вход"
+
+#: apps/openhouse-overlay/ui.cpp:1019
+msgid "Open"
+msgstr "Открыт"
+
+#: apps/openhouse-overlay/ui.cpp:1020
+msgid "Grip"
+msgstr "Хват"
+
+#: apps/openhouse-overlay/ui.cpp:1021
+msgid "Preview"
+msgstr "Отклик"
+
+#: apps/openhouse-overlay/ui.cpp:1054
+msgid "Touching"
+msgstr "Есть"
+
+#: apps/openhouse-overlay/ui.cpp:1054
+msgid "Released"
+msgstr "Нет"
+
+#: apps/openhouse-overlay/ui.cpp:1055
+#, c-format
+msgid "Thumb contact: %s"
+msgstr "Касание большим пальцем: %s"
+
+#: apps/openhouse-overlay/ui.cpp:1058
+msgid "The grip threshold must exceed the open threshold for every finger."
+msgstr "Для каждого пальца порог хвата должен быть выше порога открытия."
+
+#: apps/openhouse-overlay/ui.cpp:1060
+msgid "Saving finger calibration"
+msgstr "Сохранение калибровки пальцев"
+
+#: apps/openhouse-overlay/ui.cpp:1073
+msgid "Reset"
+msgstr "Сбросить"
 
 #: apps/openhouse-overlay/ui.cpp:911
 msgid "Channel change cancelled: station or live session changed"
@@ -1570,3 +1694,209 @@ msgstr "Пол оценочный: откалибруйте пол для точ
 
 #~ msgid "Dark"
 #~ msgstr "Нет сигнала"
+
+#: apps/openhouse-overlay/ui.cpp:1045
+msgid "Hand pose"
+msgstr "Поза кисти"
+
+#: apps/openhouse-overlay/ui.cpp:1097
+msgid "Waiting for hand pose"
+msgstr "Ожидание позы кисти"
+
+#: apps/openhouse-overlay/ui.cpp:1192
+msgid "Measure only this finger"
+msgstr "Замер только этого пальца"
+
+#: apps/openhouse-overlay/ui.cpp:1197
+#, c-format
+msgid "Bend only the selected finger comfortably (%s). Keep the others open."
+msgstr "Согните только выбранный палец (%s) до комфортного положения. Остальные держите открытыми."
+
+#: apps/openhouse-overlay/ui.cpp:1209
+#, c-format
+msgid "Other finger (%s): %d%%"
+msgstr "Соседний палец (%s): %d%%"
+
+#: apps/openhouse-overlay/ui.cpp:987
+msgid "Release the trigger and retry this step."
+msgstr "Отпустите курок и повторите замер."
+
+#: apps/openhouse-overlay/ui.cpp:1042
+msgid "Unsteady signal. Hold the pose and retry this step."
+msgstr "Нестабильный сигнал. Удерживайте положение кисти и повторите замер."
+
+#: apps/openhouse-overlay/ui.cpp:1058
+msgid "No repeatable finger overlap was measured."
+msgstr "Повторяемого влияния между пальцами не обнаружено."
+
+#: apps/openhouse-overlay/ui.cpp:1245
+msgid "Relax and open all four fingers."
+msgstr "Расслабьте и раскройте все четыре пальца."
+
+#: apps/openhouse-overlay/ui.cpp:1249
+msgid "Moderate bend"
+msgstr "Согните палец наполовину"
+
+#: apps/openhouse-overlay/ui.cpp:1249
+msgid "Firm bend"
+msgstr "Согните палец как при обычном хвате"
+
+#: apps/openhouse-overlay/ui.cpp:1252
+msgid "Bend all four fingers halfway together."
+msgstr "Одновременно согните все четыре пальца наполовину."
+
+#: apps/openhouse-overlay/ui.cpp:1254
+msgid "Grip the controller naturally with all four fingers."
+msgstr "Возьмите контроллер обычным хватом всеми четырьмя пальцами."
+
+#: apps/openhouse-overlay/ui.cpp:1256
+msgid "Keep the trigger released."
+msgstr "Не нажимайте курок."
+
+#: apps/openhouse-overlay/ui.cpp:1384
+msgid "Preview without separation"
+msgstr "Предпросмотр без разделения"
+
+#: apps/openhouse-overlay/ui.cpp:1385
+msgid "Compare isolated bends and a natural grip with and without separation before saving."
+msgstr "Перед сохранением сравните отдельные сгибы и обычный хват с разделением и без него."
+
+#: apps/openhouse-overlay/ui.cpp:1386
+msgid "Reset separation only"
+msgstr "Сбросить только разделение"
+
+#: apps/openhouse-overlay/ui.cpp:1051
+msgid "Both fingers need to move. Bend the first farther than the second and retry."
+msgstr "Согните оба пальца. Первый согните сильнее второго и повторите замер."
+
+#: apps/openhouse-overlay/ui.cpp:1090
+msgid "No separation passed the combined bends."
+msgstr "Ни одна поправка не прошла проверку совместного сгиба."
+
+#: apps/openhouse-overlay/ui.cpp:1278
+msgid "Check combined bend"
+msgstr "Проверка совместного сгиба"
+
+#: apps/openhouse-overlay/ui.cpp:1279
+#, c-format
+msgid "Bend %s more strongly and %s a little at the same time. Keep the others open."
+msgstr "Согните одновременно два пальца: сильнее — %s, немного — %s. Остальные держите открытыми."
+
+#: apps/openhouse-overlay/ui.cpp:1316
+msgid "Skip this direction"
+msgstr "Пропустить эту поправку"
+
+#: apps/openhouse-overlay/ui.cpp:926
+msgid "Sensor calibration"
+msgstr "Калибровка сенсоров"
+
+#: apps/openhouse-overlay/ui.cpp:1348
+msgid "Guided calibration"
+msgstr "Пошаговая калибровка"
+
+#: apps/openhouse-overlay/ui.cpp:986
+msgid "Calibration paused while the window was hidden. Repeat this step when ready."
+msgstr "Окно было скрыто. Повторите текущий замер, когда будете готовы."
+
+#: apps/openhouse-overlay/ui.cpp:991
+msgid "Could not confirm an open hand. Release the trigger and resume this finger."
+msgstr "Не удалось подтвердить, что кисть раскрыта. Отпустите курок и продолжите замеры этого пальца."
+
+#: apps/openhouse-overlay/ui.cpp:1349
+#, c-format
+msgid "Measurements accepted: %d/%d"
+msgstr "Принято замеров: %d/%d"
+
+#: apps/openhouse-overlay/ui.cpp:1358
+#, c-format
+msgid "Finger %d/4: %s"
+msgstr "Палец %d из 4 · %s"
+
+#: apps/openhouse-overlay/ui.cpp:1359
+#, c-format
+msgid "Round %d/2"
+msgstr "Круг %d/2"
+
+#: apps/openhouse-overlay/ui.cpp:1375
+msgid "Waiting for the finger to open"
+msgstr "Ожидание разгибания пальца"
+
+#: apps/openhouse-overlay/ui.cpp:1397
+msgid "Stop measurement"
+msgstr "Остановить замер"
+
+#: apps/openhouse-overlay/ui.cpp:1398
+msgid "Measurement stopped. Start again when ready."
+msgstr "Замер остановлен. Продолжите, когда будете готовы."
+
+#: apps/openhouse-overlay/ui.cpp:1403
+msgid "Exit guided calibration"
+msgstr "Выйти из пошаговой калибровки"
+
+#: apps/openhouse-overlay/ui.cpp:1411
+msgid "Waiting for the requested pose"
+msgstr "Ожидание указанного положения"
+
+#: apps/openhouse-overlay/ui.cpp:1414
+msgid "Pose detected. Hold still."
+msgstr "Положение распознано. Не двигайтесь."
+
+#: apps/openhouse-overlay/ui.cpp:1417
+msgid "Recording. Keep holding the pose."
+msgstr "Идёт запись. Удерживайте положение."
+
+#: apps/openhouse-overlay/ui.cpp:1443
+msgid "Restart this finger"
+msgstr "Перемерить этот палец"
+
+#: apps/openhouse-overlay/ui.cpp:1449
+msgid "Repeat the halfway bend"
+msgstr "Повторить полусгиб"
+
+#: apps/openhouse-overlay/ui.cpp:1408
+msgid "Signal lost. Waiting for fresh input."
+msgstr "Сигнал пропал. Ожидание свежих данных."
+
+#: apps/openhouse-overlay/ui.cpp:1409
+msgid "Window was hidden. Waiting for a stable pose."
+msgstr "Окно было скрыто. Ожидание устойчивого положения."
+
+#: apps/openhouse-overlay/ui.cpp:1410
+msgid "Trigger pressed. Release it to resume."
+msgstr "Курок нажат. Отпустите его, чтобы продолжить."
+
+#: apps/openhouse-overlay/ui.cpp:1411
+msgid "Pose changed. Hold the requested pose to retry."
+msgstr "Положение изменилось. Снова примите указанное положение и удерживайте его."
+
+#: apps/openhouse-overlay/ui.cpp:1412
+msgid "Hand moved. Hold still to retry."
+msgstr "Кисть двигалась. Не двигайтесь, чтобы продолжить замер."
+
+#: apps/openhouse-overlay/ui.cpp:1432
+msgid "Target out of reach. Repeat the previous measurement."
+msgstr "Целевой диапазон недостижим. Повторите предыдущий замер."
+
+#: apps/openhouse-overlay/ui.cpp:1438
+msgid "Signal"
+msgstr "Сигнал"
+
+#: apps/openhouse-overlay/ui.cpp:1439
+msgid "Target"
+msgstr "Цель"
+
+#: apps/openhouse-overlay/ui.cpp:1664
+msgid "Separation settings apply only to this controller."
+msgstr "Разделение настраивается отдельно для каждого контроллера."
+
+msgid "Separation is not configured for this controller yet."
+msgstr "Для этого контроллера разделение ещё не настроено."
+
+#: apps/openhouse-overlay/ui.cpp:1489
+#, c-format
+msgid "Relax and open this finger: %s"
+msgstr "Расслабьте и разогните палец: %s"
+
+#: apps/openhouse-overlay/ui.cpp:1533
+msgid "Resume guided calibration"
+msgstr "Продолжить калибровку"

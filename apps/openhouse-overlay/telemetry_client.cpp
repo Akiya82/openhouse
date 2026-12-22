@@ -1,7 +1,10 @@
 #include "telemetry_client.hpp"
 
+#include "common/index_finger_profile_json.hpp"
 #include "common/tracker_names.hpp"
 
+#include <algorithm>
+#include <cmath>
 #include <nlohmann/json.hpp>
 
 namespace openhouse::viewer {
@@ -13,6 +16,63 @@ std::array<double, N> Array(const json& j, std::array<double, N> fallback) {
   if (!j.is_array() || j.size() != N) return fallback;
   for (size_t i = 0; i < N; ++i) fallback[i] = j[i].get<double>();
   return fallback;
+}
+bool FingerByte(const json& value) {
+  return value.is_number_integer() && value >= 0 && value <= 255;
+}
+
+std::optional<std::array<double, 4>> ReadHandRotation(const json& hand, const char* field) {
+  const auto q = hand.find(field);
+  if (q == hand.end() || !q->is_array() || q->size() != 4 ||
+      !std::all_of(q->begin(), q->end(), [](const json& v) { return v.is_number(); })) return std::nullopt;
+  return q->get<std::array<double, 4>>();
+}
+
+IndexFingers ParseIndexFingers(const json& j) {
+  IndexFingers fingers;
+  if (const auto sample = j.find("sample"); sample != j.end() && sample->is_object()) {
+    const auto id = sample->find("id");
+    const auto raw = sample->find("raw");
+    const auto thumb = sample->find("thumbTouch");
+    const auto trigger = sample->find("triggerPressed");
+    if (id != sample->end() && id->is_number_unsigned() && raw != sample->end() &&
+        raw->is_array() && raw->size() == 4 && thumb != sample->end() && thumb->is_boolean()) {
+      if (std::all_of(raw->begin(), raw->end(), FingerByte))
+        fingers.sample = IndexFingers::Sample{id->get<uint64_t>(), raw->get<std::array<int, 4>>(), thumb->get<bool>(),
+                                               trigger != sample->end() && trigger->is_boolean() && trigger->get<bool>()};
+    }
+  }
+  if (const auto calibration = j.find("calibration"); calibration != j.end() && !calibration->is_null())
+    fingers.calibration = lh::ParseIndexFingerProfile(*calibration);
+  if (const auto separation = j.find("separation"); separation != j.end()) {
+    if (const auto correction = lh::ParseIndexFingerSeparation(*separation)) {
+      if (!fingers.calibration) fingers.calibration.emplace();
+      fingers.calibration->separation = correction;
+    }
+  }
+  if (const auto hand = j.find("handJoints"); hand != j.end() && hand->is_array() && hand->size() == 25) {
+    IndexFingers::HandJoints points{};
+    size_t i = 0;
+    for (const auto& joint : *hand) {
+      if (!joint.is_array() || joint.size() != 3) return fingers;
+      for (size_t axis = 0; axis < 3; ++axis) {
+        if (!joint[axis].is_number()) return fingers;
+        const double value = joint[axis].get<double>();
+        if (!std::isfinite(value) || std::abs(value) > 1.0) return fingers;
+        points[i][axis] = float(value);
+      }
+      ++i;
+    }
+    fingers.handJoints = points;
+    fingers.handOrientation = ReadHandRotation(j, "handOrientation");
+    const auto index = j.find("handDeviceIndex");
+    if (const auto root = ReadHandRotation(j, "handRootRotation");
+        root && index != j.end() && index->is_number_unsigned() && *index <= UINT32_MAX) {
+      fingers.handDeviceIndex = index->get<uint32_t>();
+      fingers.handRootRotation = *root;
+    }
+  }
+  return fingers;
 }
 }  // namespace
 
@@ -133,6 +193,8 @@ void TelemetryClient::Handle(const std::string& line) {
       x.holdLeft = d.value("holdLeft", 0.0);
       x.charging = d.value("charging", false);
       x.valid = d.value("valid", false);
+      if (const auto fingers = d.find("indexFingers"); fingers != d.end() && fingers->is_object())
+        x.indexFingers = ParseIndexFingers(*fingers);
       if (const auto b = d.find("battery"); b != d.end() && b->is_number()) x.battery = b->get<int>();
       x.p = Array<3>(d.value("p", json()), x.p);
       x.v = Array<3>(d.value("v", json()), x.v);

@@ -107,12 +107,19 @@ std::array<Eigen::Isometry3f, 26> Globals(const Bones& out) {
 }
 
 // Recomputes the aux (fingertip summary) bones from the finger chains.
-void FixAux(Bones& out) {
+void FixAux(Bones& out, HandJointPositions* joints = nullptr) {
   const auto global = Globals(out);
   for (int f = 0; f < 5; ++f) {
     const auto tip = global[f == 0 ? 5 : 10 + (f - 1) * 5];
     SetQ(out[26 + f], Eigen::Quaternionf(tip.rotation()));
     for (int k = 0; k < 3; ++k) out[26 + f].position.v[k] = tip.translation()[k];
+  }
+  if (joints) {
+    const Eigen::Isometry3f fromModel = global[0].inverse();
+    for (size_t i = 0; i < joints->size(); ++i) {
+      const Eigen::Vector3f p = fromModel * global[i + 1].translation();
+      (*joints)[i] = {p.x(), p.y(), p.z()};
+    }
   }
 }
 
@@ -285,7 +292,7 @@ int HandSkeleton::ThumbState(const ControllerInput& in) const {
   return 1;
 }
 
-void HandSkeleton::Update(const ControllerInput& in, double seconds) {
+void HandSkeleton::Update(const ControllerInput& in, double seconds, bool fingersCalibrated) {
   if (glove_.empty()) return;
   const float dt = std::isfinite(seconds) ? float(std::clamp(seconds, 0.0, 0.25)) : 0.f;
   State& s = state_;
@@ -364,7 +371,7 @@ void HandSkeleton::Update(const ControllerInput& in, double seconds) {
     s.fade = 0;
   }
   s.fade = std::min(1.f, s.fade + dt / 0.2f);
-  UpdateExperimental(fingers, force, dt);
+  UpdateExperimental(fingers, force, dt, fingersCalibrated);
 }
 
 // The splay axes from the open glove pose: for each finger the palm's normal, square to the
@@ -392,16 +399,17 @@ void HandSkeleton::BuildRig() {
   rigOk_ = true;
 }
 
-void HandSkeleton::UpdateExperimental(const float fingers[4], float force, float dt) {
+void HandSkeleton::UpdateExperimental(const float fingers[4], float force, float dt, bool fingersCalibrated) {
   State& s = state_;
-  // Curls: the sensors rarely reach 0 or 1 exactly, so the ends are widened a little; then a
-  // one-euro filter: heavy smoothing while a finger is still (the sensors are noisy near the
+  // Widen the sensor range by default; an explicit calibration already defines its endpoints.
+  // The one-euro filter applies heavy smoothing while a finger is still (the sensors are noisy near the
   // grip), light while it moves, so a fast curl isn't late.
   constexpr float kMinCutoff = 1.6f, kBeta = 2.5f, kSpeedCutoff = 2.f;
   auto alpha = [](float cutoff, float dt) { const float r = 2 * 3.14159265f * cutoff * dt; return r / (r + 1); };
   float c[4];
   for (int f = 0; f < 4; ++f) {
-    const float x = std::clamp((fingers[f] - 0.04f) / (0.93f - 0.04f), 0.f, 1.f);
+    const float x = fingersCalibrated ? fingers[f]
+                                     : std::clamp((fingers[f] - 0.04f) / (0.93f - 0.04f), 0.f, 1.f);
     if (!s.exInit) { s.exCurl[f] = x; s.exSpeed[f] = 0; }
     else if (dt > 0) {
       const float speed = (x - s.exCurl[f]) / dt;
@@ -500,7 +508,7 @@ Bones HandSkeleton::Rest(const State& s) const {
   return Lerp(Lerp(hand_[0], hand_[8], s.restUp), hand_[9], s.restSide);
 }
 
-Bones HandSkeleton::Current(bool withController) const {
+Bones HandSkeleton::Current(bool withController, HandJointPositions* joints) const {
   if (glove_.empty()) return {};
   const State& s = state_;
   Bones out;
@@ -544,7 +552,7 @@ Bones HandSkeleton::Current(bool withController) const {
     for (int f = 0; f < 4; ++f) Blend(out, glove_[1], f == 0 ? s.indexClose : s.fist[f], Mask(kIndex + f));
     Blend(out, ThumbPose(s, true), 1, kThumb);
   }
-  FixAux(out);
+  FixAux(out, joints);
   return out;
 }
 

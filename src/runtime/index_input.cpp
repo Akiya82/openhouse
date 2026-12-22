@@ -16,7 +16,7 @@ bool SameInput(const ControllerInput& a, const ControllerInput& b) {
 }
 }  // namespace
 
-bool ControllerInputDecoder::Apply(const InputReport& r, double hostTime) {
+bool ControllerInputDecoder::Apply(const InputReport& r, double hostTime, uint64_t sequence, double receiptTime) {
   if (type_ == ControllerType::Mapped) {
     // The whole record, every report: its bits are named by the device's input profile
     // (the driver reads it). Anything else such a device sends is not ours to read.
@@ -69,6 +69,8 @@ bool ControllerInputDecoder::Apply(const InputReport& r, double hostTime) {
   }
   if (!s.trackpadTouch) s.trackpadX = s.trackpadY = 0;
   if (r.hasExtended && r.extended[0] == 0xa1) {
+    s.fingerSampleId = sequence;
+    s.fingerSampleTime = receiptTime;
     const uint8_t touch = r.extended[1];
     s.triggerTouch = touch & 0x01;
     s.systemTouch = touch & 0x08;

@@ -620,6 +620,7 @@ class SessionImpl final : public Session, public InputSinkBase {
   bool lh2Placed_ = false;    // a 2.0 station in the room in use (UpdateMixedRoom)
   double lastScout_ = -1e300;
   std::deque<SessionEvent> events_;
+  uint64_t inputSequence_ = 0;
   mutable double now_ = 0;  // latest host time seen (live: steady clock)
   double lastSave_ = 0;
   std::atomic<bool> running_{false}, finished_{false}, stop_{false};
@@ -1095,6 +1096,7 @@ void SessionImpl::OnDeviceDetached(const DeviceId& id) {
   auto found = devices_.find(id);
   if (found == devices_.end()) return;
   found->second.attached = false;
+  if (found->second.input) found->second.input->ClearFingerSample();
   if (mixedActive_) found->second.lightMode = -1;  // a device starts in LH1 mode: choose again
   Emit(SessionEventType::DeviceDisconnected, id, id + " disconnected");
 }
@@ -1418,7 +1420,7 @@ void SessionImpl::OnInput(const DeviceId& id, const InputReport& report) {
   auto found = devices_.find(id);
   if (found == devices_.end() || !found->second.input) return;  // no input decoder for this device
   auto& d = found->second;
-  d.input->Apply(report, d.haveClock ? HostTime(d, report.time) : now_);
+  d.input->Apply(report, d.haveClock ? HostTime(d, report.time) : now_, ++inputSequence_, now_);
 }
 
 void SessionImpl::OnBattery(const DeviceId& id, const BatteryReport& b) {

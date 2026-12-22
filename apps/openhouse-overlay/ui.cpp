@@ -1,5 +1,6 @@
 #include <filesystem>
 #include "common/i18n.hpp"
+#include "common/index_finger_profile_json.hpp"
 #include "common/ui_language.hpp"
 #include "ui.hpp"
 #include "driver_check.hpp"
@@ -11,6 +12,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cfloat>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -35,6 +37,37 @@ using viewer::Device;
 using viewer::Dongle;
 using viewer::State;
 using viewer::Receiver;
+using viewer::IndexFingers;
+using viewer::IndexFingerThresholds;
+
+lh::IndexFingerSignals FingerResponse(const std::array<int, 4>& raw, const lh::IndexFingerProfile& profile) {
+  lh::IndexFingerSignals samples{};
+  for (size_t i = 0; i < samples.size(); ++i) samples[i] = raw[i] / 255.0;
+  return lh::ApplyIndexFingerProfile(samples, profile);
+}
+
+constexpr int kFirstIsolatedHold = 1;
+constexpr int kFirstCombinedHold = int(lh::kIndexFingerSeparationHoldCount) - 2;
+constexpr int kHoldsPerFinger = 4;
+constexpr std::array<int, kHoldsPerFinger> kIsolationSlots{0, 2, 1, 3};
+
+bool IsIsolatedHold(int step) {
+  return step >= kFirstIsolatedHold && step < kFirstCombinedHold;
+}
+
+int IsolatedFinger(int step) { return (step - kFirstIsolatedHold) / kHoldsPerFinger; }
+int IsolatedHoldNumber(int step) { return (step - kFirstIsolatedHold) % kHoldsPerFinger; }
+
+lh::IndexFingerSignalRange FingerReleaseRange(const lh::IndexFingerHold& baseline, int finger) {
+  const int margin = std::max(8, 3 * baseline.noise[finger]);
+  return {std::max(0, baseline.center[finger] - margin), std::min(255, baseline.center[finger] + margin)};
+}
+
+bool ValidFingerThresholds(const IndexFingerThresholds& thresholds) {
+  return std::all_of(thresholds.begin(), thresholds.end(), [](const auto& range) {
+    return range[0] >= 0 && range[0] < range[1] && range[1] <= 255;
+  });
+}
 
 // Windows and Linux share the host monotonic clock with the live driver.
 double HostClockSeconds() {
@@ -223,6 +256,10 @@ Ui::Ui(int port) : client_(port) {
     if (p == "estimation-setup-waiting") setupStep_ = 1, setupMode_ = 0, setupOpen_ = true, setupWaitFrom_ = 1;
     page_ = p.rfind("estimation", 0) == 0 ? Page::Estimation : p == "devices" ? Page::Devices : p == "bases" ? Page::Bases : p == "dongles" ? Page::Dongles : p == "map" ? Page::Map
           : p == "settings" ? Page::Settings : p == "debug" ? Page::Debug : p == "about" ? Page::About : Page::Overview;
+    if (p == "finger-calibration" && std::getenv("OPENHOUSE_OVERLAY_SNAPSHOT")) {
+      page_ = Page::Devices;
+      snapshotFingerCalibration_ = true;
+    }
   }
 }
 
@@ -278,12 +315,25 @@ void Ui::Poll(double now) {
   CheckBaseWaking(client_.Current());
   CheckUsbFailsafe(client_.Current());
   for (const auto& r : client_.TakeReplies()) {
+    if (fingers_.pending && r.id == fingers_.pending) {
+      fingers_.pending = 0;
+      if (r.ok) {
+        Toast(TR("Finger calibration saved"));
+        fingers_.closePopup = true;
+      } else {
+        fingers_.error = r.error.empty() ? TR("Could not save finger calibration") :
+            lh::i18n::Fmt(TR("Could not save finger calibration: %s"), r.error.c_str());
+      }
+      continue;
+    }
     const auto it = pending_.find(r.id);
     const std::string what = it == pending_.end() ? "command" : it->second;
     if (it != pending_.end()) pending_.erase(it);
     if (r.ok) Toast(what);
     else Toast(r.error.empty() ? lh::i18n::Fmt(TR("%s failed"), what.c_str()) : lh::i18n::Fmt(TR("%s failed: %s"), what.c_str(), r.error.c_str()), true);
   }
+  PollFingerCalibration();
+  PollFingerPreview();
   if (inVR_) {
     // The covered body's height, measured standing: the worn headset's eye height, upright and still. The driver
     // publishes bodyHeightMeasuredCm, so an older one (which would refuse it) is never sent it.
@@ -332,6 +382,7 @@ void Ui::Draw(float width, float height) {
   StatusBar();
   ReportPopup();
   NoticePopups();
+  FingerCalibrationPopup(width, height);
   ImGui::End();
 }
 
@@ -776,6 +827,16 @@ void Ui::Devices() {
   ImGui::EndChild();
   ImGui::SameLine();
   ImGui::BeginChild("device", ImVec2(0, 0), ImGuiChildFlags_Borders);
+  if (snapshotFingerCalibration_ && client_.FreshState(HostClockSeconds())) {
+    const auto live = std::find_if(s.devices.begin(), s.devices.end(), [](const Device& device) {
+      return device.connected && device.enabled && device.indexFingers && device.indexFingers->sample;
+    });
+    if (live != s.devices.end()) {
+      selectedDevice_ = live->serial;
+      OpenFingerCalibration(*live);
+      snapshotFingerCalibration_ = false;
+    }
+  }
   const Device* d = nullptr;
   for (const auto& x : s.devices) if (x.serial == selectedDevice_) d = &x;
   if (!d) { ImGui::TextDisabled(TR("No device selected")); ImGui::EndChild(); return; }
@@ -867,6 +928,7 @@ void Ui::Devices() {
     Tip(TR("Off: it's lost when covered"));
     ImGui::EndDisabled();
   }
+  if (d->indexFingers && BigButton(TR("Sensor calibration"))) OpenFingerCalibration(*d);
   ImGui::SeparatorText(TR("Light"));
   if (d->coverage.empty()) ImGui::TextDisabled(TR("None"));
   for (const auto& c : d->coverage) {
@@ -878,6 +940,867 @@ void Ui::Devices() {
     ImGui::TextUnformatted(used ? BaseName(s, c.base).c_str() : lh::i18n::Fmt(TR("%s (unused)"), BaseName(s, c.base).c_str()).c_str());
   }
   ImGui::EndChild();
+}
+
+const Device* Ui::FingerCalibrationDevice() const {
+  if (fingers_.serial.empty() || fingers_.connection != client_.ConnectionGeneration() ||
+      !client_.FreshState(HostClockSeconds())) return nullptr;
+  for (const auto& device : client_.Current().devices)
+    if (device.serial == fingers_.serial && device.indexFingers && device.connected && device.enabled)
+      return &device;
+  return nullptr;
+}
+
+void Ui::OpenFingerCalibration(const Device& device) {
+  fingers_ = {};
+  fingers_.serial = device.serial;
+  fingers_.name = DeviceName(device);
+  fingers_.connection = client_.ConnectionGeneration();
+  fingers_.profile = device.indexFingers->calibration.value_or(lh::IndexFingerProfile{});
+  fingers_.originalProfile = fingers_.profile;
+  fingers_.openPopup = true;
+}
+
+void Ui::PollFingerCalibration() {
+  if (fingers_.serial.empty()) return;
+  if (fingers_.closePopup) {
+    if (fingers_.watchingHand) SetFingerHandWatch(false);
+    return;
+  }
+  if (fingers_.pending && (!client_.Connected() || fingers_.connection != client_.ConnectionGeneration() ||
+                          now_ >= fingers_.replyDeadline)) {
+    fingers_.pending = 0;
+    fingers_.error = TR("Save could not be confirmed");
+  }
+  const auto* device = FingerCalibrationDevice();
+  if (device && now_ >= fingers_.watchAgainAt) SetFingerHandWatch(true);
+  if (!device && fingers_.watchingHand) SetFingerHandWatch(false);
+  const auto* live = device && device->indexFingers->sample ? &*device->indexFingers->sample : nullptr;
+  while (!fingers_.history.empty() && now_ - fingers_.history.front().time > 5.0)
+    fingers_.history.pop_front();
+  if (!live) fingers_.historyBreak = true;
+  if (live && live->id != fingers_.historySample) {
+    if (fingers_.history.size() >= 256) fingers_.history.pop_front();
+    const bool gap = fingers_.history.empty() || now_ - fingers_.history.back().time > 0.35;
+    fingers_.history.push_back({now_, live->raw, fingers_.historyBreak || gap});
+    fingers_.historySample = live->id;
+    fingers_.historyBreak = false;
+  }
+
+  using Interruption = lh::IndexFingerPoseInterruption;
+  const bool hidden = now_ - fingers_.wizardLastDraw > 0.6;
+  if (fingers_.waitingForRelease) {
+    if (hidden || !live || live->triggerPressed) {
+      fingers_.releaseInterruption = hidden ? Interruption::WindowHidden :
+          !live ? Interruption::SignalLost : Interruption::TriggerPressed;
+      fingers_.releaseSamples = 0;
+      if (live) fingers_.lastSample = live->id;
+      return;
+    }
+    if (live->id == fingers_.lastSample) {
+      if (now_ - fingers_.releaseLastSampleAt > 0.25) {
+        fingers_.releaseSamples = 0;
+        if (fingers_.releaseInterruption == Interruption::None)
+          fingers_.releaseInterruption = Interruption::SignalLost;
+      }
+      return;
+    }
+    fingers_.lastSample = live->id;
+    if (now_ - fingers_.releaseLastSampleAt > 0.25) fingers_.releaseSamples = 0;
+    fingers_.releaseLastSampleAt = now_;
+    const int finger = fingers_.releaseFinger;
+    const auto range = FingerReleaseRange(fingers_.separationCapture.front(), finger);
+    if (live->raw[finger] < range.low || live->raw[finger] > range.high) {
+      fingers_.releaseSamples = 0;
+      return;
+    }
+    if (fingers_.releaseSamples++ == 0) fingers_.releaseSince = now_;
+    if (fingers_.releaseSamples >= 2 && now_ - fingers_.releaseSince >= 0.3)
+      BeginFingerSeparationHold();
+    return;
+  }
+
+  if (fingers_.endpoint < 0) return;
+  if (fingers_.endpoint == 2) {
+    if (hidden || !live) {
+      fingers_.poseGate.Suspend(hidden ? Interruption::WindowHidden : Interruption::SignalLost);
+      fingers_.poseStatus = lh::IndexFingerPoseStatus::WaitingForPose;
+      return;
+    }
+    fingers_.lastSample = live->id;
+    fingers_.poseStatus = fingers_.poseGate.Update(fingers_.poseRequest, live->raw, live->id, now_, live->triggerPressed);
+    if (fingers_.poseStatus == lh::IndexFingerPoseStatus::Complete)
+      CompleteFingerSeparationHold(fingers_.poseGate.Hold());
+    return;
+  }
+  if (!live) {
+    StopFingerSeparationHold(TR("Measurement interrupted. Wait for live input and try again."));
+    return;
+  }
+
+  const bool fresh = live->id != fingers_.lastSample;
+  fingers_.lastSample = live->id;
+  if (now_ >= fingers_.measureFrom && now_ < fingers_.measureUntil && fresh)
+    fingers_.samples.push_back(live->raw);
+  if (now_ < fingers_.measureUntil) return;
+  if (fingers_.samples.size() < 3) {
+    fingers_.error = TR("Too few finger samples. Hold the pose and try again.");
+  } else {
+    auto measured = fingers_.profile.thresholds;
+    const auto median = fingers_.samples.begin() + static_cast<std::ptrdiff_t>(fingers_.samples.size() / 2);
+    const auto measure = [&](size_t i) {
+      std::nth_element(fingers_.samples.begin(), median, fingers_.samples.end(),
+                       [i](const auto& a, const auto& b) { return a[i] < b[i]; });
+      return (*median)[i];
+    };
+    const int selected = fingers_.measureFinger;
+    if (selected < 0) {
+      for (size_t i = 0; i < measured.size(); ++i) measured[i][fingers_.endpoint] = measure(i);
+    } else {
+      measured[selected][1] = measure(selected);
+      // Compare adjacent fingers in pairs: index/middle and ring/pinky.
+      constexpr int partner[] = {1, 0, 3, 2};
+      fingers_.partnerFinger = partner[selected];
+      fingers_.partnerRaw = measure(fingers_.partnerFinger);
+    }
+    if (ValidFingerThresholds(measured)) {
+      if (fingers_.profile.thresholds != measured) {
+        fingers_.profile.separation.reset();
+        fingers_.bypassSeparation = false;
+      }
+      fingers_.profile.thresholds = measured;
+    }
+    else fingers_.error = TR("Measured thresholds overlap. Adjust the ranges or measure again.");
+  }
+  fingers_.endpoint = -1;
+  fingers_.samples.clear();
+}
+
+lh::IndexFingerProfile Ui::EffectiveFingerProfile() const {
+  auto profile = fingers_.profile;
+  if (fingers_.bypassSeparation || fingers_.separationStep >= 0) profile.separation.reset();
+  return profile;
+}
+
+lh::IndexFingerPoseRequest Ui::FingerPoseRequest() const {
+  using Kind = lh::IndexFingerPoseKind;
+  lh::IndexFingerPoseRequest request;
+  request.thresholds = fingers_.profile.thresholds;
+  const int step = fingers_.separationStep;
+  if (step == 0) {
+    request.kind = Kind::Open;
+    return request;
+  }
+
+  const auto& capture = fingers_.separationCapture;
+  request.baseline = capture.front();
+  if (fingers_.separationDirection >= 0) {
+    request.kind = Kind::Directed;
+    request.source = fingers_.separationDirection / 4;
+    request.target = fingers_.separationDirection % 4;
+  } else if (IsIsolatedHold(step)) {
+    const int hold = IsolatedHoldNumber(step);
+    request.source = IsolatedFinger(step);
+    request.kind = hold % 2 == 0 ? Kind::Moderate : Kind::Firm;
+    const int first = kFirstIsolatedHold + request.source * kHoldsPerFinger;
+    if (request.kind == Kind::Firm) {
+      // The chronological pair's moderate hold occupies slot 0 or 1 for this finger.
+      const auto& moderate = capture[first + hold / 2];
+      request.moderate = hold == 3 && capture[first].center[request.source] > moderate.center[request.source]
+          ? capture[first] : moderate;
+    } else if (hold == 2) {
+      request.firm = capture[first + 2];
+    }
+  } else {
+    request.kind = step == kFirstCombinedHold ? Kind::Joint : Kind::Grip;
+    if (request.kind == Kind::Grip) request.joint = capture[kFirstCombinedHold];
+  }
+  return request;
+}
+
+void Ui::BeginFingerSeparationHold() {
+  const auto interruption = fingers_.releaseInterruption;
+  fingers_.waitingForRelease = false;
+  fingers_.releaseFinger = -1;
+  fingers_.releaseInterruption = lh::IndexFingerPoseInterruption::None;
+  fingers_.endpoint = 2;
+  fingers_.poseGate = {};
+  if (interruption != lh::IndexFingerPoseInterruption::None)
+    fingers_.poseGate.Suspend(interruption);
+  fingers_.poseRequest = FingerPoseRequest();
+  fingers_.poseStatus = lh::IndexFingerPoseStatus::WaitingForPose;
+  fingers_.error.clear();
+}
+
+void Ui::StartFingerSeparationStep(int releaseFinger) {
+  if (releaseFinger < 0) {
+    BeginFingerSeparationHold();
+    return;
+  }
+  fingers_.endpoint = -1;
+  fingers_.waitingForRelease = true;
+  fingers_.releaseFinger = releaseFinger;
+  fingers_.releaseInterruption = lh::IndexFingerPoseInterruption::None;
+  fingers_.releaseSamples = 0;
+  fingers_.releaseLastSampleAt = now_;
+  fingers_.error.clear();
+}
+
+void Ui::StopFingerSeparationHold(const char* feedback) {
+  if (fingers_.endpoint == 2 && IsIsolatedHold(fingers_.separationStep))
+    fingers_.releaseFinger = IsolatedFinger(fingers_.separationStep);
+  fingers_.waitingForRelease = false;
+  fingers_.releaseInterruption = lh::IndexFingerPoseInterruption::None;
+  fingers_.endpoint = -1;
+  fingers_.poseGate = {};
+  fingers_.poseStatus = lh::IndexFingerPoseStatus::WaitingForPose;
+  fingers_.samples.clear();
+  fingers_.error = feedback;
+}
+
+void Ui::CompleteFingerSeparationHold(const lh::IndexFingerHold& hold) {
+  fingers_.endpoint = -1;
+  if (fingers_.separationDirection >= 0) {
+    const int source = fingers_.separationDirection / 4;
+    const int recipient = fingers_.separationDirection % 4;
+    double& gain = fingers_.separationCandidate[recipient][source];
+    const auto check = lh::CheckIndexFingerSeparation(hold, fingers_.profile.thresholds, recipient, source, gain);
+    if (check == lh::IndexFingerSeparationCheck::Retry) {
+      StartFingerSeparationStep(recipient);
+      fingers_.error = TR("Both fingers need to move. Bend the first farther than the second and retry.");
+      return;
+    }
+    if (check == lh::IndexFingerSeparationCheck::Disable) gain = 0;
+    NextFingerSeparationCheck(true, recipient);
+    return;
+  }
+  auto& capture = fingers_.separationCapture;
+  const int step = fingers_.separationStep++;
+  const int next = fingers_.separationStep;
+  const int slot = IsIsolatedHold(step)
+      ? kFirstIsolatedHold + IsolatedFinger(step) * kHoldsPerFinger + kIsolationSlots[IsolatedHoldNumber(step)]
+      : step;
+  capture[slot] = hold;
+  if (IsIsolatedHold(next)) {
+    fingers_.selected = IsolatedFinger(next);
+    StartFingerSeparationStep(IsIsolatedHold(step) ? IsolatedFinger(step) : -1);
+    return;
+  }
+  if (next != int(lh::kIndexFingerSeparationHoldCount)) {
+    StartFingerSeparationStep();
+    return;
+  }
+  fingers_.separationCandidate = lh::FitIndexFingerSeparation(capture, fingers_.profile.thresholds);
+  if (fingers_.separationCandidate == lh::IndexFingerSeparation{}) {
+    fingers_.separationStep = -1;
+    fingers_.error = TR("No repeatable finger overlap was measured.");
+    return;
+  }
+  NextFingerSeparationCheck(true, -1);
+}
+
+void Ui::NextFingerSeparationCheck(bool run, int releaseFinger) {
+  // Source-major order so the user can keep one finger in the lead across
+  // adjacent checks. Only supported directions need a second test.
+  while (++fingers_.separationDirection < 16) {
+    const int source = fingers_.separationDirection / 4;
+    const int recipient = fingers_.separationDirection % 4;
+    if (source != recipient && fingers_.separationCandidate[recipient][source] > 0) {
+      fingers_.selected = source;
+      fingers_.error.clear();
+      fingers_.releaseFinger = releaseFinger >= 0 ? releaseFinger : source;
+      if (run) StartFingerSeparationStep(fingers_.releaseFinger);
+      return;
+    }
+  }
+  fingers_.separationStep = -1;
+  fingers_.separationDirection = -1;
+  fingers_.bypassSeparation = false;
+  if (fingers_.separationCandidate == lh::IndexFingerSeparation{}) {
+    fingers_.profile.separation.reset();
+    fingers_.error = TR("No separation passed the combined bends.");
+    return;
+  }
+  fingers_.profile.separation = fingers_.separationCandidate;
+  fingers_.error.clear();
+}
+
+bool Ui::SendFingerPreview(const std::optional<lh::IndexFingerProfile>& calibration) {
+  if (!client_.Connected() || fingers_.connection != client_.ConnectionGeneration()) return false;
+  return client_.SendCommand(json{{"cmd", "previewIndexFingerCalibration"}, {"serial", fingers_.serial},
+                                  {"calibration", calibration ? lh::IndexFingerProfileJson(*calibration) : json(nullptr)}}.dump()) != 0;
+}
+
+void Ui::PollFingerPreview() {
+  // Poll continues while the dashboard is hidden, so the draft remains visible in VR.
+  if (fingers_.serial.empty() || fingers_.pending || fingers_.closePopup || now_ < fingers_.previewSendAt ||
+      fingers_.connection != client_.ConnectionGeneration() || !client_.Connected()) return;
+  std::optional<lh::IndexFingerProfile> desired;
+  const auto profile = EffectiveFingerProfile();
+  if (profile != fingers_.originalProfile && ValidFingerThresholds(profile.thresholds) &&
+      FingerCalibrationDevice()) desired = profile;
+  if (desired == fingers_.sentPreview && (!desired || now_ < fingers_.previewRenewAt)) return;
+
+  // Cap drag traffic at 25 updates per second and renew an unchanged draft before the lease ends.
+  fingers_.previewSendAt = now_ + 0.04;
+  if (SendFingerPreview(desired)) {
+    fingers_.sentPreview = desired;
+    fingers_.previewRenewAt = now_ + 0.3;
+  }
+}
+
+void Ui::SetFingerHandWatch(bool active) {
+  if (client_.Connected() && fingers_.connection == client_.ConnectionGeneration())
+    client_.SendCommand(json{{"cmd", "watchIndexFingerHand"}, {"serial", fingers_.serial}, {"active", active}}.dump());
+  fingers_.watchingHand = active;
+  fingers_.watchAgainAt = now_ + 0.3;
+}
+
+void Ui::CloseFingerCalibration() {
+  if (fingers_.watchingHand) SetFingerHandWatch(false);
+  if (fingers_.sentPreview && !fingers_.closePopup) SendFingerPreview(std::nullopt);
+  fingers_ = {};
+}
+
+static std::optional<viewer::FingerPreviewPose::HeadsetView> FingerHeadsetView(const IndexFingers& hand) {
+  const auto index = hand.handDeviceIndex.value_or(vr::k_unTrackedDeviceIndexInvalid);
+  if (index == vr::k_unTrackedDeviceIndex_Hmd || index >= vr::k_unMaxTrackedDeviceCount) return std::nullopt;
+  auto* system = vr::VRSystem();
+  if (!system || system->GetTrackedDeviceClass(index) != vr::TrackedDeviceClass_Controller) return std::nullopt;
+  std::array<vr::TrackedDevicePose_t, vr::k_unMaxTrackedDeviceCount> poses{};
+  system->GetDeviceToAbsoluteTrackingPose(vr::TrackingUniverseStanding, 0, poses.data(), index + 1);
+  const auto& hmd = poses[vr::k_unTrackedDeviceIndex_Hmd];
+  const auto& controller = poses[index];
+  if (!hmd.bDeviceIsConnected || !hmd.bPoseIsValid || !controller.bDeviceIsConnected || !controller.bPoseIsValid)
+    return std::nullopt;
+  const auto& h = hmd.mDeviceToAbsoluteTracking.m;
+  const auto& c = controller.mDeviceToAbsoluteTracking.m;
+  viewer::FingerPreviewPose::HeadsetView view{{}, hand.handRootRotation};
+  for (size_t row = 0; row < 3; ++row)
+    for (size_t col = 0; col < 3; ++col)
+      view.controllerInView[row][col] = h[0][row]*c[0][col] + h[1][row]*c[1][col] + h[2][row]*c[2][col];
+  return view;
+}
+
+void Ui::DrawFingerHand(const Device* device, bool live, float height) {
+  ImGui::TextUnformatted(TR("Hand pose"));
+  if (device && !device->valid) {
+    ImGui::SameLine();
+    ImGui::TextDisabled("%s", DeviceStateText(*device));
+  }
+  const ImVec2 panel = ImGui::GetCursorScreenPos();
+  const ImVec2 size(ImGui::GetContentRegionAvail().x, height);
+  if (!ImGui::IsRectVisible(size)) {
+    ImGui::Dummy(size);
+    return;
+  }
+  const ImVec2 end(panel.x + size.x, panel.y + size.y);
+  auto* draw = ImGui::GetWindowDrawList();
+  draw->AddRectFilled(panel, end, ImGui::GetColorU32(ImGuiCol_FrameBg, 0.55f));
+  draw->AddRect(panel, end, ImGui::GetColorU32(ImGuiCol_Border));
+  const auto* hand = live && device->indexFingers->handJoints ? &*device->indexFingers : nullptr;
+  const auto points = hand ? fingers_.handPose.ToCamera(*hand->handJoints, hand->handOrientation,
+                                                      device->hand == "left_hand",
+                                                      inVR_ && device->valid ? FingerHeadsetView(*hand) : std::nullopt)
+                           : std::nullopt;
+  if (!points) {
+    const char* text = TR("Waiting for hand pose");
+    const ImVec2 label = ImGui::CalcTextSize(text);
+    draw->PushClipRect(panel, end, true);
+    draw->AddText(ImVec2(panel.x + (size.x - label.x) * 0.5f, panel.y + (size.y - label.y) * 0.5f),
+                  ImGui::GetColorU32(ImGuiCol_TextDisabled), text);
+    draw->PopClipRect();
+    ImGui::Dummy(size);
+    return;
+  }
+
+  const float em = ImGui::GetFontSize();
+  const float zoom = std::min(size.x, size.y) / 0.295f;
+  const ImVec2 center(panel.x + size.x * 0.5f, panel.y + size.y * 0.49f);
+  const float gridTop = panel.y + size.y * 0.77f;
+  const float gridLeft = panel.x + size.x * 0.10f, gridRight = panel.x + size.x * 0.90f;
+  const ImU32 grid = ImGui::GetColorU32(ImGuiCol_Border, 0.45f);
+  draw->PushClipRect(panel, end, true);
+  for (int line = 0; line <= 10; ++line) {
+    const float x = std::lerp(gridLeft, gridRight, line / 10.0f);
+    draw->AddLine(ImVec2(x, gridTop), ImVec2(x, end.y), grid);
+  }
+  for (int line = 0; line < 6; ++line) {
+    const float y = std::lerp(gridTop, end.y, line / 6.0f);
+    draw->AddLine(ImVec2(gridLeft, y), ImVec2(gridRight, y), grid);
+  }
+
+  std::array<ImVec2, 25> p;
+  for (size_t i = 0; i < p.size(); ++i) {
+    p[i] = ImVec2(center.x + (*points)[i][0] * zoom, center.y - (*points)[i][1] * zoom);
+  }
+  const ImU32 palm = ImGui::GetColorU32(ImGuiCol_FrameBgActive, 0.50f);
+  constexpr int knuckles[] = {6, 11, 16, 21};
+  for (int i = 1; i < 4; ++i) draw->AddTriangleFilled(p[0], p[knuckles[i - 1]], p[knuckles[i]], palm);
+  constexpr int starts[] = {1, 5, 10, 15, 20};
+  const auto drawChain = [&](int chain, bool selected) {
+    const ImU32 color = ImGui::GetColorU32(selected ? kAccent : kInfo);
+    const float thickness = em * (selected ? 0.31f : 0.22f);
+    const int start = starts[chain], endJoint = chain == 4 ? 25 : starts[chain + 1];
+    for (int joint = start; joint < endJoint; ++joint) {
+      draw->AddLine(p[joint == start ? 0 : joint - 1], p[joint], color, thickness);
+      draw->AddCircleFilled(p[joint], thickness * 0.85f, color);
+    }
+  };
+  const int selected = (fingers_.waitingForRelease ? fingers_.releaseFinger : fingers_.selected) + 1;
+  for (int chain = 0; chain < 5; ++chain)
+    if (chain != selected) drawChain(chain, false);
+  drawChain(selected, true);
+  draw->AddCircleFilled(p[0], em * 0.18f, ImGui::GetColorU32(kInfo));
+  draw->PopClipRect();
+  ImGui::Dummy(size);
+}
+
+void Ui::DrawFingerGraph(const char* fingerName) {
+  const float em = ImGui::GetFontSize();
+  const float height = em * 10;
+  auto* draw = ImGui::GetWindowDrawList();
+  const char* inputLabel = TR("Input");
+  const char* responseLabel = TR("Preview");
+  const float spacing = ImGui::GetStyle().ItemSpacing.x;
+  const float legendWidth = ImGui::CalcTextSize(inputLabel).x + spacing + ImGui::CalcTextSize(responseLabel).x;
+  const float available = ImGui::GetContentRegionAvail().x;
+  ImGui::TextUnformatted(fingerName);
+  if (ImGui::CalcTextSize(fingerName).x + spacing + legendWidth <= available) ImGui::SameLine();
+  ImGui::TextColored(kInfo, "%s", inputLabel);
+  if (legendWidth <= available) ImGui::SameLine();
+  ImGui::TextColored(kAccent, "%s", responseLabel);
+  const ImVec2 plot = ImGui::GetCursorScreenPos();
+  const float width = ImGui::GetContentRegionAvail().x;
+  const ImVec2 end(plot.x + width, plot.y + height);
+  draw->AddRectFilled(plot, end, ImGui::GetColorU32(ImGuiCol_FrameBg));
+  const ImU32 grid = ImGui::GetColorU32(ImGuiCol_Border);
+  for (int second = 1; second < 5; ++second) {
+    const float x = plot.x + width * second / 5;
+    draw->AddLine(ImVec2(x, plot.y), ImVec2(x, end.y), grid);
+  }
+  draw->AddLine(ImVec2(plot.x, plot.y + height * 0.5f), ImVec2(end.x, plot.y + height * 0.5f), grid);
+  const int selected = fingers_.selected;
+  const auto profile = EffectiveFingerProfile();
+  const bool valid = ValidFingerThresholds(profile.thresholds);
+  ImVec2 previousInput{}, previousPreview{};
+  bool prior = false;
+  draw->PushClipRect(plot, end, true);
+  for (const auto& point : fingers_.history) {
+    const float x = end.x - width * float((now_ - point.time) / 5.0);
+    const int input = point.raw[selected];
+    const ImVec2 position(x, end.y - height * input / 255);
+    const float corrected = valid ? float(FingerResponse(point.raw, profile)[selected]) : 0.0f;
+    const ImVec2 response(x, end.y - corrected * height);
+    if (prior && !point.startSegment) {
+      draw->AddLine(previousInput, position, ImGui::GetColorU32(kInfo), em * 0.17f);
+      if (valid)
+        draw->AddLine(previousPreview, response, ImGui::GetColorU32(kAccent), em * 0.075f);
+    }
+    previousInput = position;
+    previousPreview = response;
+    prior = true;
+  }
+  draw->PopClipRect();
+  ImGui::Dummy(ImVec2(width, height));
+}
+
+void Ui::DrawFingerPoseFeedback(const IndexFingers::Sample* live, const char* const* names) {
+  using Interruption = lh::IndexFingerPoseInterruption;
+  using Issue = lh::IndexFingerPoseIssue;
+  const bool release = fingers_.waitingForRelease;
+  const bool recordingStep = fingers_.endpoint == 2;
+  const bool stale = !live || (release && now_ - fingers_.releaseLastSampleAt > 0.25) ||
+      (recordingStep && fingers_.poseGate.InputStale());
+  const bool triggerPressed = !stale && live->triggerPressed;
+  auto interruption = release ? fingers_.releaseInterruption :
+      recordingStep ? fingers_.poseGate.Interruption() : Interruption::None;
+  if (triggerPressed) interruption = Interruption::TriggerPressed;
+  const char* detail = nullptr;
+  switch (interruption) {
+    case Interruption::None: break;
+    case Interruption::SignalLost: detail = TR("Signal lost. Waiting for fresh input."); break;
+    case Interruption::WindowHidden: detail = TR("Window was hidden. Waiting for a stable pose."); break;
+    case Interruption::TriggerPressed: detail = TR("Trigger pressed. Release it to resume."); break;
+    case Interruption::PoseChanged: detail = TR("Pose changed. Hold the requested pose to retry."); break;
+    case Interruption::Motion: detail = TR("Hand moved. Hold still to retry."); break;
+  }
+  if (detail) ImGui::TextWrapped("%s", detail);
+
+  const std::array<int, 4> raw = !stale ? live->raw : std::array<int, 4>{};
+  lh::IndexFingerPoseFeedback feedback{};
+  if (release) {
+    const int finger = fingers_.releaseFinger;
+    feedback.targets[finger] = FingerReleaseRange(fingers_.separationCapture.front(), finger);
+  } else {
+    const auto request = recordingStep ? fingers_.poseRequest : FingerPoseRequest();
+    feedback = lh::DescribeIndexFingerPose(request, raw);
+  }
+  if (!stale && !triggerPressed && !release && feedback.issue == Issue::Unreachable)
+    ImGui::TextWrapped("%s", TR("Target out of reach. Repeat the previous measurement."));
+  if (ImGui::BeginTable("##guided-finger-signals", 3, ImGuiTableFlags_SizingStretchSame | ImGuiTableFlags_RowBg)) {
+    ImGui::TableSetupColumn(TR("Finger"), ImGuiTableColumnFlags_WidthStretch, 1.5f);
+    ImGui::TableSetupColumn(TR("Signal"));
+    ImGui::TableSetupColumn(TR("Target"));
+    ImGui::TableHeadersRow();
+    for (size_t i = 0; i < feedback.targets.size(); ++i) {
+      if (!feedback.targets[i]) continue;
+      const auto target = *feedback.targets[i];
+      ImGui::TableNextColumn();
+      ImGui::TextUnformatted(names[i]);
+      ImGui::TableNextColumn();
+      if (stale) ImGui::TextDisabled("-");
+      else ImGui::Text("%d/255", raw[i]);
+      const float meterWidth = ImGui::GetContentRegionAvail().x;
+      if (meterWidth >= 8.0f) {
+        const auto start = ImGui::GetCursorScreenPos();
+        const float thickness = 0.30f * ImGui::GetFontSize();
+        const ImVec2 end(start.x + meterWidth, start.y + thickness);
+        const auto xAt = [&](int value) { return start.x + (meterWidth - 1) * value / 255.0f; };
+        auto* draw = ImGui::GetWindowDrawList();
+        draw->AddRectFilled(start, end, ImGui::GetColorU32(ImGuiCol_FrameBg));
+        draw->AddRectFilled(ImVec2(xAt(target.low), start.y), ImVec2(xAt(target.high) + 1, end.y),
+                            ImGui::GetColorU32(ImVec4(kGood.x, kGood.y, kGood.z, 0.60f)));
+        if (!stale) {
+          const float x = xAt(raw[i]) + 0.5f;
+          draw->AddLine(ImVec2(x, start.y - 1), ImVec2(x, end.y + 1), ImGui::GetColorU32(ImGuiCol_Text), 2);
+        }
+        ImGui::Dummy(ImVec2(meterWidth, thickness));
+      }
+      ImGui::TableNextColumn();
+      ImGui::Text("%d-%d", target.low, target.high);
+    }
+    ImGui::EndTable();
+  }
+}
+
+void Ui::DrawFingerSeparation(const IndexFingers::Sample* live, const char* const* names) {
+  const int step = fingers_.separationStep;
+  const int count = int(lh::kIndexFingerSeparationHoldCount);
+  const int direction = fingers_.separationDirection;
+  const bool isolated = IsIsolatedHold(step);
+  ImGui::TextUnformatted(TR("Guided calibration"));
+  const auto progress = lh::i18n::Fmt(TR("Measurements accepted: %d/%d"), step, count);
+  ImGui::ProgressBar(float(step) / count, ImVec2(-1, 0), progress.c_str());
+  ImGui::Spacing();
+  if (fingers_.waitingForRelease) {
+    ImGui::TextWrapped(TR("Relax and open this finger: %s"), names[fingers_.releaseFinger]);
+  } else if (direction >= 0) {
+    ImGui::TextUnformatted(TR("Check combined bend"));
+    ImGui::TextWrapped(TR("Bend %s more strongly and %s a little at the same time. Keep the others open."),
+                       names[direction / 4], names[direction % 4]);
+  } else if (isolated) {
+    const int hold = IsolatedHoldNumber(step);
+    ImGui::Text(TR("Finger %d/4: %s"), IsolatedFinger(step) + 1, names[IsolatedFinger(step)]);
+    ImGui::Text(TR("Round %d/2"), hold / 2 + 1);
+    ImGui::TextWrapped("%s", hold % 2 == 0 ? TR("Moderate bend") : TR("Firm bend"));
+  } else if (step == 0) {
+    ImGui::TextWrapped("%s", TR("Relax and open all four fingers."));
+  } else if (step == kFirstCombinedHold) {
+    ImGui::TextWrapped("%s", TR("Bend all four fingers halfway together."));
+  } else {
+    ImGui::TextWrapped("%s", TR("Grip the controller naturally with all four fingers."));
+  }
+  if (ImGui::IsItemVisible()) fingers_.wizardLastDraw = now_;
+  DrawFingerPoseFeedback(live, names);
+  if (fingers_.waitingForRelease) {
+    ImGui::TextDisabled("%s", TR("Waiting for the finger to open"));
+  } else if (fingers_.endpoint == 2) {
+    using Status = lh::IndexFingerPoseStatus;
+    switch (fingers_.poseStatus) {
+      case Status::WaitingForPose:
+        ImGui::TextWrapped("%s", TR("Waiting for the requested pose"));
+        break;
+      case Status::Settling:
+        ImGui::TextColored(kAccent, "%s", TR("Pose detected. Hold still."));
+        break;
+      case Status::Recording:
+        ImGui::TextColored(kGood, "%s", TR("Recording. Keep holding the pose."));
+        ImGui::ProgressBar(fingers_.poseGate.Progress(), ImVec2(-1, 0), "");
+        break;
+      case Status::Complete:
+        break;
+    }
+  }
+}
+
+void Ui::DrawFingerSeparationFooter(const IndexFingers::Sample* live, float buttonWidth, bool stacked) {
+  const int step = fingers_.separationStep;
+  const int direction = fingers_.separationDirection;
+  const bool active = fingers_.endpoint == 2 || fingers_.waitingForRelease;
+  const bool restart = IsIsolatedHold(step) && IsolatedHoldNumber(step) > 0;
+  const bool repeat = direction < 0 && step == kFirstCombinedHold + 1;
+  ImGui::BeginDisabled(!active && !live);
+  std::string action = active ? TR("Stop measurement") : TR("Resume guided calibration");
+  action += "###guided-primary";
+  if (BigButton(action.c_str(), buttonWidth)) {
+    if (active) {
+      StopFingerSeparationHold(TR("Measurement stopped. Start again when ready."));
+    } else if (live) {
+      fingers_.lastSample = live->id;
+      StartFingerSeparationStep(fingers_.releaseFinger);
+    }
+  }
+  ImGui::EndDisabled();
+  if (!stacked) ImGui::SameLine();
+  if (BigButton(TR("Exit guided calibration"), buttonWidth)) {
+    StopFingerSeparationHold("");
+    fingers_.separationStep = -1;
+    fingers_.separationDirection = -1;
+    fingers_.releaseFinger = -1;
+    fingers_.separationCandidate = {};
+    return;
+  }
+
+  if (restart && BigButton(TR("Restart this finger"), buttonWidth)) {
+    StopFingerSeparationHold("");
+    const int finger = IsolatedFinger(step);
+    const int first = kFirstIsolatedHold + finger * kHoldsPerFinger;
+    std::fill_n(fingers_.separationCapture.begin() + first, kHoldsPerFinger, lh::IndexFingerHold{});
+    fingers_.separationStep = first;
+    fingers_.releaseFinger = finger;
+    if (active) StartFingerSeparationStep(finger);
+  } else if (repeat && BigButton(TR("Repeat the halfway bend"), buttonWidth)) {
+    StopFingerSeparationHold("");
+    fingers_.separationCapture[kFirstCombinedHold] = {};
+    fingers_.separationCapture[kFirstCombinedHold + 1] = {};
+    fingers_.separationStep = kFirstCombinedHold;
+    if (active) StartFingerSeparationStep();
+  } else if (direction >= 0 && BigButton(TR("Skip this direction"), buttonWidth)) {
+    StopFingerSeparationHold("");
+    fingers_.separationCandidate[direction % 4][direction / 4] = 0;
+    NextFingerSeparationCheck(active, direction % 4);
+  } else if (!restart && !repeat && direction < 0) {
+    ImGui::Dummy(ImVec2(buttonWidth, ImGui::GetFrameHeight() * 1.25f));
+  }
+}
+
+void Ui::FingerCalibrationPopup(float width, float height) {
+  if (fingers_.serial.empty()) return;
+  const std::string title = std::string(TR("Sensor calibration")) + "###index-finger-calibration";
+  if (fingers_.openPopup) {
+    ImGui::OpenPopup(title.c_str());
+    fingers_.openPopup = false;
+  }
+  if (!ImGui::IsPopupOpen(title.c_str())) {
+    CloseFingerCalibration();
+    return;
+  }
+  const float em = ImGui::GetFontSize();
+  const float margin = ImGui::GetStyle().WindowPadding.x * 2;
+  const float popupWidth = std::min(em * 75, std::max(1.0f, width - margin));
+  const float popupHeight = std::min(em * 45, std::max(1.0f, height - margin));
+  ImGui::SetNextWindowSize(ImVec2(popupWidth, popupHeight));
+  if (!ImGui::BeginPopupModal(title.c_str(), nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
+                                                    ImGuiWindowFlags_NoScrollbar)) return;
+  if (fingers_.closePopup) {
+    ImGui::CloseCurrentPopup();
+    CloseFingerCalibration();
+    ImGui::EndPopup();
+    return;
+  }
+
+  const auto* device = FingerCalibrationDevice();
+  const IndexFingers::Sample* live = device && device->indexFingers->sample ? &*device->indexFingers->sample : nullptr;
+  const bool measuring = fingers_.endpoint >= 0;
+  const bool saving = fingers_.pending != 0;
+  // Wizard actions use the same anchored footer whether measuring, paused or waiting.
+  const bool guided = fingers_.separationStep >= 0;
+  const auto& layout = ImGui::GetStyle();
+  const float availableWidth = ImGui::GetContentRegionAvail().x;
+  const float wizardActionWidth = guided ? std::min(availableWidth, std::max({
+      ImGui::CalcTextSize(TR("Stop measurement")).x, ImGui::CalcTextSize(TR("Resume guided calibration")).x,
+      ImGui::CalcTextSize(TR("Exit guided calibration")).x, ImGui::CalcTextSize(TR("Restart this finger")).x,
+      ImGui::CalcTextSize(TR("Repeat the halfway bend")).x, ImGui::CalcTextSize(TR("Skip this direction")).x
+  }) + layout.FramePadding.x * 2) : 0;
+  const bool stackWizardActions = wizardActionWidth * 2 + layout.ItemSpacing.x > availableWidth;
+  const int footerRows = guided ? (stackWizardActions ? 3 : 2) : 1;
+  const float footer = ImGui::GetFrameHeight() * 1.25f * footerRows +
+                       layout.ItemSpacing.y * (footerRows + 2);
+  const float bodyHeight = std::max(1.0f, ImGui::GetContentRegionAvail().y - footer);
+  const bool visible = ImGui::BeginChild("##finger-calibration-body", ImVec2(0, bodyHeight));
+  if (visible) {
+    const bool wide = ImGui::GetContentRegionAvail().x >= 63 * em;
+    const bool columns = wide && ImGui::BeginTable("##finger-calibration-columns", 2, ImGuiTableFlags_SizingStretchProp);
+    if (columns) {
+      ImGui::TableSetupColumn("##hand-column", ImGuiTableColumnFlags_WidthStretch, 0.56f);
+      ImGui::TableSetupColumn("##measure-column", ImGuiTableColumnFlags_WidthStretch, 0.44f);
+      ImGui::TableNextColumn();
+    }
+    if (columns || !guided)
+      DrawFingerHand(device, live != nullptr, columns ? std::max(14 * em, bodyHeight - 2.5f * em) : 14 * em);
+    if (columns) ImGui::TableNextColumn();
+    ImGui::TextUnformatted(fingers_.name.c_str());
+    ImGui::TextDisabled("%s", fingers_.serial.c_str());
+    const bool replacedConnection = fingers_.connection != client_.ConnectionGeneration();
+    if (replacedConnection) ImGui::TextWrapped("%s", TR("Driver reconnected. Reopen calibration to continue."));
+    else if (!live) ImGui::TextDisabled("%s", TR("Waiting for live finger input"));
+
+    const char* names[] = {TR("Index finger"), TR("Middle finger"), TR("Ring finger"), TR("Little finger")};
+    const bool wizard = fingers_.separationStep >= 0;
+    if (wizard) {
+      DrawFingerSeparation(live, names);
+      if (!columns) DrawFingerHand(device, live != nullptr, 14 * em);
+    } else {
+      ImGui::BeginDisabled(!live || measuring || saving || !ValidFingerThresholds(fingers_.profile.thresholds));
+      if (BigButton(TR("Guided calibration"))) {
+        fingers_.separationStep = 0;
+        fingers_.separationDirection = -1;
+        fingers_.separationCandidate = {};
+        fingers_.partnerFinger = -1;
+        fingers_.wizardLastDraw = now_;
+        fingers_.releaseFinger = -1;
+        StartFingerSeparationStep();
+      }
+      ImGui::EndDisabled();
+      ImGui::BeginDisabled(!live || measuring || saving);
+      const auto beginMeasurement = [&](int endpoint, int selected = -1) {
+        fingers_.endpoint = endpoint;
+        fingers_.measureFinger = selected;
+        fingers_.partnerFinger = -1;
+        fingers_.measureFrom = now_ + 1.0;
+        fingers_.measureUntil = fingers_.measureFrom + 1.0;
+        fingers_.lastSample = live->id;
+        fingers_.samples.clear();
+        fingers_.error.clear();
+      };
+      const char* measureOpen = TR("Measure open hand");
+      const char* measureGrip = TR("Measure grip");
+      const auto& style = ImGui::GetStyle();
+      const float buttonRowWidth = ImGui::CalcTextSize(measureOpen).x + ImGui::CalcTextSize(measureGrip).x +
+                                   style.FramePadding.x * 4 + style.ItemSpacing.x;
+      const bool inlineButtons = buttonRowWidth <= ImGui::GetContentRegionAvail().x;
+      if (BigButton(measureOpen) && live) beginMeasurement(0);
+      if (inlineButtons) ImGui::SameLine();
+      if (BigButton(measureGrip) && live) beginMeasurement(1);
+      ImGui::EndDisabled();
+      if (!measuring) {
+        ImGui::BeginDisabled(!live || saving);
+        if (BigButton(TR("Measure only this finger")) && live) beginMeasurement(1, fingers_.selected);
+        ImGui::EndDisabled();
+      }
+      if (measuring) {
+        if (fingers_.measureFinger >= 0)
+          ImGui::TextWrapped(TR("Bend only the selected finger comfortably (%s). Keep the others open."),
+                             names[fingers_.measureFinger]);
+        else
+          ImGui::TextWrapped("%s", fingers_.endpoint == 0 ? TR("Open your hand and hold it still") :
+                                                          TR("Grip the controller normally and hold still"));
+        if (now_ < fingers_.measureFrom)
+          ImGui::Text(TR("Measuring in %d"), int(std::ceil(fingers_.measureFrom - now_)));
+        else
+          ImGui::ProgressBar(float(std::clamp(now_ - fingers_.measureFrom, 0.0, 1.0)), ImVec2(-1, 0), TR("Measuring"));
+      }
+
+      ImGui::BeginDisabled(!fingers_.profile.separation || measuring || saving);
+      ImGui::Checkbox(TR("Preview without separation"), &fingers_.bypassSeparation);
+      Tip(TR("Compare isolated bends and a natural grip with and without separation before saving."));
+      if (BigButton(TR("Reset separation only"))) {
+        fingers_.profile.separation.reset();
+        fingers_.bypassSeparation = false;
+        fingers_.error.clear();
+      }
+      ImGui::EndDisabled();
+      ImGui::TextWrapped("%s", fingers_.profile.separation ? TR("Separation settings apply only to this controller.") :
+                                                            TR("Separation is not configured for this controller yet."));
+    }
+    if (fingers_.partnerFinger >= 0)
+      ImGui::Text(TR("Other finger (%s): %d%%"), names[fingers_.partnerFinger],
+                  int(std::lround(100.0 * fingers_.partnerRaw / 255)));
+    if (fingers_.separationStep < 0) {
+      auto response = live ? FingerResponse(live->raw, EffectiveFingerProfile()) : lh::IndexFingerSignals{};
+      if (ImGui::BeginTable("##fingers", 5, ImGuiTableFlags_SizingStretchSame | ImGuiTableFlags_RowBg)) {
+        ImGui::TableSetupColumn(TR("Finger"), ImGuiTableColumnFlags_WidthStretch, 1.85f);
+        ImGui::TableSetupColumn(TR("Input"));
+        ImGui::TableSetupColumn(TR("Open"));
+        ImGui::TableSetupColumn(TR("Grip"));
+        ImGui::TableSetupColumn(TR("Preview"));
+        ImGui::TableHeadersRow();
+        for (size_t i = 0; i < fingers_.profile.thresholds.size(); ++i) {
+          auto& range = fingers_.profile.thresholds[i];
+          ImGui::PushID(int(i));
+          ImGui::TableNextRow();
+          ImGui::TableNextColumn();
+          ImGui::AlignTextToFramePadding();
+          ImGui::BeginDisabled(measuring || saving || wizard);
+          if (ImGui::Selectable(names[i], fingers_.selected == int(i)) && fingers_.selected != int(i)) {
+            fingers_.selected = int(i);
+            fingers_.partnerFinger = -1;
+          }
+          ImGui::EndDisabled();
+          ImGui::TableNextColumn();
+          if (live) {
+            const auto label = lh::i18n::Fmt("%d", live->raw[i]);
+            ImGui::ProgressBar(float(live->raw[i]) / 255, ImVec2(-1, 0), label.c_str());
+          } else ImGui::TextDisabled("-");
+          ImGui::BeginDisabled(measuring || saving || wizard);
+          for (int endpoint = 0; endpoint < 2; ++endpoint) {
+            ImGui::TableNextColumn();
+            ImGui::PushID(endpoint);
+            ImGui::SetNextItemWidth(-FLT_MIN);
+            if (ImGui::SliderInt("##threshold", &range[endpoint], 0, 255, "%d", ImGuiSliderFlags_AlwaysClamp)) {
+              fingers_.profile.separation.reset();
+              fingers_.bypassSeparation = false;
+              fingers_.error.clear();
+              if (live) response = FingerResponse(live->raw, EffectiveFingerProfile());
+            }
+            ImGui::PopID();
+          }
+          ImGui::EndDisabled();
+          ImGui::TableNextColumn();
+          if (live && range[0] < range[1]) {
+            ImGui::ProgressBar(float(response[i]), ImVec2(-1, 0));
+          } else ImGui::TextDisabled("-");
+          ImGui::PopID();
+        }
+        ImGui::EndTable();
+      }
+      const char* thumb = !live ? "-" : live->thumbTouch ? TR("Touching") : TR("Released");
+      ImGui::Text(TR("Thumb contact: %s"), thumb);
+      DrawFingerGraph(names[fingers_.selected]);
+
+    }
+    if (!ValidFingerThresholds(fingers_.profile.thresholds))
+      ImGui::TextWrapped("%s", TR("The grip threshold must exceed the open threshold for every finger."));
+    if (!fingers_.error.empty()) ImGui::TextWrapped("%s", fingers_.error.c_str());
+    if (saving) ImGui::TextDisabled("%s", TR("Saving finger calibration"));
+    if (columns) ImGui::EndTable();
+  }
+  ImGui::EndChild();
+  ImGui::Separator();
+
+  if (fingers_.separationStep >= 0) {
+    if (guided) DrawFingerSeparationFooter(live, wizardActionWidth, stackWizardActions);
+    ImGui::EndPopup();
+    return;
+  }
+  ImGui::BeginDisabled(!device || !ValidFingerThresholds(fingers_.profile.thresholds) || measuring || saving);
+  if (BigButton(TR("Save"))) {
+    const json calibration = fingers_.profile == lh::IndexFingerProfile{} ? json(nullptr) :
+                              lh::IndexFingerProfileJson(fingers_.profile);
+    fingers_.pending = client_.SendCommand(json{{"cmd", "setIndexFingerCalibration"},
+                                               {"serial", fingers_.serial}, {"calibration", calibration}}.dump());
+    fingers_.replyDeadline = now_ + 5.0;
+    fingers_.error = fingers_.pending ? "" : TR("Could not save finger calibration");
+  }
+  ImGui::EndDisabled();
+  ImGui::SameLine();
+  ImGui::BeginDisabled(measuring || saving);
+  if (BigButton(TR("Reset"))) {
+    fingers_.profile = {};
+    fingers_.bypassSeparation = false;
+    fingers_.partnerFinger = -1;
+    fingers_.error.clear();
+  }
+  ImGui::EndDisabled();
+  ImGui::SameLine();
+  ImGui::BeginDisabled(saving);
+  if (BigButton(TR("Cancel"))) {
+    ImGui::CloseCurrentPopup();
+    CloseFingerCalibration();
+  }
+  ImGui::EndDisabled();
+  ImGui::EndPopup();
 }
 
 void Ui::SetBaseChannel(BaseChannelChange change, bool automatic) {

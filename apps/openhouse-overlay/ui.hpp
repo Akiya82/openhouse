@@ -5,6 +5,7 @@
 #include <set>
 #include <array>
 #include <cstdint>
+#include <deque>
 #include <functional>
 #include <future>
 #include <map>
@@ -16,6 +17,9 @@
 #include <imgui.h>
 
 #include "base_channels.hpp"
+#include "common/index_finger_pose_gate.hpp"
+#include "common/index_finger_separation_fit.hpp"
+#include "finger_preview.hpp"
 #include "log_view.hpp"
 #include "telemetry_client.hpp"
 #include "views.hpp"
@@ -53,6 +57,65 @@ class Ui {
   void Sidebar(float height);
   void Overview();
   void Devices();
+  void OpenFingerCalibration(const viewer::Device& device);
+  void PollFingerCalibration();
+  void PollFingerPreview();
+  void DrawFingerHand(const viewer::Device* device, bool live, float height);
+  void DrawFingerGraph(const char* fingerName);
+  void SetFingerHandWatch(bool active);
+  bool SendFingerPreview(const std::optional<lh::IndexFingerProfile>& calibration);
+  lh::IndexFingerProfile EffectiveFingerProfile() const;
+  void DrawFingerSeparation(const viewer::IndexFingers::Sample* live, const char* const* names);
+  void DrawFingerSeparationFooter(const viewer::IndexFingers::Sample* live, float buttonWidth, bool stacked);
+  void DrawFingerPoseFeedback(const viewer::IndexFingers::Sample* live, const char* const* names);
+  void CompleteFingerSeparationHold(const lh::IndexFingerHold& hold);
+  lh::IndexFingerPoseRequest FingerPoseRequest() const;
+  void BeginFingerSeparationHold();
+  void StartFingerSeparationStep(int releaseFinger = -1);
+  void StopFingerSeparationHold(const char* feedback);
+  void NextFingerSeparationCheck(bool run, int releaseFinger);
+  void CloseFingerCalibration();
+  const viewer::Device* FingerCalibrationDevice() const;
+  void FingerCalibrationPopup(float width, float height);
+  bool snapshotFingerCalibration_ = false;
+  struct FingerCalibrationDraft {
+    std::string serial, name, error;
+    uint64_t connection = 0, pending = 0;
+    double replyDeadline = 0, measureFrom = 0, measureUntil = 0;
+    int endpoint = -1;  // 0: open hand, 1: grip, 2: separation hold
+    int separationStep = -1;
+    lh::IndexFingerPoseGate poseGate;
+    lh::IndexFingerPoseRequest poseRequest;
+    lh::IndexFingerPoseStatus poseStatus = lh::IndexFingerPoseStatus::WaitingForPose;
+    bool waitingForRelease = false;
+    int releaseFinger = -1;
+    lh::IndexFingerPoseInterruption releaseInterruption = lh::IndexFingerPoseInterruption::None;
+    double wizardLastDraw = 0, releaseSince = 0, releaseLastSampleAt = 0;
+    int releaseSamples = 0;
+    int separationDirection = -1;  // source * 4 + recipient
+    lh::IndexFingerSeparation separationCandidate{};
+    lh::IndexFingerSeparationCapture separationCapture{};
+    bool bypassSeparation = false;
+    int selected = 0, measureFinger = -1, partnerFinger = -1;
+    int partnerRaw = 0;
+    struct HistoryPoint {
+      double time;
+      std::array<int, 4> raw;
+      bool startSegment;
+    };
+    std::deque<HistoryPoint> history;
+    std::optional<uint64_t> historySample;
+    bool historyBreak = true;
+    viewer::FingerPreviewPose handPose;
+    bool watchingHand = false;
+    double watchAgainAt = 0;
+    bool openPopup = false, closePopup = false;
+    lh::IndexFingerProfile profile, originalProfile;
+    std::optional<lh::IndexFingerProfile> sentPreview;
+    double previewSendAt = 0, previewRenewAt = 0;
+    std::optional<uint64_t> lastSample;
+    std::vector<std::array<int, 4>> samples;
+  } fingers_;
   // Tracker estimation: covered trackers kept and moved with the body (holdCovered*, moveCovered*, body roles)
   void Estimation();
   void EstimationIntro();

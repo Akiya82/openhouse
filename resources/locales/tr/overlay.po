@@ -170,6 +170,20 @@ msgstr "Yerleşti (%.1f mm)"
 msgid "Learning (%.0f mm, needs %.0f)"
 msgstr "Öğreniyor (%.0f mm, %.0f lazım)"
 
+#: apps/openhouse-overlay/ui.cpp:295
+msgid "Finger calibration saved"
+msgstr "Parmak ayarı kaydedildi"
+
+#: apps/openhouse-overlay/ui.cpp:298
+#: apps/openhouse-overlay/ui.cpp:1068
+msgid "Could not save finger calibration"
+msgstr "Parmak ayarı kaydedilemedi"
+
+#: apps/openhouse-overlay/ui.cpp:299
+#, c-format
+msgid "Could not save finger calibration: %s"
+msgstr "Parmak ayarı kaydedilemedi: %s"
+
 #: apps/openhouse-overlay/ui.cpp:281
 #, c-format
 msgid "%s failed"
@@ -566,6 +580,10 @@ msgstr "%s örtülünce korunmuyor"
 msgid "Off: it's lost when covered"
 msgstr "Kapalıyken örtülünce kaybolur"
 
+#: apps/openhouse-overlay/ui.cpp:894
+msgid "Calibrate fingers"
+msgstr "Parmakları kalibre et"
+
 #: apps/openhouse-overlay/ui.cpp:866
 msgid "Light"
 msgstr "Işık"
@@ -585,6 +603,120 @@ msgstr "%.1f sensör, %d tarama"
 #, c-format
 msgid "%s (unused)"
 msgstr "%s (kullanılmıyor)"
+
+#: apps/openhouse-overlay/ui.cpp:931
+msgid "Save could not be confirmed"
+msgstr "Kaydetme doğrulanamadı"
+
+#: apps/openhouse-overlay/ui.cpp:938
+msgid "Measurement interrupted. Wait for live input and try again."
+msgstr "Ölçüm kesildi. Parmak sinyali geldiğinde tekrar deneyin."
+
+#: apps/openhouse-overlay/ui.cpp:949
+msgid "Too few finger samples. Hold the pose and try again."
+msgstr "Yeterli ölçüm alınamadı. Elinizi sabit tutup tekrar deneyin."
+
+#: apps/openhouse-overlay/ui.cpp:959
+msgid "Measured thresholds overlap. Adjust the ranges or measure again."
+msgstr "Ölçülen eşikler çakışıyor. Eşikleri ayarlayın veya tekrar ölçün."
+
+#: apps/openhouse-overlay/ui.cpp:967
+msgid "Finger calibration"
+msgstr "Parmak kalibrasyonu"
+
+#: apps/openhouse-overlay/ui.cpp:990
+msgid "Driver reconnected. Reopen calibration to continue."
+msgstr "Sürücü yeniden bağlandı. Devam etmek için pencereyi yeniden açın."
+
+#: apps/openhouse-overlay/ui.cpp:991
+msgid "Waiting for live finger input"
+msgstr "Parmak sinyali bekleniyor"
+
+#: apps/openhouse-overlay/ui.cpp:1002
+msgid "Measure open hand"
+msgstr "Açık eli ölç"
+
+#: apps/openhouse-overlay/ui.cpp:1004
+msgid "Measure grip"
+msgstr "Kavramayı ölç"
+
+#: apps/openhouse-overlay/ui.cpp:1007
+msgid "Open your hand and hold it still"
+msgstr "Elinizi açıp sabit tutun"
+
+#: apps/openhouse-overlay/ui.cpp:1008
+msgid "Grip the controller normally and hold still"
+msgstr "Kontrolcüyü normal şekilde kavrayıp sabit tutun"
+
+#: apps/openhouse-overlay/ui.cpp:1010
+#, c-format
+msgid "Measuring in %d"
+msgstr "Ölçüme %d sn"
+
+#: apps/openhouse-overlay/ui.cpp:1012
+msgid "Measuring"
+msgstr "Ölçülüyor"
+
+#: apps/openhouse-overlay/ui.cpp:1015
+msgid "Index finger"
+msgstr "İşaret"
+
+#: apps/openhouse-overlay/ui.cpp:1015
+msgid "Middle finger"
+msgstr "Orta"
+
+#: apps/openhouse-overlay/ui.cpp:1015
+msgid "Ring finger"
+msgstr "Yüzük"
+
+#: apps/openhouse-overlay/ui.cpp:1015
+msgid "Little finger"
+msgstr "Serçe"
+
+#: apps/openhouse-overlay/ui.cpp:1017
+msgid "Finger"
+msgstr "Parmak"
+
+#: apps/openhouse-overlay/ui.cpp:1018
+msgid "Input"
+msgstr "Giriş"
+
+#: apps/openhouse-overlay/ui.cpp:1019
+msgid "Open"
+msgstr "Açık"
+
+#: apps/openhouse-overlay/ui.cpp:1020
+msgid "Grip"
+msgstr "Kavrama"
+
+#: apps/openhouse-overlay/ui.cpp:1021
+msgid "Preview"
+msgstr "Önizleme"
+
+#: apps/openhouse-overlay/ui.cpp:1054
+msgid "Touching"
+msgstr "Temas var"
+
+#: apps/openhouse-overlay/ui.cpp:1054
+msgid "Released"
+msgstr "Temas yok"
+
+#: apps/openhouse-overlay/ui.cpp:1055
+#, c-format
+msgid "Thumb contact: %s"
+msgstr "Başparmak: %s"
+
+#: apps/openhouse-overlay/ui.cpp:1058
+msgid "The grip threshold must exceed the open threshold for every finger."
+msgstr "Her parmakta kavrama eşiği açık el eşiğinden büyük olmalı."
+
+#: apps/openhouse-overlay/ui.cpp:1060
+msgid "Saving finger calibration"
+msgstr "Parmak ayarı kaydediliyor"
+
+#: apps/openhouse-overlay/ui.cpp:1073
+msgid "Reset"
+msgstr "Sıfırla"
 
 #: apps/openhouse-overlay/ui.cpp:911
 msgid "Channel change cancelled: station or live session changed"
@@ -1569,3 +1701,25 @@ msgstr "Zemin tahmini: doğru kapsama için zemini kalibre et"
 
 #~ msgid "Dark"
 #~ msgstr "Karanlık"
+
+#: apps/openhouse-overlay/ui.cpp:1045
+msgid "Hand pose"
+msgstr "El pozu"
+
+#: apps/openhouse-overlay/ui.cpp:1097
+msgid "Waiting for hand pose"
+msgstr "El pozu bekleniyor"
+
+#: apps/openhouse-overlay/ui.cpp:1192
+msgid "Measure only this finger"
+msgstr "Yalnız bu parmağı ölç"
+
+#: apps/openhouse-overlay/ui.cpp:1197
+#, c-format
+msgid "Bend only the selected finger comfortably (%s). Keep the others open."
+msgstr "Yalnızca seçili parmağı (%s) rahatça bükün. Diğerlerini açık tutun."
+
+#: apps/openhouse-overlay/ui.cpp:1209
+#, c-format
+msgid "Other finger (%s): %d%%"
+msgstr "Diğer parmak (%s): %d%%"

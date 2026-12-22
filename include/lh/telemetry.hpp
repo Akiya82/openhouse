@@ -16,6 +16,19 @@
 //           "devices":[{"serial","role","model","connected","enabled","imuDisabled","holdCovered","battery","charging",
 //                       "state","result","valid","p","q","v","primary","bases":[...],
 //                       "coverage":[{"base","frames","sensors"}],"basesSeen":N,"holdLeft":S}],
+//             Index controllers also carry "indexFingers":{"sample":null|{"id":N,
+//             "raw":[index,middle,ring,pinky],"thumbTouch":B,"triggerPressed":B},
+//             "calibration":null|[[open,closed],...],"previewCalibration":null|[[open,closed],...],
+//             "separation":null|4x4 matrix,"previewSeparation":null|4x4 matrix}.
+//             Separation matrix rows receive bleed from the source finger in each column.
+//             A watched Index controller includes "handJoints": 25 [x,y,z] positions,
+//             in root-relative metres, OpenVR bones 1..25 of the WithoutController pose.
+//             When tracked, "handOrientation" is the matching rotation from that root
+//             into OpenVR raw tracking space, as a [w,x,y,z] quaternion.
+//             "handRootRotation" rotates from the root to the controller, and
+//             "handDeviceIndex" identifies that controller in the OpenVR runtime.
+//             Both arrays use 0..255 units. The sample id changes on each finger report,
+//             including unchanged readings. Old or disconnected samples are null.
 //           "receivers":[{"serial","connected", Doorman slots: "firmware","firmwareOld" (the dongle's),
 //                         "radio","radioOld" (the device's radio; Old: older than the driver's),
 //                         "radioIncompatible" (too old to track with until updated),
@@ -48,6 +61,13 @@
 //   {"type":"command","id":N,"cmd":"imu","serial":"LHR-...","enabled":B}   (false: optical-only tracking)
 //   {"type":"command","id":N,"cmd":"holdCovered","serial":"LHR-...","enabled":B}   (false: lost when covered)
 //   {"type":"command","id":N,"cmd":"setBodyRole","serial":"LHR-...","role":"left foot"}   (tracker_roles.json; "" clears)
+//   {"type":"command","id":N,"cmd":"setIndexFingerCalibration","serial":"LHR-...","calibration":C}
+//       C is four increasing [open,closed] pairs in 0..255 units, an object containing
+//       "thresholds" and "separation", or null to reset.
+//   {"type":"command","cmd":"previewIndexFingerCalibration","serial":"LHR-...","calibration":C}
+//       Same ranges, held briefly by the client's renewal; null releases its preview. No reply.
+//   {"type":"command","cmd":"watchIndexFingerHand","serial":"LHR-...","active":B}
+//       Renews this client's hand sample subscription; false releases it. No reply.
 //   {"type":"command","id":N,"cmd":"renameTracker","serial":"LHR-...","name":"..."}
 //       Names are trimmed of spaces and limited to 63 UTF-8 bytes without ASCII control characters.
 //       An empty name clears the alias for a known tracker.

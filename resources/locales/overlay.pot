@@ -168,6 +168,20 @@ msgstr ""
 msgid "Learning (%.0f mm, needs %.0f)"
 msgstr ""
 
+#: apps/openhouse-overlay/ui.cpp:295
+msgid "Finger calibration saved"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:298
+#: apps/openhouse-overlay/ui.cpp:1068
+msgid "Could not save finger calibration"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:299
+#, c-format
+msgid "Could not save finger calibration: %s"
+msgstr ""
+
 #: apps/openhouse-overlay/ui.cpp:281
 #, c-format
 msgid "%s failed"
@@ -582,6 +596,116 @@ msgstr ""
 #: apps/openhouse-overlay/ui.cpp:874
 #, c-format
 msgid "%s (unused)"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:931
+msgid "Save could not be confirmed"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:938
+msgid "Measurement interrupted. Wait for live input and try again."
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:949
+msgid "Too few finger samples. Hold the pose and try again."
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:959
+msgid "Measured thresholds overlap. Adjust the ranges or measure again."
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:990
+msgid "Driver reconnected. Reopen calibration to continue."
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:991
+msgid "Waiting for live finger input"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1002
+msgid "Measure open hand"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1004
+msgid "Measure grip"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1007
+msgid "Open your hand and hold it still"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1008
+msgid "Grip the controller normally and hold still"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1010
+#, c-format
+msgid "Measuring in %d"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1012
+msgid "Measuring"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1015
+msgid "Index finger"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1015
+msgid "Middle finger"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1015
+msgid "Ring finger"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1015
+msgid "Little finger"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1017
+msgid "Finger"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1018
+msgid "Input"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1019
+msgid "Open"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1020
+msgid "Grip"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1021
+msgid "Preview"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1054
+msgid "Touching"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1054
+msgid "Released"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1055
+#, c-format
+msgid "Thumb contact: %s"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1058
+msgid "The grip threshold must exceed the open threshold for every finger."
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1060
+msgid "Saving finger calibration"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1073
+msgid "Reset"
 msgstr ""
 
 #: apps/openhouse-overlay/ui.cpp:911
@@ -1557,4 +1681,210 @@ msgstr ""
 
 #: apps/openhouse-overlay/views.cpp:416
 msgid "Floor estimated: calibrate the floor for accurate coverage"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1045
+msgid "Hand pose"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1097
+msgid "Waiting for hand pose"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1192
+msgid "Measure only this finger"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1197
+#, c-format
+msgid "Bend only the selected finger comfortably (%s). Keep the others open."
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1209
+#, c-format
+msgid "Other finger (%s): %d%%"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:987
+msgid "Release the trigger and retry this step."
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1042
+msgid "Unsteady signal. Hold the pose and retry this step."
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1058
+msgid "No repeatable finger overlap was measured."
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1245
+msgid "Relax and open all four fingers."
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1249
+msgid "Moderate bend"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1249
+msgid "Firm bend"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1252
+msgid "Bend all four fingers halfway together."
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1254
+msgid "Grip the controller naturally with all four fingers."
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1256
+msgid "Keep the trigger released."
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1384
+msgid "Preview without separation"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1385
+msgid "Compare isolated bends and a natural grip with and without separation before saving."
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1386
+msgid "Reset separation only"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1051
+msgid "Both fingers need to move. Bend the first farther than the second and retry."
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1090
+msgid "No separation passed the combined bends."
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1278
+msgid "Check combined bend"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1279
+#, c-format
+msgid "Bend %s more strongly and %s a little at the same time. Keep the others open."
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1316
+msgid "Skip this direction"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:926
+msgid "Sensor calibration"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1348
+msgid "Guided calibration"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:986
+msgid "Calibration paused while the window was hidden. Repeat this step when ready."
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:991
+msgid "Could not confirm an open hand. Release the trigger and resume this finger."
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1349
+#, c-format
+msgid "Measurements accepted: %d/%d"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1358
+#, c-format
+msgid "Finger %d/4: %s"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1359
+#, c-format
+msgid "Round %d/2"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1375
+msgid "Waiting for the finger to open"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1397
+msgid "Stop measurement"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1398
+msgid "Measurement stopped. Start again when ready."
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1403
+msgid "Exit guided calibration"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1411
+msgid "Waiting for the requested pose"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1414
+msgid "Pose detected. Hold still."
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1417
+msgid "Recording. Keep holding the pose."
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1443
+msgid "Restart this finger"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1449
+msgid "Repeat the halfway bend"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1408
+msgid "Signal lost. Waiting for fresh input."
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1409
+msgid "Window was hidden. Waiting for a stable pose."
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1410
+msgid "Trigger pressed. Release it to resume."
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1411
+msgid "Pose changed. Hold the requested pose to retry."
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1412
+msgid "Hand moved. Hold still to retry."
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1432
+msgid "Target out of reach. Repeat the previous measurement."
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1438
+msgid "Signal"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1439
+msgid "Target"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1664
+msgid "Separation settings apply only to this controller."
+msgstr ""
+
+msgid "Separation is not configured for this controller yet."
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1489
+#, c-format
+msgid "Relax and open this finger: %s"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1533
+msgid "Resume guided calibration"
 msgstr ""

@@ -1146,7 +1146,7 @@ void UsbTransport::TrackHealth(double passStart) {
       "USB (%.0f s): reader paused up to %.0f ms, %llu full reads; decoding up to %.0f ms behind, queue up to %zu, "
       "busy %.0f %%%s; host: %s\n",
       h.seconds, h.longestPauseMs, (unsigned long long)h.fullReads, h.decodeLagMs, h.queueMax, h.decodeBusyPercent,
-      h.dropped || h.stale ? (", " + std::to_string(h.dropped + h.stale) + " reports lost").c_str() : "",
+      h.dropped || h.stale ? (", " + std::to_string(h.dropped + h.stale) + " reports lost (" + std::to_string(h.stale) + " over a second old, " + std::to_string(h.dropped) + " with the queue full)").c_str() : "",
       host::Format(h.load).c_str());
   std::lock_guard lock(healthMutex_);
   lastMinute_ = h;

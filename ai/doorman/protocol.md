@@ -330,7 +330,7 @@ connected for a moment on the slot connected last (that slot's device dropped fi
 sent the host's power-off ('P' 9f "off!") once it answers, and the slot goes back to its own device. A device in
 pairing mode takes no power-off until it has joined. (Radios 0x6A00002D / 0x0A00001F also understand a JOIN slot of
 DML_SPARE, 0xFE, which the dongle no longer sends.) The flash page holds the list (magic "OHPL"); older firmware reads it as empty, so a downgrade loses pairings.
-| 0x36 | home (fw 0x002F+) `[lo][hi]` (0 only reads; 0xFFFF = all 16, the default; fewer than 4 channels (5 before 0x003A, 8 before 0x0030): status 2, nothing changed): home u16, mask in use u16, channels kept on, fewest for a clearly bad channel. RAM only: a replug or restart clears it. Older firmware: status 1 |
+| 0x36 | home (fw 0x002F+) `[lo][hi][own]` (own: see "Channels are shared out"; 0: fixed) (0 only reads; 0xFFFF = all 16, the default; fewer than 4 channels (5 before 0x003A, 8 before 0x0030): status 2, nothing changed): home u16, mask in use u16, channels kept on, fewest for a clearly bad channel. RAM only: a replug or restart clears it. Older firmware: status 1 |
 | 0x38 | radio versions (fw 0x002C+) -> `[n][u32 LE per slot]`: each paired device's radio as it last answered `0xF0 'X'`, kept in flash (0 unknown) |
 | 0x39 | set a slot's remembered radio version (fw 0x002D+) `[slot][u32 LE]` -> `[slot]`: the installer, after updating a device it then turns off. A committed radio update (`0xF0 '['` status 0 on its way up) clears it to unknown |
 | 0x29 | live `[first]` (6 slots per reply, as 0x25): per slot `[used\|active<<1][rssi last rx][rssi last tx][min][max][channel][ms since reply u32]`. Min/max reset on read |
@@ -439,8 +439,11 @@ start, slot length and slot count, so all send their POLLs at the same moments a
   its own PC's): JOIN [30] bit 7 (`DML_SYNC_F_SPLIT`): has devices and no home from its host; the leader's bits 4-5: how
   many share, less one. Each takes every n-th channel from its place by net base (2: 8 + 8, up to 4: 4 each, 5 to 8: two on the same 4), after 2 s
   unchanged, and keeps it 30 s after sync is lost. A home set by cmd 0x36 wins and takes the dongle out of it; 0x36
-  answers the host's home in [0..1], the one in use in [6..7] and the number sharing in [8]. The driver and the dongle manager set no homes when every
-  dongle on the PC answers [6..7] (older firmware: 0) and the user set no channels.
+  answers the host's home in [0..1], the one in use in [6..7] and the number sharing in [8]. With [own] over 0 the home
+  isn't fixed: it's what the dongle uses until more than `own` dongles share, so ones of another PC are there, and again
+  30 s after. The driver and the dongle manager always split the channels between the dongles of their PC, and send
+  `own` = how many when every one answers [6..7] (older firmware: 0) and the user set no channels. Left to agree over the
+  air from the start, three dongles that kept losing step all stayed on all 16 (upstream issue 330).
 - Repeaters: every cycle in step is count x slot + the shared repeater room + the 700 us window. A main's NEEDs
   and its repeaters' SREPs go in the room (after every dongle's slots, never in the window); a repeater follows its
   main's NEEDs and beacon, so it's in step with all of them.

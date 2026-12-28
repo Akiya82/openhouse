@@ -309,7 +309,7 @@ class Dongle {
   void StopChannelDiag();
   void ClearChannelDiag();
   // Allowed hop channel mask (cmd 0x36, fw 0x002F+; at least 4 channels on fw 0x003A+, 5 before, 8 before 0x0030).
-  void SetHome(uint16_t mask, Done done);
+  void SetHome(uint16_t mask, Done done, int own = 0);   // own: doorman_dongle.hpp SetHome
   // Firmware adaptive-hopping thresholds (cmd 0x30, fw 0x0034+, RAM only).
   void SetHopTuning(const lh::DoormanChannelPolicy::HopTuning& tuning, Done done);
   void ResetChannelStats();

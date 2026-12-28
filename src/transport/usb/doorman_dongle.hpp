@@ -150,7 +150,9 @@ class DoormanDongle {
   // The channels this dongle may hop on (cmd 0x36, bit k: hop channel k), set by the transport so
   // dongles side by side don't share a channel: 0xFFFF all 16. Sent once its firmware is known,
   // and again on every open (a dongle keeps it until it's unplugged). Any thread.
-  void SetHome(uint16_t mask) { wantHome_ = mask; }
+  // `own` (0: they're fixed): the channels are this dongle's own until it shares them out over the air with the dongles
+  // of other PCs, and how many dongles here got such. Firmware without it takes them as fixed.
+  void SetHome(uint16_t mask, int own = 0) { wantHome_ = uint32_t(mask) | uint32_t(own) << 16; }
   // Its firmware takes a home of `channels` (0x002F+, at least DoormanMinHomeChannels). False until it
   // says its firmware. Any thread.
   bool TakesHome(int channels) const;
@@ -369,7 +371,7 @@ class DoormanDongle {
   std::atomic<int> firmware_{0};        // the dongle's firmware version (info), 0 until it says
   bool logBoot_ = false;                // its next info reply logs its uptime, reset reason and crash record
   std::array<int, 4> usbLogged_{};      // the USB counters last logged (0x02); -1: none since it opened
-  std::atomic<uint16_t> wantHome_{0xFFFF};
+  std::atomic<uint32_t> wantHome_{0xFFFF};   // the channels; from bit 16: `own`
   std::atomic<bool> sharesChannels_{false};
   int sentHome_ = -1;                   // what it was told since it opened (-1: nothing yet)
   DoormanChannelPolicy::HopTuning wantTuning_;   // under mutex_

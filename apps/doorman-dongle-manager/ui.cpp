@@ -1742,15 +1742,15 @@ void Ui::ApplyChannelPolicy(const std::string& note) {
     lh::usb::DoormanHomePlanner planner;
     planner.SetPolicy(channelPolicy_);
     std::vector<uint16_t> homes = planner.Homes(serials, now_);
-    // As the driver: dongles that share the channels out themselves are left to it.
-    if (lh::usb::DoormanChannelsAutomatic(channelPolicy_) &&
-        std::all_of(dongles.begin(), dongles.end(), [](const auto& dg) { return dg->Snapshot().sharesChannels; }))
-      homes.assign(homes.size(), 0xFFFF);
+    // As the driver: these until dongles of other PCs share the channels too.
+    const bool shared = lh::usb::DoormanChannelsAutomatic(channelPolicy_) &&
+                        std::all_of(dongles.begin(), dongles.end(), [](const auto& dg) { return dg->Snapshot().sharesChannels; });
+    const int own = shared ? std::min(int(dongles.size()), planner.HomesMax()) : 0;
     for (size_t i = 0; i < dongles.size(); ++i) {
       const auto snap = dongles[i]->Snapshot();
       // Same rule as DoormanDongle::TakesHome: a home below the firmware minimum falls back to all 16.
       if (snap.firmware >= 0x002F)
-        dongles[i]->SetHome(lh::doorman_channels::Popcount16(homes[i]) >= lh::usb::DoormanMinHomeChannels(snap.firmware) ? homes[i] : uint16_t(0xFFFF), nullptr);
+        dongles[i]->SetHome(lh::doorman_channels::Popcount16(homes[i]) >= lh::usb::DoormanMinHomeChannels(snap.firmware) ? homes[i] : uint16_t(0xFFFF), nullptr, own);
       if (snap.firmware >= 0x0034) dongles[i]->SetHopTuning(channelPolicy_.tuning, nullptr);
     }
   }

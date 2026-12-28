@@ -770,9 +770,19 @@ TEST_F(Doorman, TwoDonglesSplitTheChannelsAndOneLeftGetsThemAllBack) {
   EXPECT_EQ(LastHome("B0"), 0xFFFF);
 }
 
-// Firmware that shares the channels out over the air (it answers the home in use) is left to it, until the user picks
-// channels or an older dongle is among them.
-TEST_F(Doorman, DonglesThatShareTheChannelsThemselvesGetNoHomes) {
+// Dongles whose firmware can share the channels out over the air (it answers the home in use) get channels of their own
+// too, from the start (upstream issue 330), and are told how many here did: they share only with other PCs' then.
+// Channels the user picks are fixed.
+TEST_F(Doorman, DonglesThatShareTheChannelsGetTheirOwnUntilThen) {
+  const auto own = [](const std::string& path) {
+    std::lock_guard lock(fake::m);
+    int n = -1;
+    for (const auto& h : fake::handles)
+      if (h->path == path)
+        for (const auto& w : h->written)
+          if (w.size() > 5 && w[1] == 0x36) n = w[5];
+    return n;
+  };
   const auto home = [](uint8_t lo, uint8_t hi) {
     std::vector<uint8_t> r(64, 0);
     r[0] = 0x36; r[1] = 1; r[3] = r[4] = 0xFF; r[9] = lo; r[10] = hi;
@@ -791,16 +801,19 @@ TEST_F(Doorman, DonglesThatShareTheChannelsThemselvesGetNoHomes) {
   Connect("A", 0, kA1, 0b1);
   Connect("B", 0, kB1, 0b1);
   Step();
-  EXPECT_EQ(LastHome("A0"), 0xFFFF);
-  EXPECT_EQ(LastHome("B0"), 0xFFFF);
-  EXPECT_EQ(sink.CountContaining("they share the radio channels out themselves"), 1u);
-  EXPECT_EQ(sink.CountContaining("radio channels split between them"), 0u);
+  EXPECT_EQ(LastHome("A0"), 0x00FF);
+  EXPECT_EQ(LastHome("B0"), 0xFF00);
+  EXPECT_EQ(own("A0"), 2);
+  EXPECT_EQ(own("B0"), 2);
+  EXPECT_EQ(sink.CountContaining("radio channels split between them"), 1u);
 
   lh::DoormanChannelPolicy policy;
   policy.globalBlacklist = 0x000F;
   transport->SetDoormanChannelPolicy(policy);
   Step();
   Step();
+  EXPECT_EQ(own("A0"), 0);
+  EXPECT_EQ(own("B0"), 0);
   EXPECT_EQ(LastHome("A0") & 0x000F, 0);   // the user's choice wins
   EXPECT_EQ(LastHome("B0") & 0x000F, 0);
   EXPECT_EQ(LastHome("A0") & LastHome("B0"), 0);

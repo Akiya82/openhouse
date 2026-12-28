@@ -444,6 +444,8 @@ static uint8_t cur_ch;
    like any mask change. RAM only: the host sets it. */
 static uint16_t home = 0xFFFF;
 static uint16_t home_host = 0xFFFF;        /* what the host set (cmd 0x36); all 16: shared out in step (home_split) */
+static uint16_t home_base = 0xFFFF;        /* then: the channels while they aren't shared over the air */
+static uint8_t home_own, home_shared;      /* its host's dongles with a home_base of their own; home is a share */
 static uint8_t home_set;                   /* a new home, taken at the next cycle start */
 
 /* per hop channel loss statistics (for adaptive hopping) */
@@ -1603,7 +1605,10 @@ static void sy_decide(int n, int sat)
    it themselves, for dongles on different PCs: the leader hears them all and says how many share, and each takes the
    share of its place among them (lowest net base first; a follower hears every one below it). Taken after
    SPLIT_ON_MS unchanged, kept SPLIT_HOLD_MS after the last sign of it: a new home starts judging its channels afresh,
-   so a lost beacon or two shouldn't change it. Channels set by the host stay as set. */
+   so a lost beacon or two shouldn't change it. Channels set by the host stay as set.
+   A host with several dongles gives each channels of its own to start with (home_base) and says how many it did that
+   for (home_own). Only when more dongles than those share, so one of another PC is there, are they shared over the
+   air: dongles that keep losing step never agreed on it, and all of them stayed on all 16 (upstream issue 330). */
 #define SPLIT_ON_MS    2000u
 #define SPLIT_HOLD_MS 30000u
 static GRP_M uint8_t sp_n, sp_cand;            /* how many share now (leader: also announced); the share seen, [n << 4 | i] */
@@ -1627,11 +1632,12 @@ static void home_split(int n)
   sp_n = (uint8_t)cnt;
   const uint8_t cand = (uint8_t)(cnt << 4 | at);
   if (cand != sp_cand) { sp_cand = cand; sp_since_ms = ms_ticks; }
-  if (cnt) sp_seen_ms = ms_ticks;
+  const int others = cnt > home_own;                        /* not only its own host's, which are apart already */
+  if (others) sp_seen_ms = ms_ticks;
   uint16_t h = home;
-  if (home_host != 0xFFFF) h = home_host;
-  else if (cnt) { if (ms_ticks - sp_since_ms >= SPLIT_ON_MS) h = dml_share(cnt, at); }
-  else if (home != 0xFFFF && ms_ticks - sp_seen_ms >= SPLIT_HOLD_MS) h = 0xFFFF;
+  if (home_host != 0xFFFF) { h = home_host; home_shared = 0; }
+  else if (others) { if (ms_ticks - sp_since_ms >= SPLIT_ON_MS) { h = dml_share(cnt, at); home_shared = 1; } }
+  else if (!home_shared || ms_ticks - sp_seen_ms >= SPLIT_HOLD_MS) { h = home_base; home_shared = 0; }
   if (h != home) { home = h; home_set = 1; }
 }
 
@@ -3695,15 +3701,24 @@ int link_cmd(const uint8_t *in, uint8_t *d, uint8_t *st)    /* 0x20..0x3F, 0x43,
     d[0] = ch_cfg.bad; d[1] = ch_cfg.min_on; d[2] = ch_cfg.everywhere; d[3] = ch_cfg.flags;
     d[4] = CH_BAD_PCT; d[5] = CH_MIN_ON; d[6] = CH_EVERYWHERE_PCT; return 1;
   }
-  case 0x36: {                                              /* home: [lo][hi], 0 only reads; 0xFFFF = all 16 */
+  case 0x36: {                                              /* home: [lo][hi][own], 0 only reads; 0xFFFF = all 16 */
+    /* own (0: the channels are fixed): how many dongles of this host got channels of their own this way; they are
+       this one's until they are shared out with other PCs' dongles (home_split) */
     const uint16_t h = (uint16_t)(in[2] | in[3] << 8);
     int hn = 0;
     for (int k = 0; k < DML_NHOP; k++) hn += (h >> k) & 1;
     if (h && hn < HOME_MIN_SIZE) { *st = 2; return 1; }     /* fewer than 4 channels: refused, nothing changed */
     /* Taken at the next cycle start; the same again: nothing (all 16 again leaves a share of them as it is). */
-    if (h && h != home_host) { home_host = h; if (h != home) { home = h; home_set = 1; } }
+    const uint8_t own = in[4];
+    const uint16_t host = own ? 0xFFFF : h, base = own ? h : 0xFFFF;
+    if (h && (host != home_host || base != home_base || own != home_own)) {
+      const int keep_share = home_shared && host == 0xFFFF;
+      home_host = host; home_base = base; home_own = own;
+      if (!keep_share) { home_shared = 0; if (h != home) { home = h; home_set = 1; } }
+    }
     int keep, least; home_floors(&keep, &least);
-    d[0] = (uint8_t)home_host; d[1] = (uint8_t)(home_host >> 8); d[2] = (uint8_t)mask; d[3] = (uint8_t)(mask >> 8);
+    const uint16_t set = home_own ? home_base : home_host;
+    d[0] = (uint8_t)set; d[1] = (uint8_t)(set >> 8); d[2] = (uint8_t)mask; d[3] = (uint8_t)(mask >> 8);
     d[4] = (uint8_t)keep; d[5] = (uint8_t)least; d[6] = (uint8_t)home; d[7] = (uint8_t)(home >> 8); d[8] = sp_n; return 1;
   }
   case 0x27:                                                /* channels: mask, loss % per hop channel */

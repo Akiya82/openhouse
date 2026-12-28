@@ -501,15 +501,16 @@ void DoormanDongle::Pump(double now) {
     Send(kCmdChannels, nullptr, 0);
   }
   if (firmware_ >= 0x002F && int(wantHome_) != sentHome_) {
-    uint16_t home = wantHome_;
+    const uint32_t want = wantHome_;
+    uint16_t home = uint16_t(want);
     int channels = 0;
     for (int k = 0; k < 16; ++k) channels += (home >> k) & 1;
     if (!TakesHome(channels)) home = 0xFFFF;   // an older dongle: the transport warns about it
-    const uint8_t args[2] = {uint8_t(home), uint8_t(home >> 8)};
-    Send(kCmdHome, args, 2);
-    sentHome_ = wantHome_;
+    const uint8_t args[3] = {uint8_t(home), uint8_t(home >> 8), uint8_t(want >> 16)};
+    Send(kCmdHome, args, 3);
+    sentHome_ = int(want);
     char b[96];
-    std::snprintf(b, sizeof b, ": home channels %04X", unsigned(home));
+    std::snprintf(b, sizeof b, ": home channels %04X%s", unsigned(home), want >> 16 ? " unless shared with other PCs" : "");
     log_(LogLevel::Info, "Doorman Dongle " + serial_ + b);
   }
   if (firmware_ > 0) {

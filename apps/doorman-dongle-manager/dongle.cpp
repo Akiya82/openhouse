@@ -1408,11 +1408,11 @@ void Dongle::Scan(Done done, int passes) {
   });
 }
 
-void Dongle::SetHome(uint16_t mask, Done done) {
+void Dongle::SetHome(uint16_t mask, Done done, int own) {
   Queue([=, this] {
-    const uint8_t a[2] = {uint8_t(mask), uint8_t(mask >> 8)};
+    const uint8_t a[3] = {uint8_t(mask), uint8_t(mask >> 8), uint8_t(own)};
     Reply r;
-    const bool ok = Command(kHome, a, 2, &r);
+    const bool ok = Command(kHome, a, 3, &r);
     if (ok && r.status == 0) {
       std::lock_guard lock(mutex_);
       state_.homeMask = uint16_t(r.data[0] | r.data[1] << 8);

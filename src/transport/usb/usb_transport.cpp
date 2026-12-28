@@ -844,18 +844,18 @@ void UsbTransport::PlanDoormanHomes(const std::vector<std::shared_ptr<DoormanDon
     DoormanDongle::ChannelReport report;
     if (d->TakeChannels(&report)) homePlanner_.Observe(d->Serial(), report.mask, report.loss, now);
   }
-  // Dongles that share the channels out over the air do it better: they know those of other PCs too. Homes set here
-  // would take them out of it.
+  // Each dongle here gets channels of its own at once. Ones that can share them out over the air do so only when a
+  // dongle of another PC is there too (firmware: home_split). Left to share from the start, dongles that kept losing
+  // step never agreed and all of them hopped on all 16 (upstream issue 330).
   const bool shared = DoormanChannelsAutomatic(policy) &&
                       std::all_of(open.begin(), open.end(), [](const DoormanDongle* d) { return d->SharesChannels(); });
-  const std::vector<uint16_t> homes = shared ? std::vector<uint16_t>(open.size(), 0xFFFF) : homePlanner_.Homes(serials, now);
-  if (!shared && !homePlanner_.Change().empty()) Log(LogLevel::Info, "Doorman channels: %s\n", homePlanner_.Change().c_str());
-  for (size_t i = 0; i < open.size(); ++i) open[i]->SetHome(homes[i]);
+  const std::vector<uint16_t> homes = homePlanner_.Homes(serials, now);
+  const int own = shared ? std::min(int(open.size()), homePlanner_.HomesMax()) : 0;
+  if (!homePlanner_.Change().empty()) Log(LogLevel::Info, "Doorman channels: %s\n", homePlanner_.Change().c_str());
+  for (size_t i = 0; i < open.size(); ++i) open[i]->SetHome(homes[i], own);
   if (int(open.size()) != homesPlannedFor_) {
     homesPlannedFor_ = int(open.size());
-    if (shared) {
-      if (open.size() > 1) Log(LogLevel::Info, "%d Doorman Dongles: they share the radio channels out themselves\n", int(open.size()));
-    } else if (open.size() > size_t(homePlanner_.HomesMax()))
+    if (open.size() > size_t(homePlanner_.HomesMax()))
       Log(LogLevel::Warn, "%d Doorman Dongles: more than %d share radio channels, expect more lost packets\n",
           int(open.size()), homePlanner_.HomesMax());
     else if (open.size() > 1)

@@ -1501,6 +1501,12 @@ class Provider : public IServerTrackedDeviceProvider {
     if (steamFrame_ && !reference.empty() && !alignment_.Load(reference, &alignmentError)) Log(alignmentError);
     if (steamRooms_) {
       referencePath_ = reference;
+      if (options.replayPath.empty() || std::getenv("LH_REFERENCE_DB")) {
+        std::string error;
+        if (const int removed = lh::openvr::RemoveUnlistedBases(reference, &error); removed > 0)
+          Log("SteamVR's rooms: took " + std::to_string(removed) + " base station(s) SteamVR doesn't know out of our universes in " + reference);
+        else if (!error.empty()) Log(lh::LogLevel::Warn, error);
+      }
       std::string text;
       {
         std::ifstream f(std::filesystem::u8path(reference), std::ios::binary);

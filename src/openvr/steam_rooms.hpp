@@ -39,9 +39,14 @@ struct UniverseBase {
 
 // Writes (or replaces) our universe `id` in the lighthousedb.json at `path`, keeping
 // everything else in the file; saves `path`.openhouse-backup first if there is none yet.
-// The file is replaced in one step (temp file + rename).
+// The file is replaced in one step (temp file + rename). Only bases in the file's own base_stations list are named,
+// those SteamVR's driver has seen: with any other it rejects the whole file. None of them there: nothing is written.
 bool WriteUniverse(const std::string& path, const std::string& id, const std::vector<UniverseBase>& bases,
                    std::string* error);
+
+// Takes the bases SteamVR's driver doesn't list out of the universes we wrote (older versions named them all), before
+// it reads the file. How many it took out.
+int RemoveUnlistedBases(const std::string& path, std::string* error);
 
 // The universe the devices were last in (0: none saved), kept between sessions at `path`: reported from the
 // start, before a base station is seen (StartUniverse in the driver).

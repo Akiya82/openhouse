@@ -27,6 +27,35 @@ bool ReadText(const std::string& path, std::string* text) {
   *text = s.str();
   return true;
 }
+
+// The base stations SteamVR's driver has a calibration of in this lighthousedb.json. It looks up every base a
+// universe names among them, and with one missing it throws the whole file away, its own rooms included
+// ("Unknown base ... in base universe reference", upstream issue 320).
+std::set<uint32_t> ListedBases(const json& j) {
+  std::set<uint32_t> listed;
+  const auto stations = j.find("base_stations");
+  if (stations == j.end() || !stations->is_array()) return listed;
+  for (const auto& b : *stations) {
+    if (!b.is_object()) continue;
+    const auto config = b.find("config");
+    if (config == b.end() || !config->is_object()) continue;
+    if (const auto serial = config->find("serialNumber"); serial != config->end() && serial->is_number_integer())
+      listed.insert(serial->get<uint32_t>());
+  }
+  return listed;
+}
+
+void WriteDatabase(const std::string& path, json& j) {
+  if (j.contains("revision") && j.at("revision").is_number_integer()) j["revision"] = j.at("revision").get<int64_t>() + 1;
+  const std::string temp = path + ".openhouse-tmp";
+  {
+    std::ofstream out(std::filesystem::u8path(temp), std::ios::binary);
+    out << j.dump(3) << "\n";
+    out.close();
+    if (!out) throw std::runtime_error("write failed");
+  }
+  platform::ReplaceFile(std::filesystem::u8path(temp), std::filesystem::u8path(path));
+}
 }  // namespace
 
 std::set<std::string> ChaperoneUniverses(const std::string& vrchapPath) {
@@ -84,8 +113,10 @@ bool WriteUniverse(const std::string& path, const std::string& id, const std::ve
     json universe = {{"id", id}, {"openhouse", true},
                      {"tilt", {{"pitch", 0.0}, {"roll", 0.0}, {"variance", 0.0}}},
                      {"tilt_to_pose_method", 0}};
+    const std::set<uint32_t> listed = ListedBases(j);
     json list = json::array();
     for (const auto& b : bases) {
+      if (!listed.count(b.serial)) continue;
       // SteamVR's pose: baseFromGlobal as qx qy qz qw x y z; untilted, global is the raw frame.
       const Eigen::Isometry3d baseFromRaw = b.rawFromBase.inverse();
       const Eigen::Quaterniond q(baseFromRaw.rotation());
@@ -98,7 +129,11 @@ bool WriteUniverse(const std::string& path, const std::string& id, const std::ve
     universe["base_stations"] = list;
 
     auto& universes = j["known_universes"];
-    bool replaced = false;
+    bool replaced = list.empty();   // SteamVR knows none of them (yet): nothing to write
+    if (replaced) {
+      if (error) error->clear();
+      return true;
+    }
     for (auto& u : universes) {
       if (!u.is_object() || !u.contains("id") || IdText(u.at("id")) != id) continue;
       if (!u.value("openhouse", false)) throw std::runtime_error("universe " + id + " is SteamVR's own");
@@ -108,21 +143,43 @@ bool WriteUniverse(const std::string& path, const std::string& id, const std::ve
       replaced = true;
     }
     if (!replaced) universes.push_back(universe);
-    if (j.contains("revision") && j.at("revision").is_number_integer()) j["revision"] = j.at("revision").get<int64_t>() + 1;
-
-    const std::string temp = path + ".openhouse-tmp";
-    {
-      std::ofstream out(fs::u8path(temp), std::ios::binary);
-      out << j.dump(3) << "\n";
-      out.close();
-      if (!out) throw std::runtime_error("write failed");
-    }
-    platform::ReplaceFile(fs::u8path(temp), target);
+    WriteDatabase(path, j);
     if (error) error->clear();
     return true;
   } catch (const std::exception& e) {
     if (error) *error = "lighthousedb " + path + ": " + e.what();
     return false;
+  }
+}
+
+int RemoveUnlistedBases(const std::string& path, std::string* error) {
+  if (error) error->clear();
+  try {
+    std::string text;
+    if (!ReadText(path, &text)) return 0;
+    json j = json::parse(text);
+    if (!j.is_object() || !j.contains("known_universes") || !j.at("known_universes").is_array()) return 0;
+    const std::set<uint32_t> listed = ListedBases(j);
+    int removed = 0;
+    json universes = json::array();
+    for (auto& u : j.at("known_universes")) {
+      if (u.is_object() && u.value("openhouse", false) && u.contains("base_stations") && u.at("base_stations").is_array()) {
+        json kept = json::array();
+        for (const auto& b : u.at("base_stations"))
+          if (b.is_object() && listed.count(b.value("base_serial_number", 0u))) kept.push_back(b);
+        removed += int(u.at("base_stations").size() - kept.size());
+        if (kept.empty()) continue;
+        u["base_stations"] = kept;
+      }
+      universes.push_back(u);
+    }
+    if (!removed) return 0;
+    j["known_universes"] = universes;
+    WriteDatabase(path, j);
+    return removed;
+  } catch (const std::exception& e) {
+    if (error) *error = "lighthousedb " + path + ": " + e.what();
+    return 0;
   }
 }
 

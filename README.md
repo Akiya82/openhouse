@@ -98,6 +98,13 @@ Doorman is a wireless protocol that replaces the watchman protocol with improved
 > [!IMPORTANT]
 > **To use Doorman, you need to flash BOTH your dongle AND every tracker and controller you want to use with it.** A Doorman dongle can't talk to devices that still run Valve/HTC's firmware, and devices with Doorman firmware can't talk to Watchman dongles. Flashing only the dongle will not work! See [Doorman dongles](#doorman-dongles) and [Doorman radio firmware for trackers and controllers](#doorman-radio-firmware-for-trackers-and-controllers)
 
+> [!WARNING]
+> **Check your region's radio regulations!** Doorman changes the way your device performs in the 2.4 GHz band. Your devices are certified with their original firmware, so that certification may not cover them after flashing Doorman
+>
+> In some countries, using a device like this can be against the law, even at home. Japan is one where this is a concern, and South Korea, Taiwan and China may have similar rules.
+>
+> Generally, this doesn't impose a problem for regular users. But do check your local radio regulatory laws about this if this is a concern you have!
+
 To read more about doorman, head to [docs/doorman.md](docs/doorman.md)!
 
 > [!NOTE]

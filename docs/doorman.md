@@ -9,6 +9,13 @@ Doorman is openhouse's own wireless system. Instead of one Valve/HTC Watchman do
 > [!IMPORTANT]
 > **You need to flash both your dongle(s) and your devices!** Flash your dongle ([Flashing a dongle](#flashing-a-dongle)) **and** every tracker and controller you want to use with it ([Flashing your devices](#flashing-your-devices)). A device that still runs Valve/HTC's firmware won't connect to a Doorman dongle, and a device with Doorman firmware won't connect to a Watchman dongle!
 
+> [!WARNING]
+> **Check your region's radio regulations!** Doorman changes the way your device performs in the 2.4 GHz band. Your devices are certified with their original firmware, so that certification may not cover them after flashing Doorman
+>
+> In some countries, using a device like this can be against the law, even at home. Japan is one where this is a concern, and South Korea, Taiwan and China may have similar rules.
+>
+> Generally, this doesn't impose a problem for regular users. But do check your local radio regulatory laws about this if this is a concern you have!
+
 Compared to Watchman, Doorman hops between channels and skips the ones that are noisy, so a busy 2.4 GHz environment (WiFi, other dongles, other people's devices) causes a lot fewer dropouts. Dongles that are close to each other also work in step so they don't drown each other out, and a spare dongle can be used as a [repeater](#repeaters) for the spots your main dongle can't reach. You can see the signal and the loss of every device in the [dongle manager](#the-dongle-manager)
 
 Doorman is completely optional. Valve and HTC dongles keep working the same way, and you can use both at the same time (some devices on Watchman dongles, others on a Doorman dongle, though I do not recommend this setup. If you want to use Doorman, preferably only use Doorman). Doorman only works with the openhouse driver, so if you go back to SteamVR's driver, restore the original radio firmware first ([Restoring](#restoring)).

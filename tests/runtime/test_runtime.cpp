@@ -2915,3 +2915,66 @@ TEST(BodyCalibration, GuessesRoles) {
   EXPECT_EQ(roles.at("C"), BodyRole::Chest);
   EXPECT_TRUE(GuessRoles(std::nullopt, trackers).empty());
 }
+
+#ifdef LH_TEST_USB
+// lh2-five-devices, played twice over, in its own learned room, with the origin base tilted 5 deg while nothing ran: it
+// is placed anew, and the room around it stays level (upstream issue 321, the first part).
+TEST(SessionReplay, OriginTiltedWhileNothingRan) {
+  const std::string dir = (std::filesystem::temp_directory_path() / ("lh-test-origin-tilted-" + std::to_string(lh::platform::ProcessId()))).string();
+  const std::string room = dir + "/room.json";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir);
+  std::vector<usb::EndpointInfo> endpoints;
+  std::vector<usb::RawReport> reports;
+  usb::RawCaptureReader reader;
+  if (!reader.Open(TestCapture("lh2-five-devices") + "/input.lhraw")) GTEST_SKIP();
+  reader.ReadAll([&](const auto& ep) { endpoints.push_back(ep); }, [&](const auto& r) { reports.push_back(r); });
+  const double length = reports.back().hostTime - reports.front().hostTime + 0.1;
+  usb::RawCaptureWriter writer;
+  ASSERT_TRUE(writer.Open(dir + "/input.lhraw"));
+  for (const auto& ep : endpoints) writer.WriteEndpoint(ep);
+  for (int i = 0; i < 2; ++i)
+    for (const auto& r : reports) writer.WriteReport(r.hostTime + i * length, r.ep, r.lastInBatch, r.data.data(), r.data.size());
+  writer.Close();
+  const auto pose = [](const nlohmann::json& b) {
+    const auto p = b["pose"]["position"].get<std::array<double, 3>>();
+    const auto q = b["pose"]["orientation"].get<std::array<double, 4>>();
+    return Eigen::Isometry3d(Eigen::Translation3d(p[0], p[1], p[2]) * Eigen::Quaterniond(q[0], q[1], q[2], q[3]).normalized());
+  };
+  Replay(room, dir);   // learns the room
+  const auto learned = nlohmann::json::parse(ReadFile(room));
+  const Eigen::Matrix3d tilt = Eigen::AngleAxisd(-5 * kRadiansPerDegree, Eigen::Vector3d(1, 0, 0.3).normalized()).toRotationMatrix();
+  auto stored = learned;
+  for (auto& b : stored["rooms"][0]["bases"]) {
+    const bool origin = b["serial"] == 0x58CDC7BB;
+    b["origin"] = origin;
+    b["observations"] = origin ? 1 : 300;
+    b["positionVariance"] = origin ? 0 : 1e-5;
+    b["rotationVariance"] = origin ? 1e-7 : 1e-6;
+    b.erase("gravity");
+    if (!origin) continue;
+    b["levelSamples"] = 200;
+    const Eigen::Quaterniond q(Eigen::Matrix3d(pose(b).rotation() * tilt));
+    b["pose"]["orientation"] = {q.w(), q.x(), q.y(), q.z()};
+  }
+  for (auto& c : stored["baseStations"]) {   // its accelerometer read otherwise too when the room was stored
+    if (c["serial"] != 0x58CDC7BB) continue;
+    const auto g = c["gravity"].get<std::array<double, 3>>();
+    const Eigen::Vector3d was = tilt.transpose() * Eigen::Vector3d(g[0], g[1], g[2]);
+    c["gravity"] = {was.x(), was.y(), was.z()};
+  }
+  std::ofstream(room) << stored.dump();
+  const auto result = Replay(room, dir);
+  EXPECT_TRUE(HasEvent(result, "re-placed after a bump"));
+  const auto now = nlohmann::json::parse(ReadFile(room));
+  for (const auto& a : learned["rooms"][0]["bases"])
+    for (const auto& b : now["rooms"][0]["bases"])
+      if (a["serial"] == b["serial"]) {
+        const Eigen::Isometry3d d = pose(a).inverse() * pose(b);
+        std::printf("%08X: %.0f mm, %.2f deg off\n", a["serial"].get<uint32_t>(), 1000 * d.translation().norm(),
+                    Eigen::AngleAxisd(d.rotation()).angle() * kDegreesPerRadian);
+        EXPECT_LT(d.translation().norm(), 0.03) << std::hex << a["serial"].get<uint32_t>();
+      }
+  std::filesystem::remove_all(dir);
+}
+#endif

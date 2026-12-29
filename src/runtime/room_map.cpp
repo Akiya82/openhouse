@@ -833,6 +833,10 @@ void RoomMap::ApplyOriginSolved(const Eigen::Isometry3d& pose, double pv, int ke
     std::snprintf(text, sizeof text, "Room solver: origin base %08X re-placed after a bump: %.1f mm, %.2f deg (%d keyframes, sigma %.1f mm)",
                   serial, dp * 1000, dr * kDegreesPerRadian, keyframes, std::sqrt(pv / 3) * 1000);
     Log(text);
+    // The level is kept as the up direction seen from the origin: the origin turned, the room didn't. Left as it was,
+    // the whole room was tilted by as much as the origin had been (upstream issue 321).
+    if (levelUp_) levelUp_ = Eigen::Vector3d(pose.rotation().transpose() * b.worldFromBase.rotation() * *levelUp_);
+    levelTarget_.reset();
     b.worldFromBase = pose;
     keptGravity_.erase(serial);
     originRelearn_ = false;

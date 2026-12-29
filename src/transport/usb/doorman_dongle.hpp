@@ -23,6 +23,7 @@
 #include <cstdint>
 #include <deque>
 #include <functional>
+#include <future>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -224,9 +225,14 @@ class DoormanDongle {
     uint16_t epImu = 0, epOpt = 0, epBtn = 0;
     std::array<std::array<uint8_t, 17>, 3> ring{};
     int ringN = 0, ringPos = 0;
+    // SteamVR's cached config, read off the reader thread: a slow disk held up every other device's reads
+    std::future<std::string> lookup;
+    DeviceId lookupSerial;
+    std::string config;    // what it was attached with
     // config read over the radio
     std::thread worker;
     std::atomic<bool> workerDone{false};
+    DeviceId workerSerial;   // whose (empty: not identified yet)
     std::string fetchedConfig, fetchedSerial;
     int8_t fetchedGyro = -1, fetchedAccel = -1;
     int fetchedSensorType = -1;
@@ -312,6 +318,8 @@ class DoormanDongle {
   void OnIdent(int slot, const uint8_t* f, int n);
   void Attach(int slot, const std::string& config);
   void Detach(int slot, bool handedOver = false);   // handedOver: its USB cable carries it now
+  void StartLookup(int slot);
+  void TakeLookup(int slot);
   void StartConfigFetch(int slot);
   int FeatureRead(int slot, uint8_t* data, size_t size);  // worker thread
   void Downlink(int slot, const uint8_t* frame, size_t n);

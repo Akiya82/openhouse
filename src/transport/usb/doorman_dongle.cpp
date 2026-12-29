@@ -440,6 +440,7 @@ void DoormanDongle::Close() {
   }
   cv_.notify_all();
   for (auto& s : slots_) {
+    if (s.lookup.valid()) s.lookup.get();
     if (s.worker.joinable()) s.worker.join();
     s.workerDone = false;   // joined here: the next Pump, once it's open again, must not join it again
   }
@@ -706,7 +707,8 @@ void DoormanDongle::Pump(double now) {
     Slot& s = slots_[i];
     WatchSilent(i, now);
     WatchLight(i, now);
-    if (s.workerDone) {
+    if (s.lookup.valid() && s.lookup.wait_for(std::chrono::seconds(0)) == std::future_status::ready) TakeLookup(i);
+    if (s.workerDone && !s.lookup.valid()) {   // a lookup's answer first
       s.worker.join();
       s.workerDone = false;
       if (s.serial.empty() && !s.fetchedSerial.empty()) {
@@ -716,14 +718,13 @@ void DoormanDongle::Pump(double now) {
       }
       if (s.sensorType < 0) s.sensorType = s.fetchedSensorType;
       if (s.active && !s.serial.empty() && !s.attached) {
-        std::string config = s.fetchedConfig;
-        if (config.empty()) config = UsbTransport::LoadSteamConfig(steamConfigDir_, s.serial);
-        Attach(i, config);
+        const DeviceId& whose = s.workerSerial.empty() ? s.fetchedSerial : s.workerSerial;
+        if (!whose.empty() && whose != s.serial) StartConfigFetch(i);   // another device took the slot meanwhile
+        else Attach(i, s.fetchedConfig);
       }
     }
     if (s.attached && carriers_ && carriers_->Wired(s.serial)) {   // plugged in by USB: the cable carries it
-      std::string config = s.fetchedConfig;
-      if (config.empty()) config = UsbTransport::LoadSteamConfig(steamConfigDir_, s.serial);
+      const std::string config = s.config;
       Detach(i, /*handedOver=*/true);
       Attach(i, config);   // waits (Take says USB) until it's unplugged
     }
@@ -1450,8 +1451,23 @@ void DoormanDongle::OnIdent(int slot, const uint8_t* f, int n) {
   s.accel = int8_t(f[7]);
   const uint32_t hw = Rd32(f + 8);
   s.sensorType = (hw & 0xff) <= 11 && hw ? int(hw & 0xff) : -1;
-  std::string config = UsbTransport::LoadSteamConfig(steamConfigDir_, s.serial);
-  if (!config.empty()) Attach(slot, config);
+  StartLookup(slot);
+}
+
+void DoormanDongle::StartLookup(int slot) {
+  Slot& s = slots_[slot];
+  if (s.lookup.valid()) return;   // one at a time: Pump looks up again if this one was for another device
+  s.lookupSerial = s.serial;
+  s.lookup = std::async(std::launch::async, [dir = steamConfigDir_, serial = s.serial] { return UsbTransport::LoadSteamConfig(dir, serial); });
+  if (g_doormanInlineIo) TakeLookup(slot);
+}
+
+void DoormanDongle::TakeLookup(int slot) {
+  Slot& s = slots_[slot];
+  const std::string config = s.lookup.get();
+  if (s.serial.empty() || s.attached || s.waiting) return;   // it went meanwhile
+  if (s.serial != s.lookupSerial) StartLookup(slot);
+  else if (!config.empty()) Attach(slot, config);
   else if (!s.worker.joinable()) StartConfigFetch(slot);
 }
 
@@ -1461,6 +1477,7 @@ void DoormanDongle::StartConfigFetch(int slot) {
   s.workerDone = false;
   s.fetchedSerial.clear();
   const std::string serial = s.serial;
+  s.workerSerial = serial;
   const std::string who = serial.empty() ? serial_ + " slot " + std::to_string(slot) : serial;
   log_(LogLevel::Info, who + ": reading device config over the radio");
   s.worker = std::thread([this, slot, serial, who] {
@@ -1521,6 +1538,7 @@ void DoormanDongle::StartConfigFetch(int slot) {
                                                : ""));
     } else {
       log_(LogLevel::Warn, who + ": device config unavailable (" + error + ")");
+      if (!serial.empty()) w.fetchedConfig = UsbTransport::LoadSteamConfig(steamConfigDir_, serial);   // cached meanwhile?
     }
     w.workerDone = true;
   });
@@ -1561,6 +1579,7 @@ void DoormanDongle::Attach(int slot, const std::string& configIn) {
   std::string config = configIn;   // before the clear below: configIn may be s.waitConfig
   s.waiting = false;
   s.waitConfig.clear();
+  s.config = config;
   if (s.sensorType >= 0 && !config.empty()) AddSensorType(&config, s.sensorType);
   if (config.empty()) log_(LogLevel::Warn, s.serial + ": no config (plug it in by USB once, or check the radio link)");
   EndpointInfo imu;

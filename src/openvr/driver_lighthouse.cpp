@@ -128,7 +128,9 @@ bool StartUpdaterApp(const std::vector<std::string>& args) { return StartApp("op
 #include "runtime/covered_legs.hpp"
 #include "runtime/model_scale.hpp"
 #include <nlohmann/json.hpp>
+#include "background_writer.hpp"
 #include "raw_alignment.hpp"
+#include "settings_cache.hpp"
 #include "steam_rooms.hpp"
 #include "room_publisher.hpp"
 #include "telemetry_server.hpp"
@@ -206,10 +208,14 @@ IVRDriverInput* ComponentInput() {
   return input;
 }
 
+// The log, the recording of what the host was given and the rooms' files.
+extern lh::openvr::BackgroundWriter g_writer;   // defined after them: at exit its thread ends first
+
 // LH_CAPTURE's driver.jsonl (and Record session's recording-*.driver.jsonl.gz, gzip-compressed): what the host
 // was given, on the session's host clock.
 class Recorder {
  public:
+  // Before the driver runs: says whether it could.
   bool Open(const std::string& path) {
     std::lock_guard lock(mutex_);
     CloseLocked();
@@ -227,21 +233,20 @@ class Recorder {
     return on_;
   }
   void Close() {
-    std::lock_guard lock(mutex_);
-    CloseLocked();
+    on_ = false;
+    g_writer.Post([this] {
+      std::lock_guard lock(mutex_);
+      CloseLocked();
+    });
+  }
+  // While it runs: On at once, off again if it couldn't.
+  void OpenLater(const std::string& path) {
+    on_ = true;
+    g_writer.Post([this, path] { Open(path); });
   }
   bool On() const { return on_; }
   void Line(const std::string& json) {
-    std::lock_guard lock(mutex_);
-    if (gz_) {
-      gzwrite(gz_, json.data(), unsigned(json.size()));
-      gzputc(gz_, '\n');
-      return;
-    }
-    if (!file_) return;
-    std::fputs(json.c_str(), file_);
-    std::fputc('\n', file_);
-    if (++lines_ % 20 == 0) std::fflush(file_);  // a killed host keeps nearly everything
+    g_writer.Post([this, json] { Write(json); }, json.size() + 64);
   }
   static std::string Quote(const std::string& text) {
     std::string out = "\"";
@@ -253,6 +258,18 @@ class Recorder {
     return out + "\"";
   }
  private:
+  void Write(const std::string& json) {
+    std::lock_guard lock(mutex_);
+    if (gz_) {
+      gzwrite(gz_, json.data(), unsigned(json.size()));
+      gzputc(gz_, '\n');
+      return;
+    }
+    if (!file_) return;
+    std::fputs(json.c_str(), file_);
+    std::fputc('\n', file_);
+    if (++lines_ % 20 == 0) std::fflush(file_);  // a killed host keeps nearly everything
+  }
   void CloseLocked() {
     if (file_) std::fclose(file_);
     if (gz_) gzclose(gz_);
@@ -281,9 +298,6 @@ const lh::LogLevel g_logLevel = lh::MinimumLogLevelFromEnvironment();
 class LogFile {
  public:
   void Line(lh::LogLevel level, const std::string& text, const std::string& serial) {
-    std::lock_guard lock(mutex_);
-    if (!tried_) Open();
-    if (!out_) return;
     const auto now = std::chrono::system_clock::now();
     const std::time_t t = std::chrono::system_clock::to_time_t(now);
     const int ms = int(std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count() % 1000);
@@ -297,11 +311,20 @@ class LogFile {
     std::strftime(stamp, sizeof stamp, "%Y-%m-%d %H:%M:%S", &tm);
     char msPart[8];
     std::snprintf(msPart, sizeof msPart, ".%03d", ms);
-    out_ << stamp << msPart << " [" << lh::LogLevelName(level) << "] " << (serial.empty() ? "" : serial + ": ") << text << '\n';
-    out_.flush();   // a crashed vrserver keeps every line
-    if (++lines_ % 1000 == 0 && out_.tellp() > kMaxBytes) { out_.close(); Open(); }   // a run that logs without end
+    std::string line = std::string(stamp) + msPart + " [" + lh::LogLevelName(level) + "] " + (serial.empty() ? "" : serial + ": ") + text + '\n';
+    const size_t bytes = line.size() + 64;
+    if (!g_writer.Post([this, line = std::move(line)] { Write(line); }, bytes)) ++dropped_;
   }
  private:
+  void Write(const std::string& line) {
+    std::lock_guard lock(mutex_);
+    if (!tried_) Open();
+    if (!out_) return;
+    if (const uint64_t n = dropped_.exchange(0)) out_ << "(" << n << " lines not written, the disk was busy)\n";
+    out_ << line;
+    out_.flush();   // a crashed vrserver keeps nearly every line
+    if (++lines_ % 1000 == 0 && out_.tellp() > kMaxBytes) { out_.close(); Open(); }   // a run that logs without end
+  }
   static constexpr std::streamoff kMaxBytes = 64ll << 20;
   void Open() {
     tried_ = true;
@@ -316,8 +339,10 @@ class LogFile {
   std::ofstream out_;
   bool tried_ = false;
   uint64_t lines_ = 0;
+  std::atomic<uint64_t> dropped_{0};
 };
 LogFile g_logFile;
+lh::openvr::BackgroundWriter g_writer;
 
 void Log(lh::LogLevel level, const std::string& text, const std::string& serial = {}, double time = SteadyNow()) {
   g_telemetry.Log(time, level, serial, text);
@@ -1435,6 +1460,7 @@ class Provider : public IServerTrackedDeviceProvider {
     const std::string hostFrameMode = hostFrame ? hostFrame : "";
     steamFrame_ = hostFrameMode == "steamvr";
     steamRooms_ = false;
+    settings_.Clear();   // a session starts with what the files say now
     if (steamvrHost) {
       MigrateSteamVRSettings();  // older versions' SteamVR settings page
       const nlohmann::json settings = ReadSettings();
@@ -1627,7 +1653,9 @@ class Provider : public IServerTrackedDeviceProvider {
     baseStations_ = std::make_unique<lh::openvr::BaseStationService>([](int level, const std::string& text) {
       Log(level == 2 ? lh::LogLevel::Error : level == 1 ? lh::LogLevel::Warn : lh::LogLevel::Info, text);
     });
+    hostFrame_.SetWriter([](std::function<void()> write) { g_writer.Post(std::move(write)); });
     stop_ = false;
+    g_writer.Start();
     thread_ = std::thread([this] { Main(); });
     return VRInitError_None;
   }
@@ -1670,6 +1698,7 @@ class Provider : public IServerTrackedDeviceProvider {
     step("session");
     session_.reset();
     g_recorder.Close();
+    g_writer.Drain();   // the rooms' files, before what they're written from goes
     devices_.clear();
     snapshot_ = {};
     alignment_ = {};
@@ -1690,7 +1719,11 @@ class Provider : public IServerTrackedDeviceProvider {
     step("state");
     stock_.Cleanup();
     step("stock driver");
+    // Last, after the final reads: the DLL's global destructors are no place to wait for a thread (loader lock).
+    settings_.Clear();
+    step("settings");
     Log("shutdown took " + std::to_string(int((SteadyNow() - t0) * 1000)) + " ms (" + steps + ")");
+    g_writer.Stop();   // the last line written; the DLL's global destructors are no place to wait for a thread
     VR_CLEANUP_SERVER_DRIVER_CONTEXT();
   }
 
@@ -2199,6 +2232,7 @@ class Provider : public IServerTrackedDeviceProvider {
     uint64_t universe = 0;
   } roomFrame_;
   lh::openvr::UniverseWriter universeWriter_;  // our room in lighthousedb.json
+  std::atomic<bool> universeBusy_{false};      // it and universeLogged_ are g_writer's now
   std::string lastUniversePath_;  // lastroom.json
   uint64_t savedUniverse_ = 0, startUniverse_ = 0;  // what it holds; the one reported until the room is known
   bool universeLogged_ = false;
@@ -2272,7 +2306,9 @@ class Provider : public IServerTrackedDeviceProvider {
     startUniverse_ = 0;   // known from here on: a later room without a universe reports none
     if (universe != savedUniverse_ && !replay_ && !lastUniversePath_.empty()) {
       savedUniverse_ = universe;
-      if (!lh::openvr::SaveLastUniverse(lastUniversePath_, universe)) Log(lh::LogLevel::Warn, "cannot write " + lastUniversePath_);
+      g_writer.Post([path = lastUniversePath_, universe] {
+        if (!lh::openvr::SaveLastUniverse(path, universe)) Log(lh::LogLevel::Warn, "cannot write " + path);
+      });
     }
     return universe;
   }
@@ -2281,7 +2317,7 @@ class Provider : public IServerTrackedDeviceProvider {
   // them. Rewritten when a base is learned or moves 1 cm / 1 deg, at most every 30 s.
   void WriteOwnUniverse(double now, const Eigen::Isometry3d& rawFromWorld) {
     // A replay writes only into a file it was given (LH_REFERENCE_DB), never SteamVR's.
-    if ((replay_ && !std::getenv("LH_REFERENCE_DB")) || referencePath_.empty() || !hostFrame_.Anchored() || !universeWriter_.Due(now)) return;
+    if ((replay_ && !std::getenv("LH_REFERENCE_DB")) || referencePath_.empty() || !hostFrame_.Anchored() || universeBusy_ || !universeWriter_.Due(now)) return;
     std::vector<lh::openvr::UniverseBase> bases;
     std::string key = roomFrame_.room;
     for (const auto& b : snapshot_.bases) {
@@ -2302,15 +2338,19 @@ class Provider : public IServerTrackedDeviceProvider {
       std::snprintf(text, sizeof text, " %08X:%.0f,%.0f,%.0f:%.0f,%.0f,%.0f", b.id, t.x(), t.y(), t.z(), r.x(), r.y(), r.z());
       key += text;
     }
-    std::string error;
-    const std::string id = std::to_string(UniverseId(roomFrame_.room));
-    const size_t written = universeWriter_.Write(now, referencePath_, id, key, bases, &error);
-    if (written && !universeLogged_) {
-      universeLogged_ = true;
-      Log("room " + roomFrame_.room + " written into " + referencePath_ + " as universe " + id + " (" +
-          std::to_string(written) + " bases)");
-    }
-    if (!error.empty()) Log(lh::LogLevel::Warn, error);
+    if (!universeWriter_.Wants(now, key, bases.size())) return;
+    universeBusy_ = true;   // the writer's until it's done
+    g_writer.Post([this, now, key, bases, room = roomFrame_.room, path = referencePath_] {
+      std::string error;
+      const std::string id = std::to_string(UniverseId(room));
+      const size_t written = universeWriter_.Write(now, path, id, key, bases, &error);
+      if (written && !universeLogged_) {
+        universeLogged_ = true;
+        Log("room " + room + " written into " + path + " as universe " + id + " (" + std::to_string(written) + " bases)");
+      }
+      if (!error.empty()) Log(lh::LogLevel::Warn, error);
+      universeBusy_ = false;
+    });
   }
   lh::openvr::HostFrame hostFrame_;
   lh::openvr::RoomPublisher roomPublisher_;
@@ -2469,7 +2509,7 @@ class Provider : public IServerTrackedDeviceProvider {
   };
   BaseSettings ReadBaseSettings() {
     BaseSettings b;
-    const nlohmann::json s = ReadSettings();
+    const nlohmann::json s = settings_.Get(SettingsPath());
     if (const auto it = s.find("baseStations"); it != s.end() && it->is_object()) {
       b.manage = it->value("manage", false);
       b.autoPower = it->value("autoPower", false);
@@ -2665,12 +2705,7 @@ class Provider : public IServerTrackedDeviceProvider {
       const std::time_t t = std::time(nullptr);
       char name[64];
       std::strftime(name, sizeof name, "recording-%Y%m%d-%H%M%S-last.lhraw", std::localtime(&t));
-      const std::string dir = lh::platform::DataDirectory() + "/recordings";
-      std::error_code ec;
-      std::filesystem::create_directories(dir, ec);
-      if (!session_->SaveRecentCapture(dir + "/" + name, error)) return false;
-      Log("saved the last minutes: " + dir + "/" + name + "; saving the bug report");
-      SaveReport(dir + "/" + name);
+      SaveReport(lh::platform::DataDirectory() + "/recordings/" + name, /*recent=*/true);
       return true;
     }
     if (cmd == "calibrate") return Calibrate(j, error);
@@ -2821,7 +2856,8 @@ class Provider : public IServerTrackedDeviceProvider {
   }
 
   // The bug report zip (lh/bug_report.hpp) with this recording, off the host thread.
-  void SaveReport(const std::string& recording) {
+  // `recent`: the recording is the last minutes, written here first.
+  void SaveReport(const std::string& recording, bool recent = false) {
     if (reportThread_.joinable() && reportDone_) reportThread_.join();
     if (reportThread_.joinable()) {
       Log("a bug report is still being saved; this recording stays in " + recording);
@@ -2831,14 +2867,24 @@ class Provider : public IServerTrackedDeviceProvider {
     lh::BugReportOptions options;
     options.summary = ReportSummary();
     options.recording = recording;
-    reportThread_ = std::thread([this, options] {
-      // The USB thread closes the capture on its next pass: let it finish the file.
-      std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    reportThread_ = std::thread([this, options, recent] {
       // Nothing thrown here may leave the thread: that is std::terminate, and it took
       // vrserver down with the report unwritten.
       try {
-        std::string error;
-        const std::string path = lh::SaveBugReport(options, &error);
+        std::string error, path;
+        bool ok = true;
+        if (recent) {
+          std::error_code ec;
+          std::filesystem::create_directories(lh::platform::FsPath(options.recording).parent_path(), ec);
+          ok = session_->SaveRecentCapture(options.recording, &error);
+          if (ok) Log("saved the last minutes: " + options.recording + "; saving the bug report");
+        }
+        if (ok) {
+          // The recording that was stopped, its driver log and our own log, all written first.
+          if (session_) session_->FinishCapture();
+          g_writer.Drain();
+          path = lh::SaveBugReport(options, &error);
+        }
         Log(path.empty() ? "bug report failed: " + error : "bug report saved: " + path);
         std::lock_guard lock(reportMutex_);
         lastReport_ = path;
@@ -3083,12 +3129,23 @@ class Provider : public IServerTrackedDeviceProvider {
   static std::string SettingsPath() { return lh::platform::ConfigDirectory() + "/settings.json"; }
   // Body roles set in the overlay, {"LHR-…": "left foot"}: by serial, so a role goes with its tracker.
   static std::string TrackerRolesPath() { return lh::platform::ConfigDirectory() + "/tracker_roles.json"; }
-  static nlohmann::json ReadSettings(const std::string& file = SettingsPath()) {
-    std::ifstream in(lh::platform::FsPath(file));
-    if (!in) return nlohmann::json::object();
+  static std::optional<nlohmann::json> ReadSettingsFile(const std::string& file) {
+    const auto path = lh::platform::FsPath(file);
+    std::ifstream in(path);
+    if (!in) {
+      std::error_code ec;
+      if (std::filesystem::exists(path, ec) || ec) return std::nullopt;
+      return nlohmann::json::object();
+    }
     nlohmann::json j = nlohmann::json::parse(in, nullptr, false);
-    return j.is_object() ? j : nlohmann::json::object();
+    if (!j.is_object()) return std::nullopt;
+    return j;
   }
+  // From the disk, now: only where no poses wait for it. The driver thread takes settings_.Get().
+  static nlohmann::json ReadSettings(const std::string& file = SettingsPath()) {
+    return ReadSettingsFile(file).value_or(nlohmann::json::object());
+  }
+  lh::openvr::SettingsCache settings_{&ReadSettingsFile};
   // Preserve unrelated settings and skip the write if the callback reports no change.
   bool UpdateSettings(const std::function<bool(nlohmann::json&)>& change) { return UpdateSettings(SettingsPath(), change); }
   bool UpdateSettings(const std::string& settingsPath, const std::function<bool(nlohmann::json&)>& change) {
@@ -3114,6 +3171,7 @@ class Provider : public IServerTrackedDeviceProvider {
         if (!out) { Log("cannot write " + settingsPath + ".tmp"); return false; }
       }
       lh::platform::ReplaceFile(temp, path);
+      settings_.Put(settingsPath, std::move(j));
       return true;
     } catch (const std::exception& e) {
       Log(std::string("saving settings failed: ") + e.what());
@@ -3189,7 +3247,7 @@ class Provider : public IServerTrackedDeviceProvider {
   void ApplyTuningOnce(bool first) {
     (void)first;
     if (!session_) return;
-    const nlohmann::json f = ReadSettings();
+    const nlohmann::json f = settings_.Get(SettingsPath());
     auto number = [&](const char* key, double fallback) {
       const auto it = f.find(key);
       return it != f.end() && it->is_number() ? it->get<double>() : fallback;
@@ -3296,7 +3354,7 @@ class Provider : public IServerTrackedDeviceProvider {
           Log("recording to " + recording_);
           // What SteamVR was given alongside (a replay shows what tracking does with the data, this what the user
           // saw); not when LH_CAPTURE already writes it.
-          if (!g_recorder.On() && g_recorder.Open(DriverLogFor(recording_))) recorderForRecording_ = true;
+          if (!g_recorder.On()) { g_recorder.OpenLater(DriverLogFor(recording_)); recorderForRecording_ = true; }
         } else {
           Log("cannot record to " + dir);
           recordWanted_ = false;
@@ -3322,7 +3380,7 @@ class Provider : public IServerTrackedDeviceProvider {
   std::map<lh::BodyRole, std::string> bodyRoleOwners_;  // ResolveBodyRoles
   double heightLogged_ = 0;     // the body height last logged, so the first pass always logs
   void ApplyBodyRoles() {
-    const nlohmann::json file = FromVrchat() ? vrchatRoles_ : ReadSettings(TrackerRolesPath());
+    const nlohmann::json file = FromVrchat() ? vrchatRoles_ : settings_.Get(TrackerRolesPath());
     applied_["trackerRoles"] = file;
     // Present: connected, enabled, and not only from a preinit file (a preinit tracker in a drawer is "connected").
     std::set<std::string> present;

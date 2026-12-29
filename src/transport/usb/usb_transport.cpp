@@ -489,6 +489,20 @@ void UsbTransport::SetCapture(const std::string& path) {
   haveCaptureRequest_ = true;
 }
 
+bool UsbTransport::FinishCapture(double timeout) {
+  const auto until = std::chrono::steady_clock::now() + std::chrono::duration<double>(timeout);
+  while (true) {
+    {
+      std::lock_guard lock(captureMutex_);
+      if (!haveCaptureRequest_) break;
+    }
+    if (std::chrono::steady_clock::now() > until) return false;
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+  }
+  capture_.Drain();
+  return true;
+}
+
 bool UsbTransport::Start() {
   if (thread_.joinable() || !open_.empty()) return false;
   decoder_.Reset();  // no stale unwrap/protocol state after Stop/Start
@@ -1228,27 +1242,23 @@ void UsbTransport::Run() {
       }
     }
     if (haveCaptureRequest_) {
-      std::optional<std::string> path;
-      {
-        std::lock_guard lock(captureMutex_);
-        path.swap(captureRequest_);
-        haveCaptureRequest_ = false;
-      }
-      if (path) {
-        capture_.Close();
-        if (!path->empty()) {
-          if (!capture_.Open(*path)) Log(LogLevel::Error, "cannot open capture %s\n", path->c_str());
-          else {
-            for (const auto& o : open_) capture_.WriteEndpoint(o.info);
-            // Doorman Dongle devices too: they wrote theirs when they attached, before this
-            // file existed, and without them every report of theirs in it was unreadable (a
-            // recording started mid-session had no Doorman devices at all).
-            for (const auto& dongle : DoormanDongles())
-              for (const auto& e : dongle->Endpoints()) capture_.WriteEndpoint(e);
-          }
+      // Queued before the request counts as taken (FinishCapture).
+      std::lock_guard lock(captureMutex_);
+      if (captureRequest_) {
+        capture_.Request(*captureRequest_);
+        if (!captureRequest_->empty()) {
+          for (const auto& o : open_) capture_.WriteEndpoint(o.info);
+          // Doorman Dongle devices too: they wrote theirs when they attached, before this
+          // file existed, and without them every report of theirs in it was unreadable (a
+          // recording started mid-session had no Doorman devices at all).
+          for (const auto& dongle : DoormanDongles())
+            for (const auto& e : dongle->Endpoints()) capture_.WriteEndpoint(e);
         }
       }
+      captureRequest_.reset();
+      haveCaptureRequest_ = false;
     }
+    if (capture_.TakeOpenFailure()) Log(LogLevel::Error, "cannot open the capture file\n");
     std::vector<HapticCommand> commands;
     { std::lock_guard lock(hapticMutex_); commands.swap(haptics_); }
     for (const auto& command : commands) {

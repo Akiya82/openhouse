@@ -158,7 +158,7 @@ size_t UniverseWriter::Write(double now, const std::string& path, const std::str
                              const std::vector<UniverseBase>& bases, std::string* error) {
   if (error) error->clear();
   const bool same = key == key_;
-  if (!Due(now) || bases.empty() || (same && written_ == bases.size())) return 0;
+  if (!Wants(now, key, bases.size())) return 0;
   last_ = now;
   const size_t had = same ? written_ : 0;
   size_t named = 0;

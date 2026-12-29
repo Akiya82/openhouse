@@ -1,10 +1,15 @@
 #include "common/test_paths.hpp"
 #include <array>
 #include <atomic>
+#include <condition_variable>
+#include <mutex>
+#include <optional>
 #include <Eigen/Geometry>
 #include <gtest/gtest.h>
+#include "openvr/background_writer.hpp"
 #include "openvr/hand_skeleton.hpp"
 #include "openvr/raw_alignment.hpp"
+#include "openvr/settings_cache.hpp"
 #include "openvr/steam_rooms.hpp"
 #include "openvr/vrchat_calibration.hpp"
 #include "runtime/room_map.hpp"
@@ -1577,4 +1582,97 @@ TEST(SteamRooms, WritesTheUniverseOnceSteamVRListsItsBases) {
   EXPECT_EQ(named(), (std::vector<uint32_t>{2, 3}));
   EXPECT_EQ(write(124), 0u) << error;
   std::filesystem::remove_all(dir);
+}
+
+// File writes wait for the disk on the writer's thread, in order, and none is lost at the end.
+TEST(BackgroundWriter, PostingNeverWaitsForAWrite) {
+  using namespace std::chrono_literals;
+  std::vector<int> done;   // the jobs' (this thread's before Start and after Stop)
+  lh::openvr::BackgroundWriter writer;
+  EXPECT_TRUE(writer.Post([&] { done.push_back(0); }));
+  EXPECT_EQ(done, std::vector<int>{0}) << "not started: done at once";
+  writer.Start();
+  std::mutex disk;
+  disk.lock();
+  writer.Post([&] { std::lock_guard busy(disk); done.push_back(1); });
+  EXPECT_TRUE(writer.Post([&] { done.push_back(2); }, lh::openvr::BackgroundWriter::kMaxBytes));
+  EXPECT_FALSE(writer.Post([&] { done.push_back(-1); }, 1)) << "that far behind: a line is dropped";
+  EXPECT_TRUE(writer.Post([&] { writer.Post([&] { done.push_back(4); }); done.push_back(3); }));   // never a file
+  disk.unlock();
+  writer.Drain();
+  writer.Post([] { throw std::runtime_error("a write failed"); });
+  writer.Stop();
+  EXPECT_EQ(done, (std::vector<int>{0, 1, 2, 3, 4}));
+  writer.Post([&] { done.push_back(5); });
+  EXPECT_EQ(done.back(), 5);
+  writer.Start();   // the next session
+  writer.Post([&] { done.push_back(6); });
+  writer.Drain();
+  EXPECT_EQ(done.back(), 6);
+}
+
+// A slow disk holds up the cache's thread, not the one that asks.
+TEST(SettingsCache, ASlowReadDoesntHoldUpTheReader) {
+  using namespace std::chrono_literals;
+  std::mutex m;
+  std::condition_variable cv;
+  bool blocked = false, release = false;
+  std::atomic<int> reads{0};
+  std::atomic<int> value{1};
+  std::atomic<bool> bad{false}, block{false};
+  lh::openvr::SettingsCache cache([&](const std::string&) -> std::optional<nlohmann::json> {
+    const int v = value;
+    if (block) {
+      std::unique_lock l(m);
+      blocked = true;
+      cv.notify_all();
+      cv.wait(l, [&] { return release; });
+    }
+    ++reads;
+    if (bad) return std::nullopt;
+    return nlohmann::json{{"v", v}};
+  }, 5ms);
+  const auto until = [&](int want) {
+    for (int i = 0; i < 1000 && cache.Get("a").value("v", 0) != want; ++i) std::this_thread::sleep_for(5ms);
+    return cache.Get("a").value("v", 0);
+  };
+  EXPECT_EQ(cache.Get("a").value("v", 0), 1);
+  value = 2;
+  EXPECT_EQ(until(2), 2) << "an edit is picked up";
+  bad = true;
+  const int before = reads;
+  while (reads < before + 3) std::this_thread::sleep_for(1ms);
+  EXPECT_EQ(cache.Get("a").value("v", 0), 2) << "a file that can't be read whole: the last contents stay";
+  bad = false;
+  block = true;
+  {
+    std::unique_lock l(m);
+    ASSERT_TRUE(cv.wait_for(l, 5s, [&] { return blocked; }));
+  }
+  const auto start = std::chrono::steady_clock::now();
+  EXPECT_EQ(cache.Get("a").value("v", 0), 2);
+  cache.Put("a", {{"v", 3}});
+  EXPECT_EQ(cache.Get("a").value("v", 0), 3) << "our own write at once";
+  EXPECT_LT(std::chrono::steady_clock::now() - start, 2s);
+  const int then = reads;
+  value = 3;
+  block = false;
+  { std::lock_guard l(m); release = true; }
+  cv.notify_all();
+  while (reads == then) std::this_thread::sleep_for(1ms);
+  EXPECT_EQ(cache.Get("a").value("v", 0), 3) << "the read from before our write doesn't undo it";
+}
+
+// The driver can write a file before it first reads it (moving old settings over at start): edits from outside, as
+// the overlay makes them, are still picked up.
+TEST(SettingsCache, AFileWrittenBeforeItsFirstReadIsStillWatched) {
+  using namespace std::chrono_literals;
+  std::atomic<int> value{1};
+  lh::openvr::SettingsCache cache(
+      [&](const std::string&) -> std::optional<nlohmann::json> { return nlohmann::json{{"v", value.load()}}; }, 5ms);
+  cache.Put("a", {{"v", 1}});
+  EXPECT_EQ(cache.Get("a").value("v", 0), 1);
+  value = 2;
+  for (int i = 0; i < 400 && cache.Get("a").value("v", 0) != 2; ++i) std::this_thread::sleep_for(5ms);
+  EXPECT_EQ(cache.Get("a").value("v", 0), 2);
 }

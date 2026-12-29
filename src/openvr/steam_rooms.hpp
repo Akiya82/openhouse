@@ -50,6 +50,10 @@ bool WriteUniverse(const std::string& path, const std::string& id, const std::ve
 class UniverseWriter {
  public:
   bool Due(double now) const { return now - last_ >= 30; }
+  // Whether Write would touch the file: it reads and writes it, so the driver has that done on another thread.
+  bool Wants(double now, const std::string& key, size_t bases) const {
+    return Due(now) && bases && !(key == key_ && written_ == bases);
+  }
   // `key` stands for the room and its base poses: the same one again has nothing new. The number of bases written
   // now (0: the file was left alone; `error` says why if something failed).
   size_t Write(double now, const std::string& path, const std::string& id, const std::string& key,

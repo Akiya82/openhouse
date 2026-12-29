@@ -1,6 +1,9 @@
 // Several Doorman Dongles at once, against fake HID entry points: no call here can reach a real
 // device. Each fake dongle has interface 0 (commands, replies, even slots' stream) and, unless a
 // test leaves it out, interface 1 (odd slots' stream), listed in whatever order a test chooses.
+#ifndef _WIN32
+#include <sys/stat.h>
+#endif
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -2958,3 +2961,43 @@ TEST_F(Doorman, ABacklogPastOnePassLosesNoReport) {
   }
   EXPECT_EQ(received, expected);
 }
+
+#ifndef _WIN32
+// A device's cached config on a disk that doesn't answer (a pipe nobody writes to yet): the other devices' reports go
+// on, and it's set up once the read is done. One that took the slot meanwhile gets its own config.
+TEST_F(Doorman, ASlowConfigReadDoesntHoldUpTheOtherDevices) {
+  Plug("A", L"TESTA");
+  Plug("B", L"TESTB");
+  Step();
+  Connect("A", 1, kA1, 0b10);
+  Queue("B0", Live(0b10));
+  Step();
+  const fs::path slow = configs / "lhr-0000b001" / "config.json";
+  fs::remove(slow);
+  ASSERT_EQ(mkfifo(slow.c_str(), 0600), 0);
+  lh::usb::g_doormanInlineIo = false;
+  Queue("B1", Ident(1, kB1));
+  std::vector<uint8_t> frame(27, 0);
+  frame[0] = 't';
+  frame[1] = 2;
+  for (int i = 0; i < 5; ++i) {
+    Queue("A1", Stream(1, frame));
+    Step();
+  }
+  {
+    std::lock_guard lock(sink.logMutex);
+    EXPECT_EQ(sink.inputs.size(), 5u);
+  }
+  EXPECT_EQ(sink.CountContaining(Serial(kB1) + ": connected"), 0u);
+  Queue("B1", Ident(1, kB2));   // another device in that slot, before the first one's config came
+  Step();
+  std::ofstream(slow) << "{\"device_serial_number\":\"" << Serial(kB1) << "\"}";
+  for (int i = 0; i < 200 && !sink.CountContaining(Serial(kB2) + ": connected"); ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    Step();
+  }
+  EXPECT_EQ(sink.CountContaining(Serial(kB1) + ": connected"), 0u);
+  EXPECT_EQ(sink.CountContaining(Serial(kB2) + ": connected"), 1u);
+  EXPECT_NE(ImuConfigOf(Serial(kB2)).find(Serial(kB2)), std::string::npos);
+}
+#endif

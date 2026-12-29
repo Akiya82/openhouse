@@ -2916,3 +2916,45 @@ TEST_F(Doorman, ADeviceDarkAfterHavingLightWithTheHoldOffRejoinsButNeverRestarts
   run(t0 + 5 + 120);
   EXPECT_EQ(Sent("A0", 0x12), 0u) << "restarted the dongle for a covered device";
 }
+
+// Let go of while a device's config is being read (openhouse-updater takes the dongle): its reader is waited for then,
+// and not again once the dongle is back.
+TEST_F(Doorman, AHoldWhileAConfigIsReadDoesNotJoinItsReaderTwice) {
+  Plug("A", L"TESTA");
+  Step();
+  Queue("A0", Live(0b10));
+  Step();
+  Queue("A1", Ident(1, 0xA003));   // no cached config: read over the radio
+  Step();
+  ASSERT_GT(sink.CountContaining("reading device config over the radio"), 0u);
+  transport->HoldDoormanDongle("OHDG-TESTA", 120);
+  Step();
+  ASSERT_EQ(fake::Open("A0"), nullptr);
+  transport->HoldDoormanDongle("OHDG-TESTA", 0);
+  for (int i = 0; i < 10 && !fake::Open("A0"); ++i) ASSERT_NO_THROW(Step());
+  ASSERT_NE(fake::Open("A0"), nullptr);
+  ASSERT_NO_THROW(Step());
+}
+
+// A pass reads at most 64 reports of an interface: the ones past that come with the next pass, none is lost.
+TEST_F(Doorman, ABacklogPastOnePassLosesNoReport) {
+  Plug("A", L"TESTA");
+  Step();
+  Connect("A", 1, kA1, 0b10);
+  std::vector<int> expected, received;
+  for (int id = 1; id <= 130; ++id) {
+    std::vector<uint8_t> frame(27, 0);
+    frame[0] = 't';
+    frame[1] = 2;
+    frame[2] = uint8_t(id);
+    Queue("A1", Stream(1, frame));
+    expected.push_back(id);
+  }
+  for (int pass = 0; pass < 4; ++pass) Step();
+  std::lock_guard lock(sink.logMutex);
+  for (const auto& input : sink.inputs) {
+    ASSERT_FALSE(input.second.raw.empty());
+    received.push_back(input.second.raw.front());
+  }
+  EXPECT_EQ(received, expected);
+}

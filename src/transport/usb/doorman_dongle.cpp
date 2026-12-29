@@ -439,7 +439,10 @@ void DoormanDongle::Close() {
     featureWaits_.clear();
   }
   cv_.notify_all();
-  for (auto& s : slots_) if (s.worker.joinable()) s.worker.join();
+  for (auto& s : slots_) {
+    if (s.worker.joinable()) s.worker.join();
+    s.workerDone = false;   // joined here: the next Pump, once it's open again, must not join it again
+  }
 }
 
 void DoormanDongle::Send(uint8_t cmd, const uint8_t* args, size_t n) {
@@ -754,9 +757,9 @@ void DoormanDongle::Pump(double now) {
     uint8_t buf[2][64];
     int n[2] = {0, 0}, cur = 0;
     n[cur] = hid_read(dev, buf[cur], 64);
-    for (int count = 0; n[cur] > 0 && count < 64; ++count) {
+    for (int count = 1; n[cur] > 0; ++count) {
       const int next = cur ^ 1;
-      n[next] = hid_read(dev, buf[next], 64);
+      n[next] = count < 64 ? hid_read(dev, buf[next], 64) : 0;   // what is left waits for the next pass, unread
       OnReport(now, buf[cur], n[cur], n[next] <= 0);
       cur = next;
     }

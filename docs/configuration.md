@@ -119,7 +119,7 @@ You don't need any of these normally. On Linux, put them in SteamVR's launch opt
 | `LH_STEAM_ROOT`, `LH_STEAM_CONFIG_DIR`, `STEAMVR_PATH` | Where Steam and SteamVR are, if they can't be found |
 | `LH_HAND_POSES`, `LH_HAND_ANIMS` | Where the Index hand animation files are, if they can't be found |
 | `LH_REPLAY=FILE.lhraw` | Run the driver on a recording instead of your devices |
-| `LH_STOCK_FILTER=1` | Turns off openhouse's tracking improvements and uses the stock driver's tracking |
+| `LH_STOCK_FILTER=1` | Turns off openhouse's tracking improvements (only for testing, it isn't the same as SteamVR's own tracking) |
 | `LH_EVALUATE_ROOM=1` | Freezes the room (development) |
 | `LH_SOLVER_THREADS=N` | Threads for the room solver (4 by default). `1` makes replays come out the same every time (development) |
 | `LH_NO_LH2_KEYFRAMES=1` | Turns off the room solver for 2.0 base stations, as in earlier versions (development, for comparisons) |

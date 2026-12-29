@@ -1501,6 +1501,12 @@ class Provider : public IServerTrackedDeviceProvider {
     if (steamFrame_ && !reference.empty() && !alignment_.Load(reference, &alignmentError)) Log(alignmentError);
     if (steamRooms_) {
       referencePath_ = reference;
+      if (options.replayPath.empty() || std::getenv("LH_REFERENCE_DB")) {
+        std::string error;
+        if (const int removed = lh::openvr::RemoveUnlistedBases(reference, &error); removed > 0)
+          Log("SteamVR's rooms: took " + std::to_string(removed) + " base station(s) SteamVR doesn't know out of our universes in " + reference);
+        else if (!error.empty()) Log(lh::LogLevel::Warn, error);
+      }
       std::string text;
       {
         std::ifstream f(std::filesystem::u8path(reference), std::ios::binary);
@@ -1671,10 +1677,10 @@ class Provider : public IServerTrackedDeviceProvider {
     trimLogged_.clear();
     setUpUniverses_.clear();
     roomFrame_ = {};
-    writtenUniverse_.clear();
+    universeWriter_ = {};
+    universeLogged_ = false;
     lastUniversePath_.clear();
     savedUniverse_ = startUniverse_ = 0;
-    lastUniverseWrite_ = -1e300;
     roomPublisher_.Close();
     warnedRoom_.clear();
     lastSnapshot_ = -1e300;
@@ -2192,10 +2198,10 @@ class Provider : public IServerTrackedDeviceProvider {
     Eigen::Isometry3d rawFromWorld = Eigen::Isometry3d::Identity();
     uint64_t universe = 0;
   } roomFrame_;
-  std::string writtenUniverse_;  // what we last wrote into lighthousedb.json
+  lh::openvr::UniverseWriter universeWriter_;  // our room in lighthousedb.json
   std::string lastUniversePath_;  // lastroom.json
   uint64_t savedUniverse_ = 0, startUniverse_ = 0;  // what it holds; the one reported until the room is known
-  double lastUniverseWrite_ = -1e300;
+  bool universeLogged_ = false;
 
   static std::set<std::string> AllUniverseIds(const std::string& lighthousedb) {
     std::set<std::string> ids;
@@ -2275,7 +2281,7 @@ class Provider : public IServerTrackedDeviceProvider {
   // them. Rewritten when a base is learned or moves 1 cm / 1 deg, at most every 30 s.
   void WriteOwnUniverse(double now, const Eigen::Isometry3d& rawFromWorld) {
     // A replay writes only into a file it was given (LH_REFERENCE_DB), never SteamVR's.
-    if ((replay_ && !std::getenv("LH_REFERENCE_DB")) || referencePath_.empty() || !hostFrame_.Anchored() || now - lastUniverseWrite_ < 30) return;
+    if ((replay_ && !std::getenv("LH_REFERENCE_DB")) || referencePath_.empty() || !hostFrame_.Anchored() || !universeWriter_.Due(now)) return;
     std::vector<lh::openvr::UniverseBase> bases;
     std::string key = roomFrame_.room;
     for (const auto& b : snapshot_.bases) {
@@ -2296,18 +2302,15 @@ class Provider : public IServerTrackedDeviceProvider {
       std::snprintf(text, sizeof text, " %08X:%.0f,%.0f,%.0f:%.0f,%.0f,%.0f", b.id, t.x(), t.y(), t.z(), r.x(), r.y(), r.z());
       key += text;
     }
-    if (bases.empty() || key == writtenUniverse_) return;
-    lastUniverseWrite_ = now;
     std::string error;
     const std::string id = std::to_string(UniverseId(roomFrame_.room));
-    if (lh::openvr::WriteUniverse(referencePath_, id, bases, &error)) {
-      if (writtenUniverse_.empty())
-        Log("room " + roomFrame_.room + " written into " + referencePath_ + " as universe " + id + " (" +
-            std::to_string(bases.size()) + " bases)");
-      writtenUniverse_ = key;
-    } else {
-      Log(lh::LogLevel::Warn, error);
+    const size_t written = universeWriter_.Write(now, referencePath_, id, key, bases, &error);
+    if (written && !universeLogged_) {
+      universeLogged_ = true;
+      Log("room " + roomFrame_.room + " written into " + referencePath_ + " as universe " + id + " (" +
+          std::to_string(written) + " bases)");
     }
+    if (!error.empty()) Log(lh::LogLevel::Warn, error);
   }
   lh::openvr::HostFrame hostFrame_;
   lh::openvr::RoomPublisher roomPublisher_;

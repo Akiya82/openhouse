@@ -1496,3 +1496,85 @@ TEST(VrchatCalibration, FollowsTheNewestLog) {
   EXPECT_EQ(e.slots.at("LHR-0AC3E7C8"), 11);
   fs::remove_all(dir);
 }
+
+// SteamVR's driver looks up every base a universe names in the file's own base_stations list, and throws the whole
+// file away when one isn't there (upstream issue 320).
+TEST(SteamRooms, NamesOnlyBasesSteamVRLists) {
+  const auto dir = std::filesystem::temp_directory_path() / ("lh-test-steamlist-" + std::to_string(lh::platform::ProcessId()));
+  std::filesystem::create_directories(dir);
+  const std::string path = (dir / "lighthousedb.json").string();
+  const auto write = [&](const std::string& universes) {
+    std::ofstream(path) << R"({"revision": 4, "known_objects": [], "known_universes": [)" << universes << R"(], "base_stations": [
+        {"config": {"serialNumber": 2, "baseCalibration": [0,0,0,0,0,0,0,0,0,0,0,0,0,0]},
+         "dynamic_states": [{"dynamic_state": {"reset_count": 1}}]}]})";
+  };
+  const auto read = [&] { std::ifstream in(path); return nlohmann::json::parse(in); };
+  write("");
+  lh::openvr::UniverseBase listed, unlisted;
+  listed.serial = 2;
+  unlisted.serial = 3;
+  std::string error;
+  ASSERT_TRUE(lh::openvr::WriteUniverse(path, "55", {unlisted}, &error)) << error;
+  EXPECT_TRUE(read().at("known_universes").empty()) << "none of its bases listed: no universe";
+  ASSERT_TRUE(lh::openvr::WriteUniverse(path, "1794426234", {listed, unlisted}, &error)) << error;
+  auto j = read();
+  ASSERT_EQ(j.at("known_universes").size(), 1u);
+  ASSERT_EQ(j.at("known_universes")[0].at("base_stations").size(), 1u);
+  EXPECT_EQ(j.at("known_universes")[0].at("base_stations")[0].at("base_serial_number"), 2);
+
+  // What an older version wrote is put right; SteamVR's own universes stay as they are, whatever they name.
+  const std::string steam = R"({"id": "77", "base_stations": [{"base_serial_number": 9}]})";
+  write(steam + R"(, {"id": "1", "openhouse": true, "base_stations": [{"base_serial_number": 2}, {"base_serial_number": 3}]},
+                     {"id": "2", "openhouse": true, "base_stations": [{"base_serial_number": 3}]})");
+  EXPECT_EQ(lh::openvr::RemoveUnlistedBases(path, &error), 2) << error;
+  j = read();
+  ASSERT_EQ(j.at("known_universes").size(), 2u);
+  EXPECT_EQ(j.at("known_universes")[0], nlohmann::json::parse(steam));
+  EXPECT_EQ(j.at("known_universes")[1].at("base_stations"), nlohmann::json::parse(R"([{"base_serial_number": 2}])"));
+  EXPECT_EQ(j.at("revision"), 5);
+  EXPECT_EQ(lh::openvr::RemoveUnlistedBases(path, &error), 0);
+  EXPECT_EQ(read().at("revision"), 5) << "nothing to do: not written";
+  std::filesystem::remove_all(dir);
+}
+
+// A room whose bases SteamVR doesn't list yet is written once it does, and again when it lists more of them, without
+// a restart and without touching the file in between (upstream issue 320).
+TEST(SteamRooms, WritesTheUniverseOnceSteamVRListsItsBases) {
+  const auto dir = std::filesystem::temp_directory_path() / ("lh-test-steamlater-" + std::to_string(lh::platform::ProcessId()));
+  std::filesystem::create_directories(dir);
+  const std::string path = (dir / "lighthousedb.json").string();
+  std::ofstream(path) << R"({"revision": 4, "known_objects": [], "known_universes": [], "base_stations": []})";
+  const auto read = [&] { std::ifstream in(path); return nlohmann::json::parse(in); };
+  const auto list = [&](uint32_t serial) {
+    auto j = read();
+    j["base_stations"].push_back({{"config", {{"serialNumber", serial}}}});
+    std::ofstream(path) << j;
+  };
+  const auto named = [&] {
+    std::vector<uint32_t> serials;
+    const auto j = read();
+    for (const auto& u : j.at("known_universes"))
+      for (const auto& b : u.at("base_stations")) serials.push_back(b.at("base_serial_number"));
+    return serials;
+  };
+  lh::openvr::UniverseBase a, b;
+  a.serial = 2;
+  b.serial = 3;
+  lh::openvr::UniverseWriter writer;
+  std::string error;
+  const auto write = [&](double now) { return writer.Write(now, path, "55", "room and poses", {a, b}, &error); };
+  EXPECT_EQ(write(0), 0u) << error;
+  EXPECT_EQ(named(), std::vector<uint32_t>{});
+  list(2);
+  EXPECT_EQ(write(10), 0u) << "at most every 30 s";
+  EXPECT_EQ(write(31), 1u) << error;
+  EXPECT_EQ(named(), std::vector<uint32_t>{2});
+  const auto revision = read().at("revision");
+  EXPECT_EQ(write(62), 0u) << error;
+  EXPECT_EQ(read().at("revision"), revision) << "nothing new: left alone";
+  list(3);
+  EXPECT_EQ(write(93), 2u) << error;
+  EXPECT_EQ(named(), (std::vector<uint32_t>{2, 3}));
+  EXPECT_EQ(write(124), 0u) << error;
+  std::filesystem::remove_all(dir);
+}

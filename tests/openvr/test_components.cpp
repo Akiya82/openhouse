@@ -1536,3 +1536,45 @@ TEST(SteamRooms, NamesOnlyBasesSteamVRLists) {
   EXPECT_EQ(read().at("revision"), 5) << "nothing to do: not written";
   std::filesystem::remove_all(dir);
 }
+
+// A room whose bases SteamVR doesn't list yet is written once it does, and again when it lists more of them, without
+// a restart and without touching the file in between (upstream issue 320).
+TEST(SteamRooms, WritesTheUniverseOnceSteamVRListsItsBases) {
+  const auto dir = std::filesystem::temp_directory_path() / ("lh-test-steamlater-" + std::to_string(lh::platform::ProcessId()));
+  std::filesystem::create_directories(dir);
+  const std::string path = (dir / "lighthousedb.json").string();
+  std::ofstream(path) << R"({"revision": 4, "known_objects": [], "known_universes": [], "base_stations": []})";
+  const auto read = [&] { std::ifstream in(path); return nlohmann::json::parse(in); };
+  const auto list = [&](uint32_t serial) {
+    auto j = read();
+    j["base_stations"].push_back({{"config", {{"serialNumber", serial}}}});
+    std::ofstream(path) << j;
+  };
+  const auto named = [&] {
+    std::vector<uint32_t> serials;
+    const auto j = read();
+    for (const auto& u : j.at("known_universes"))
+      for (const auto& b : u.at("base_stations")) serials.push_back(b.at("base_serial_number"));
+    return serials;
+  };
+  lh::openvr::UniverseBase a, b;
+  a.serial = 2;
+  b.serial = 3;
+  lh::openvr::UniverseWriter writer;
+  std::string error;
+  const auto write = [&](double now) { return writer.Write(now, path, "55", "room and poses", {a, b}, &error); };
+  EXPECT_EQ(write(0), 0u) << error;
+  EXPECT_EQ(named(), std::vector<uint32_t>{});
+  list(2);
+  EXPECT_EQ(write(10), 0u) << "at most every 30 s";
+  EXPECT_EQ(write(31), 1u) << error;
+  EXPECT_EQ(named(), std::vector<uint32_t>{2});
+  const auto revision = read().at("revision");
+  EXPECT_EQ(write(62), 0u) << error;
+  EXPECT_EQ(read().at("revision"), revision) << "nothing new: left alone";
+  list(3);
+  EXPECT_EQ(write(93), 2u) << error;
+  EXPECT_EQ(named(), (std::vector<uint32_t>{2, 3}));
+  EXPECT_EQ(write(124), 0u) << error;
+  std::filesystem::remove_all(dir);
+}

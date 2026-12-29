@@ -2,6 +2,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -87,7 +88,7 @@ std::string ForeignUniverses(const std::string& lighthousedb, const std::set<std
 }
 
 bool WriteUniverse(const std::string& path, const std::string& id, const std::vector<UniverseBase>& bases,
-                   std::string* error) {
+                   std::string* error, size_t* named, size_t moreThan) {
   try {
     namespace fs = std::filesystem;
     const fs::path target = fs::u8path(path);
@@ -129,11 +130,12 @@ bool WriteUniverse(const std::string& path, const std::string& id, const std::ve
     universe["base_stations"] = list;
 
     auto& universes = j["known_universes"];
-    bool replaced = list.empty();   // SteamVR knows none of them (yet): nothing to write
-    if (replaced) {
+    if (named) *named = list.size();
+    if (list.size() <= moreThan) {   // SteamVR knows none of them (yet), or no more than are written
       if (error) error->clear();
       return true;
     }
+    bool replaced = false;
     for (auto& u : universes) {
       if (!u.is_object() || !u.contains("id") || IdText(u.at("id")) != id) continue;
       if (!u.value("openhouse", false)) throw std::runtime_error("universe " + id + " is SteamVR's own");
@@ -150,6 +152,20 @@ bool WriteUniverse(const std::string& path, const std::string& id, const std::ve
     if (error) *error = "lighthousedb " + path + ": " + e.what();
     return false;
   }
+}
+
+size_t UniverseWriter::Write(double now, const std::string& path, const std::string& id, const std::string& key,
+                             const std::vector<UniverseBase>& bases, std::string* error) {
+  if (error) error->clear();
+  const bool same = key == key_;
+  if (!Due(now) || bases.empty() || (same && written_ == bases.size())) return 0;
+  last_ = now;
+  const size_t had = same ? written_ : 0;
+  size_t named = 0;
+  if (!WriteUniverse(path, id, bases, error, &named, had)) return 0;
+  key_ = key;
+  written_ = std::max(named, had);
+  return named > had ? named : 0;
 }
 
 int RemoveUnlistedBases(const std::string& path, std::string* error) {

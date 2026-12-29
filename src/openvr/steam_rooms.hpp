@@ -40,9 +40,26 @@ struct UniverseBase {
 // Writes (or replaces) our universe `id` in the lighthousedb.json at `path`, keeping
 // everything else in the file; saves `path`.openhouse-backup first if there is none yet.
 // The file is replaced in one step (temp file + rename). Only bases in the file's own base_stations list are named,
-// those SteamVR's driver has seen: with any other it rejects the whole file. None of them there: nothing is written.
+// those SteamVR's driver has seen: with any other it rejects the whole file.
+// `named`: how many of `bases` are listed. Nothing is written unless that is more than `moreThan`.
 bool WriteUniverse(const std::string& path, const std::string& id, const std::vector<UniverseBase>& bases,
-                   std::string* error);
+                   std::string* error, size_t* named = nullptr, size_t moreThan = 0);
+
+// Writes our room's universe when it changes, at most every 30 s. While SteamVR doesn't list all of its bases, it
+// looks again every 30 s, and writes once it lists more of them.
+class UniverseWriter {
+ public:
+  bool Due(double now) const { return now - last_ >= 30; }
+  // `key` stands for the room and its base poses: the same one again has nothing new. The number of bases written
+  // now (0: the file was left alone; `error` says why if something failed).
+  size_t Write(double now, const std::string& path, const std::string& id, const std::string& key,
+               const std::vector<UniverseBase>& bases, std::string* error);
+
+ private:
+  std::string key_;
+  size_t written_ = 0;   // of key_'s bases
+  double last_ = -1e300;
+};
 
 // Takes the bases SteamVR's driver doesn't list out of the universes we wrote (older versions named them all), before
 // it reads the file. How many it took out.

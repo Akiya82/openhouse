@@ -133,7 +133,7 @@ class DecodeQueue {
     uint64_t reports = 0, dropped = 0;   // dropped: the queue was full
     uint64_t stale = 0;                   // skipped: read more than kMaxLag before their turn
     size_t maxDepth = 0;
-    double maxLag = 0;                    // s from a report's read to its decode
+    double maxLag = 0;                    // s from a report's read to its turn (stale ones too)
     double busy = 0;                      // s spent decoding
   };
   Stats TakeStats();   // since the last call

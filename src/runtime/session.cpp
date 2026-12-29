@@ -247,9 +247,9 @@ class SessionImpl final : public Session, public InputSinkBase {
         char text[512];
         std::snprintf(text, sizeof text,
                       "  %s: USB reader paused up to %.0f ms, %llu full reads, decoding up to %.0f ms behind (busy %.0f %%), "
-                      "%llu reports lost; %s\n",
+                      "%llu reports lost (%llu over a second old, %llu with the queue full); %s\n",
                       name, h.longestPauseMs, (unsigned long long)h.fullReads, h.decodeLagMs, h.decodeBusyPercent,
-                      (unsigned long long)(h.dropped + h.stale), host::Format(h.load).c_str());
+                      (unsigned long long)(h.dropped + h.stale), (unsigned long long)h.stale, (unsigned long long)h.dropped, host::Format(h.load).c_str());
         return std::string(text);
       };
       out += line("last minute", usb_->LastMinute());

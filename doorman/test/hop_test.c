@@ -145,7 +145,7 @@ static void ref_eval(void)
 static void reset_all(uint32_t ms)
 {
   memset(chs, 0, sizeof chs); memset(rc, 0, sizeof rc);
-  mask = next_mask = 0xFFFF; home = home_host = 0xFFFF; home_set = 0; ch_eval_ms = 0; cycle = 0;
+  mask = next_mask = 0xFFFF; home = home_host = home_base = 0xFFFF; home_own = home_shared = 0; home_set = 0; ch_eval_ms = 0; cycle = 0;
   sp_n = sp_cand = 0; sp_since_ms = sp_seen_ms = 0;
   sy_on_ms = ms - 60000u; sy_near_ms = 0;                   /* on for a while */
   ch_cfg.bad = CH_BAD_PCT; ch_cfg.min_on = 0; ch_cfg.everywhere = CH_EVERYWHERE_PCT; ch_cfg.flags = 0;
@@ -1639,6 +1639,12 @@ static uint8_t split_flags(void)                          /* p[30], as join_beac
   CHECK((pkt_tx[1 + 30] & (DML_SYNC_F_FOLLOW | DML_SYNC_F_LEAD)) == f, "the beacon still says how it's in step");
   return pkt_tx[1 + 30];
 }
+/* cmd 0x36 with channels of its own that may be shared out later (own: how many of its host's dongles have such) */
+static void cmd_base(uint16_t h, uint8_t own)
+{
+  uint8_t in[64] = { 0x36, 1, (uint8_t)h, (uint8_t)(h >> 8), own }, d[61] = { 0 }, st = 0;
+  CHECK(link_cmd(in, d, &st) && !st && (uint16_t)(d[0] | d[1] << 8) == h, "0x36 with own %u", own);
+}
 static void split_view(int me, int count, unsigned no_split, uint8_t lead_flags)
 {
   repeater_main(0, 0, 3);
@@ -1696,6 +1702,35 @@ static void test_home_split(void)
   CHECK(home == 0xFFFF && home_set, "and given back after SPLIT_HOLD_MS");
   cmd_home(0x00FF, NULL, NULL);
   CHECK(home == 0x00FF, "the host's channels at once");
+  /* Three dongles of one PC (upstream issue 330): their host's channels at once, whatever the sync does */
+  for (int me = 0; me < 3; me++) {
+    const uint16_t base = me == 0 ? 0x001F : me == 1 ? 0x03E0 : 0xFC00;
+    const uint8_t lead3 = DML_SYNC_F_LEAD | DML_SYNC_F_SPLIT | 2u << DML_SYNC_N_SHIFT;
+    split_view(me, 3, 0, lead3);
+    cmd_base(base, 3);
+    CHECK(home == base, "its host's channels before any sync (%04x)", home);
+    for (int s = 0; s < 120; s++) {                         /* sync comes and goes */
+      ms_ticks += 500;
+      sy_mode = s % 7 < 3 ? SY_ALONE : me ? SY_FOLLOW : SY_LEAD;
+      home_split(3);
+      CHECK(home == base, "and with only its own PC's dongles sharing (%04x)", home);
+    }
+    CHECK(split_flags() & DML_SYNC_F_SPLIT, "it still says it shares");
+    cmd_base(base, 2);                                      /* one more shares than its host has: another PC's */
+    sy_mode = me ? SY_FOLLOW : SY_LEAD;
+    home_split(3); ms_ticks += SPLIT_ON_MS; home_split(3);
+    CHECK(home == dml_share(3, me), "another PC's dongle there: a share (%04x)", home);
+    cmd_base(base, 2);
+    CHECK(home == dml_share(3, me), "the same set again leaves the share");
+    sy_mode = SY_ALONE; home_split(3); ms_ticks += SPLIT_HOLD_MS - 1; home_split(3);
+    CHECK(home == dml_share(3, me), "kept through a loss of sync");
+    ms_ticks += 1; home_split(3);
+    CHECK(home == base, "then its host's channels again, not all 16 (%04x)", home);
+    cmd_home(0x00FF, NULL, NULL);
+    CHECK(home == 0x00FF && !(split_flags() & DML_SYNC_F_SPLIT), "fixed channels win");
+    cmd_base(base, 2);
+    CHECK(home == base, "and back (%04x)", home);
+  }
   run_radio_clock = 0; radio_step = NULL; reset_all(100000);
   printf("  channels shared between 2-8 dongles in step: apart up to 4, two on a channel at most up to 8, host settings kept\n");
 }

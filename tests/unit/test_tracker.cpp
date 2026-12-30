@@ -265,6 +265,48 @@ TEST(TrackerCore, AClippedLandingNeitherRisesNorFallsOn) {
   EXPECT_LT(now[29][0] - now.back()[0], 0.02);
 }
 
+// Once the filter has taken the landing in, what the clipped reading didn't show of it is still in its speed: it doesn't
+// sink on with that, but may rise.
+TEST(TrackerCore, ALandingTheFilterHasStillHoldsTheFall) {
+  const auto model = Object();
+  const auto after = [&](bool stops, double wait, double push) {
+    lh::LighthouseDirect tracker(model);
+    lh::BaseConfig base;
+    base.valid = true; base.serial = 123; base.cal.resize(14);
+    tracker.OnBaseConfig(base, {});
+    tracker.SetImprovements(true, 0.01, true);
+    tracker.SetImpactStops(stops);
+    lh::LighthouseDirect::Seed seed;
+    seed.base = 123; seed.time = 1.0; seed.calibrated = true;
+    seed.baseFromImu.translation() = Eigen::Vector3d(0.8, 0, -2);
+    EXPECT_TRUE(tracker.SeedPose(seed));
+    double t = seed.time;
+    const auto sample = [&](double accel, uint32_t saturated) {
+      lh::ImuSample s;
+      s.time = t += 0.004;
+      s.accel = {0, float(accel), 0};
+      s.saturated = saturated;
+      tracker.OnImu(s);
+    };
+    for (int i = 0; i < 30; ++i) sample(-3, 0);
+    for (int i = 0; i < 2; ++i) sample(8 * 9.80665, 2);
+    const double end = t + wait;
+    while (t < end) sample(9.80665, 0);
+    // Light too far off to be taken: the filter only comes up to its time, past the landing.
+    auto frame = Frame(model, 0);
+    for (auto& s : frame.samples) s.time = t - s.width / 2;
+    EXPECT_FALSE(tracker.OnFrame(frame));
+    for (int i = 0; i < 4; ++i) sample(push, 0);
+    return tracker.PredictNow().v[1];
+  };
+  ASSERT_LT(after(false, 0.02, 9.80665), -0.6) << "still falling as far as the filter knows";
+  EXPECT_NEAR(after(true, 0.02, 9.80665), -lh::LighthouseDirect::kLandingHoldSink, 1e-3);
+  EXPECT_GT(after(true, 0.02, 80), 0) << "stepping off again isn't held";
+  const double later = after(false, 0.16, 9.80665);
+  ASSERT_LT(later, -lh::LighthouseDirect::kLandingHoldSink - 0.02);
+  EXPECT_DOUBLE_EQ(after(true, 0.16, 9.80665), later) << "only for kLandingHold";
+}
+
 TEST(TrackerCore, OpticalOnlyRecoveryUsesFilterTime) {
   const auto model = Object();
   lh::LighthouseDirect tracker(model);

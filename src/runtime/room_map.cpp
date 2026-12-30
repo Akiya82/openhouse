@@ -240,7 +240,7 @@ bool RoomMap::Save(const std::string& path, std::string* error, bool* deleted) c
 
 bool RoomMap::Write(const std::string& path, const std::string& text, std::string* error, bool* deleted) {
   try {
-    const std::filesystem::path target(path);
+    const std::filesystem::path target = platform::FsPath(path);
     if (target.has_parent_path()) std::filesystem::create_directories(target.parent_path());
     const std::string temp = path + ".tmp";
     {
@@ -256,7 +256,7 @@ bool RoomMap::Write(const std::string& path, const std::string& text, std::strin
       if (error) error->clear();
       return false;
     }
-    platform::ReplaceFile(temp, target);
+    platform::ReplaceFile(platform::FsPath(temp), target);
     if (error) error->clear();
     return true;
   } catch (const std::exception& e) {

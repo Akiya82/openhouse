@@ -788,6 +788,7 @@ LighthouseDirect::Predicted LighthouseDirect::PredictNow() const {
   const Eigen::Vector3d gravity = tiltRot * Eigen::Vector3d(0, x[18], 0);
   double t = time_;
   Eigen::Vector3d lastA(x[6], x[7], x[8]);
+  bool landed = false;
   for (const auto& s : imu_) {
     const double dt = s.time - t;
     if (dt <= 0) continue;
@@ -807,15 +808,24 @@ LighthouseDirect::Predicted LighthouseDirect::PredictNow() const {
       a = q * (imuRot.transpose() * scaled) - gravity;
     }
     p += v * dt + 0.5 * a * dt * dt;
+    const Eigen::Vector3d before = v;
     v += a * dt;
     // Not stock, trackers only: a landing. A stomp hits ~13 g against the accelerometer's 8 g range for ~16 ms,
     // so the clipped reading takes off only part of the downward speed, and the foot carried on 4-7 cm into the
-    // floor until the light (~65 ms late) pulled it back. A clipped sample pushing up hard (kImpactAccel) while
-    // the foot still moves down ends the downward motion; sideways motion is kept. Controllers are left out:
-    // hands carry on after a clipped flick. A lower threshold catches dance steps and makes them jump.
-    if (impactStops_ && (s.saturated & 0x7)) {
+    // floor until the light (~65 ms late) pulled it back. From a clipped sample pushing up hard (kImpactAccel) while
+    // the foot moves down, it sinks no faster than kLandingSink and doesn't rise; sideways motion is kept.
+    // Controllers are left out: hands carry on after a clipped flick. A lower threshold catches dance steps.
+    // It used to stop dead at that first sample: the rest of the same push, clipped or not, then threw it up, and a
+    // real foot sinks on for ~0.1 s (upstream issue 357: 28 of 38 landings over 20 mm too high). Until the light has
+    // the landing only (~65 ms): the next prediction starts from the filter's own velocity.
+    if (impactStops_) {
       const Eigen::Vector3d up = gravity.normalized();
-      if (v.dot(up) < 0 && a.dot(up) > kImpactAccel) v -= v.dot(up) * up;
+      if ((s.saturated & 0x7) && before.dot(up) < 0 && a.dot(up) > kImpactAccel) landed = true;
+      if (landed) {
+        const double pushed = std::clamp(v.dot(up), -kLandingSink, 0.0) - v.dot(up);
+        v += pushed * up;
+        p += 0.5 * pushed * dt * up;   // the way since the last sample too, or each push still lifts it a little
+      }
     }
     lastA = a;
     const Eigen::Vector3d half = 0.5 * dt * w;

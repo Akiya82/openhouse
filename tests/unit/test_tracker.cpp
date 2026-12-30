@@ -222,6 +222,49 @@ TEST(TrackerCore, OpticalCorrectionUsesAccelerometerClippingWindow) {
   check(0.750, 0x1, true, true);
 }
 
+// A foot landing until the light has it (upstream issue 357): the push that stops it, clipped at first, doesn't throw it
+// up, and it still sinks a little.
+TEST(TrackerCore, AClippedLandingNeitherRisesNorFallsOn) {
+  const auto model = Object();
+  const auto land = [&](bool stops, double push) {
+    lh::LighthouseDirect tracker(model);
+    lh::BaseConfig base;
+    base.valid = true; base.serial = 123; base.cal.resize(14);
+    tracker.OnBaseConfig(base, {});
+    tracker.SetImprovements(true, 0.01, true);
+    tracker.SetImpactStops(stops);
+    lh::LighthouseDirect::Seed seed;
+    seed.base = 123; seed.time = 1.0; seed.calibrated = true;
+    seed.baseFromImu.translation() = Eigen::Vector3d(0, 0, -2);
+    EXPECT_TRUE(tracker.SeedPose(seed));
+    double t = seed.time;
+    std::vector<std::array<double, 2>> out;   // height, vertical speed after each sample
+    const auto sample = [&](double accel, uint32_t saturated) {
+      lh::ImuSample s;
+      s.time = t += 0.004;
+      s.accel = {0, float(accel), 0};
+      s.saturated = saturated;
+      tracker.OnImu(s);
+      const auto now = tracker.PredictNow();
+      out.push_back({now.p[1], now.v[1]});
+    };
+    for (int i = 0; i < 30; ++i) sample(-3, 0);          // coming down, a bit faster than it falls
+    for (int i = 0; i < 4; ++i) sample(8 * 9.80665, 2);  // the landing, clipped
+    for (int i = 0; i < 8; ++i) sample(push, 0);         // the rest of the push
+    return out;
+  };
+  const auto was = land(false, 40), now = land(true, 40);
+  ASSERT_LT(now[29][1], -1.2);
+  EXPECT_EQ(now[29], was[29]) << "nothing changes before the landing";
+  for (size_t i = 30; i < now.size(); ++i) {
+    EXPECT_LE(now[i][1], 0) << i;
+    EXPECT_GE(now[i][1], -lh::LighthouseDirect::kLandingSink) << i;
+    EXPECT_LE(now[i][0], now[i - 1][0]) << i;
+  }
+  EXPECT_GT(was.back()[1], 0.3) << "without it the same samples throw it up";
+  EXPECT_LT(now[29][0] - now.back()[0], 0.02);
+}
+
 TEST(TrackerCore, OpticalOnlyRecoveryUsesFilterTime) {
   const auto model = Object();
   lh::LighthouseDirect tracker(model);

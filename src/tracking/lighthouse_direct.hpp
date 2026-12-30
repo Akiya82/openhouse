@@ -53,6 +53,7 @@ class LighthouseDirect {
   // velocity and acceleration fade with kStillFade s (see ImuUpdate).
   static constexpr double kStillGyro = 0.12, kStillAccel = 0.4, kStillAfter = 0.25, kStillFade = 0.05;
   static constexpr double kImpactAccel = 40;  // m/s2, gravity removed: a clipped landing that stops a tracker
+  static constexpr double kLandingSink = 0.5;  // m/s: how fast it still sinks after that (see PredictNow)
   static constexpr double kImuGapReset = 0.75;  // s of IMU silence while tracking: reacquire (radio gaps reach ~0.5 s)
   explicit LighthouseDirect(TrackedObjectModel model, double opticalTimeout = 0.5);
   // Not stock, off by default (the oracle tests compare against the original):

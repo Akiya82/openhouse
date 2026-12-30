@@ -1387,6 +1387,26 @@ static GRP_M uint8_t sy_root_misses;
 static GRP_M uint32_t sy_on_ms;                /* when its first device came on (0: none on) */
 static GRP_M uint32_t sy_near_ms;              /* a dongle that would lead this one was heard (0: never) */
 static uint32_t sy_hits0(void) { return sy_root_heard; }
+/* A JOIN can reach this dongle wrong with its CRC-16 right (one in 65536 of those hit), and one was enough for a
+   dongle that isn't there: counted among those sharing the channels for SYNC_PEER_MS, or followed as a leader with a
+   lower address (upstream issue 358). So with others already known, a new address counts from its second JOIN. The
+   first other dongle counts at once, for a quick start. */
+static GRP_M uint32_t sy_new[2], sy_new_ms[2];
+static int sy_real(uint32_t nb)
+{
+  int live = 0;
+  for (int i = 0; i < SYNC_PEERS; i++) {
+    if (!sy_peer[i].base || ms_ticks - sy_peer[i].ms > SYNC_PEER_MS) continue;
+    if (sy_peer[i].base == nb) return 1;
+    live = 1;
+  }
+  if (!live) return 1;
+  for (int i = 0; i < 2; i++)
+    if (sy_new[i] == nb && ms_ticks - sy_new_ms[i] <= SYNC_PEER_MS) { sy_new[i] = 0; return 1; }
+  const int k = sy_new[0] && (!sy_new[1] || (int32_t)(sy_new_ms[1] - sy_new_ms[0]) < 0);   /* the free or older one */
+  sy_new[k] = nb; sy_new_ms[k] = ms_ticks;
+  return 0;
+}
 static void sy_heard(const uint8_t *p, int n, uint32_t ta)
 {
   uint32_t nb; memcpy(&nb, p + 1, 4);
@@ -1396,6 +1416,7 @@ static void sy_heard(const uint8_t *p, int n, uint32_t ta)
      too: after a missed change of period its beacon can sit on a turn that never listened for it. */
   if (sy_sibling_rx && (!(p[30] & DML_SYNC_F_FOLLOW) || nb <= sy_root || nb >= net_base) &&
       (nb != sy_root || sy_root_misses < SYNC_RECOVER_MISSES)) return;
+  if (!sy_real(nb)) return;
   int k = -1, old = 0;
   for (int i = 0; i < SYNC_PEERS; i++) if (sy_peer[i].base == nb) k = i;
   if (k < 0) for (int i = 0; i < SYNC_PEERS; i++)

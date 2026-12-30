@@ -838,6 +838,7 @@ static void test_sync_cycle(void)
   CHECK(sy_slot8 == 106 && sy_n == 6 && sy_r8 == 16 && sy_period() == 5916, "take the next JOIN's tuple");
 
   net_base = 3;
+  sy_heard(beacon, sizeof beacon, 10000);   /* twice: a dongle not known yet, next to one that is */
   sy_heard(beacon, sizeof beacon, 10000);
   sy_decide(8, 1);
   CHECK(sy_mode == SY_FOLLOW && sy_rank == 2 && sy_slot8 == 100 && sy_n == 5 && !sy_r8 && sy_period() == 4700,
@@ -962,6 +963,7 @@ static void rank_hear(uint32_t base, uint8_t flags)
   beacon[30] = flags;
   if (flags & DML_SYNC_F_LEAD) { beacon[31] = 103; beacon[32] = 3; }
   sy_heard(beacon, sizeof beacon, 10000);
+  sy_heard(beacon, sizeof beacon, 10000);                   /* (a new one counts from its second) */
 }
 
 /* Eight in step: every count is one dongle's turn, each follower listens in the turns of those below it, and a
@@ -1733,6 +1735,52 @@ static void test_home_split(void)
   }
   run_radio_clock = 0; radio_step = NULL; reset_all(100000);
   printf("  channels shared between 2-8 dongles in step: apart up to 4, two on a channel at most up to 8, host settings kept\n");
+}
+
+/* A JOIN that reached this dongle wrong, the CRC-16 passing anyway (upstream issue 358): one from an address nobody has
+   isn't another dongle. It made a fourth of three, whose channels were then shared out across their host's, and a
+   lower address than the leader's was a new leader to follow. */
+static void hear_join(uint32_t base, uint8_t flags)
+{
+  uint8_t p[DML_JOIN_LEN_S] = { DML_JOIN };
+  memcpy(p + 1, &base, 4);
+  p[14] = 0xFF; p[28] = 60; p[29] = 3; p[30] = flags | DML_SYNC_F_SPLIT;
+  if (flags & DML_SYNC_F_LEAD) { p[30] |= 2u << DML_SYNC_N_SHIFT; p[31] = 60; p[32] = 3; }
+  sy_heard(p, DML_JOIN_LEN_S, us_now());
+}
+static void test_garbled_join(void)
+{
+  static const uint32_t base[3] = { 0x013B095Bu, 0x4C21A7F0u, 0x9A03D16Eu };
+  static const uint16_t own[3] = { 0x001F, 0x03E0, 0xFC00 };
+  for (int me = 0; me < 3; me++) {
+    repeater_main(0, 0, 3);
+    net_base = base[me]; sy_need_n = 3; sy_mode = SY_ALONE; sy_sibling_rx = 0; sy_on_ms = 0; sy_root = 0;
+    memset(sy_peer, 0, sizeof sy_peer);
+    cmd_base(own[me], 3);
+    unsigned roots = 0, shares = 0, alone = 0;
+    for (int s = 0; s < 6000; s++) {                        /* 10 minutes, a garbled one every 3 s */
+      ms_ticks += 100;
+      for (int i = 0; i < 3; i++) if (i != me) hear_join(base[i], i ? DML_SYNC_F_FOLLOW : DML_SYNC_F_LEAD);
+      if (s > 100 && s % 30 == 0) {
+        const int i = (me + 1 + (int)(rnd() % 2u)) % 3;
+        hear_join(base[i] ^ 1u << (rnd() % 32u) ^ 1u << (rnd() % 32u), i ? DML_SYNC_F_FOLLOW : DML_SYNC_F_LEAD);
+        if (me && sy_root != base[0]) roots++;
+      }
+      sy_decide(3, 0);
+      home_split(3);
+      if (s > 100) { shares += home != own[me]; alone += sy_mode != (me ? SY_FOLLOW : SY_LEAD); }
+    }
+    CHECK(!roots, "dongle %d took a garbled address for its leader %u times", me, roots);
+    CHECK(!alone, "dongle %d out of step for %u of 6000 cycles", me, alone);
+    CHECK(!shares, "dongle %d left its host's channels for %u of 6000 cycles", me, shares);
+    if (me) continue;
+    /* a fourth that is there is taken in, by its second JOIN */
+    hear_join(0xC0FFEE01u, DML_SYNC_F_FOLLOW); ms_ticks += 100; hear_join(0xC0FFEE01u, DML_SYNC_F_FOLLOW);
+    sy_decide(3, 0); home_split(3);
+    CHECK(sp_n == 4, "a real fourth dongle: %u share", sp_n);
+  }
+  run_radio_clock = 0; radio_step = NULL; reset_all(100000);
+  printf("  garbled JOINs: no dongle that isn't there, no leader changed\n");
 }
 
 /* A dongle behind its schedule still does its work while an exchange is on the air (USB here; decoding goes by the
@@ -2865,7 +2913,7 @@ int main(int argc, char **argv)
   test_full_cycle();
   test_join_time();
   test_repeater_paired();
-  test_home_split();
+  test_home_split(); test_garbled_join();
   test_torn_save();                                         /* last: it leaves a list behind */
   printf("hop_test: %d checks, %d failed\n", checks, fails);
   return fails != 0;

@@ -2385,7 +2385,7 @@ void SessionImpl::SaverMain() {
     {
       std::lock_guard file(fileMutex_);
       std::error_code ec;
-      const bool exists = std::filesystem::exists(roomPath_, ec);
+      const bool exists = std::filesystem::exists(platform::FsPath(roomPath_), ec);
       const bool deleted = !ec && !exists && roomFileSeen_;
       if (!ec) roomFileSeen_ = exists;
       std::optional<std::string> text;

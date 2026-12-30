@@ -3102,3 +3102,18 @@ TEST(SessionReplay, ADeletionBeforeTheEndStaysDeleted) {
   EXPECT_FALSE(std::filesystem::exists(s.room));
 }
 #endif
+
+// A user folder with letters outside the system's code page, as MSVC takes a plain string for a path.
+TEST(RoomMap, IsSavedInAFolderWithAnyName) {
+  const auto dir = std::filesystem::temp_directory_path() /
+                   std::filesystem::path(u8"lh-test-Matt\u00e9o-\u304b-" + std::filesystem::path(std::to_string(lh::platform::ProcessId())).u8string());
+  std::filesystem::create_directories(dir);
+  const std::string path = lh::platform::PathUtf8(dir / "roommap.json");
+  std::string error;
+  EXPECT_TRUE(RoomMap().Save(path, &error)) << error;
+  EXPECT_TRUE(std::filesystem::exists(dir / "roommap.json"));
+  bool deleted = false;
+  EXPECT_TRUE(RoomMap().Save(path, &error, &deleted)) << error;
+  EXPECT_FALSE(deleted);
+  std::filesystem::remove_all(dir);
+}

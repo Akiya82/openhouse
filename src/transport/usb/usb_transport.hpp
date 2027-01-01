@@ -25,6 +25,7 @@
 #include "raw_capture.hpp"
 #include "report_parser.hpp"
 #include "doorman_dongle.hpp"
+#include "../../common/optical_power_settings.hpp"
 #include "../../common/host_load.hpp"
 
 struct hid_device_;
@@ -57,6 +58,7 @@ struct UsbTransportOptions {
   // Keep SteamVR's device config cache (KeepSteamConfig) for devices whose config was read: the driver.
   // Off for tools (lhcapture, lhtool) that only read the cache.
   bool saveSteamConfig = false;
+  bool opticalPowerSettings = false;
 };
 
 // Decodes a stream of raw reports (live or from a capture) into an IInputSink.
@@ -346,10 +348,11 @@ class UsbTransport {
   // Doorman Dongles, one per USB serial, sorted by serial. The probe thread lists them
   // (ScanDoorman); the reader thread opens and pumps them (PumpDoorman). Each stays until
   // Stop(): an unplugged one closes (its devices detach) and reopens in place when it's back.
-  // The mutex guards the list and doormanFound_ only (each dongle locks itself): copy, then call.
+  // The mutex guards the list and pending probe data (each dongle locks itself): copy, then call.
   mutable std::mutex doormanMutex_;
   std::vector<std::shared_ptr<DoormanDongle>> doorman_;
   std::optional<std::vector<DoormanDongleFound>> doormanFound_;  // the probe's last scan, not taken yet
+  std::optional<optical_power::Policy> doormanNewOpticalPolicy_;  // probe to reader thread
   std::set<std::string> doormanShared_;  // probe thread: USB serials several dongles share (warned once)
   DoormanCarriers doormanCarriers_;      // reader thread: which dongle carries each device
   std::vector<std::shared_ptr<DoormanDongle>> DoormanDongles() const;  // any thread
@@ -365,6 +368,7 @@ class UsbTransport {
   void PumpDoorman(double now);
   std::map<std::string, double> doormanHoldReq_;   // under doormanMutex_: serial -> seconds asked (HoldDoormanDongle)
   std::map<std::string, double> doormanHeld_;      // reader thread: serial -> until (pump time)  // reader thread
+  optical_power::Policy opticalPowerPolicy_;  // reader thread
   std::vector<Open> open_;
   // Receivers whose wireless device is not connected yet (owned by the probe thread)
   // and endpoints the probe thread finished setting up (handed to the reader thread).

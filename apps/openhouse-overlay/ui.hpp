@@ -15,6 +15,7 @@
 
 #include <imgui.h>
 
+#include "common/optical_power_settings.hpp"
 #include "base_channels.hpp"
 #include "log_view.hpp"
 #include "telemetry_client.hpp"
@@ -100,6 +101,10 @@ class Ui {
   std::vector<std::string> alerts_;
   void Map();
   void SettingsPage();
+  const lh::optical_power::Policy& OpticalPowerPolicy();
+  void OpticalPowerControl(const std::string& serial = {});
+  lh::optical_power::Policy opticalPowerPolicy_;
+  double opticalPowerReadAt_ = -1;
   void Debug();
   void About();
   void StatusBar();

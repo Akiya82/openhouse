@@ -34,6 +34,7 @@
 #include <vector>
 
 #include "../../common/radio_image.hpp"
+#include "../../common/optical_power_settings.hpp"
 #include "lh/input_sink.hpp"
 #include "lh/log_level.hpp"
 #include "doorman_homes.hpp"
@@ -123,6 +124,7 @@ class DoormanCarriers {
 };
 
 class DoormanDongle {
+  friend struct OpticalPowerTestAccess;
  public:
   static constexpr int kSlots = 10;   // the most a dongle has (DML_SLOTS); older ones have 8 and never report the rest
   using LogFn = std::function<void(LogLevel, const std::string&)>;
@@ -163,6 +165,7 @@ class DoormanDongle {
   // Adaptive-hopping thresholds (cmd 0x30, firmware 0x0034+, RAM only). Sent once firmware is known
   // and re-sent on every open. Any thread.
   void SetHopTuning(const DoormanChannelPolicy::HopTuning& tuning);
+  void SetOpticalPowerPolicy(const optical_power::Policy& policy);
   bool TakesHopTuning() const { return firmware_ >= 0x0034; }
   int Firmware() const { return firmware_; }   // any thread; 0 until it says
   // Its channel report (cmd 0x27), asked every 2 s while `on` (the transport plans homes with it).
@@ -222,6 +225,10 @@ class DoormanDongle {
     DeviceId serial;
     int8_t gyro = -1, accel = -1;
     int sensorType = -1;
+    uint32_t hardwareId = 0;
+    bool lh2Seen = false;
+    bool opticalPowerDone = false;
+    double opticalPowerRetry = 0;
     uint16_t epImu = 0, epOpt = 0, epBtn = 0;
     std::array<std::array<uint8_t, 17>, 3> ring{};
     int ringN = 0, ringPos = 0;
@@ -236,6 +243,7 @@ class DoormanDongle {
     std::string fetchedConfig, fetchedSerial;
     int8_t fetchedGyro = -1, fetchedAccel = -1;
     int fetchedSensorType = -1;
+    uint32_t fetchedHardwareId = 0;
     // link stats: last raw 0x23 counters and the rates derived from them
     bool haveStats = false; double statsT = 0;
     uint32_t polls = 0, respOk = 0, framesUp = 0, bytesUp = 0, drops = 0;
@@ -303,6 +311,9 @@ class DoormanDongle {
   void Send(uint8_t cmd, const uint8_t* args, size_t n);
   void OnReport(double t, const uint8_t* r, int n, bool last);
   void OnFrame(int slot, double t, const uint8_t* f, int n, bool last);
+  void PumpOpticalPower(double now);
+  bool OpticalPowerReply(double now, const uint8_t* r, int n);
+  bool OpticalPowerFrame(int slot, double now, const uint8_t* f, int n);
   void WatchSilent(int slot, double now);
   void WatchLight(int slot, double now);
   void OnRadioStatus(int slot, const uint8_t* f, int n);
@@ -374,6 +385,24 @@ class DoormanDongle {
   int liveSeq_[2] = {-1, -1};   // the live (0x29) requests in flight: slots 0-5 and 6-7
   uint8_t seq_ = 0;
   Slot slots_[kSlots];
+  struct OpticalPowerJob {
+    int slot = -1, stage = 0, seq = -1, tag = -1;
+    uint64_t pair = 0;
+    std::string serial, text;
+    bool automatic = false, recovering = false, cancelled = false;
+    bool draining = false, statusForRestore = false;
+    int beams = -1, converter = -1, targetBeams = -1, targetConverter = -1;
+    size_t consoleBytes = 0;
+    uint8_t expectedDcdc = 0;
+    double deadline = 0, next = 0, attemptEnd = 0;
+    std::future<bool> journal;
+    std::future<std::pair<bool, std::optional<optical_power::Original>>> journalRead;
+    optical_power::Original original{};
+  } opticalPower_;
+  optical_power::Policy opticalPowerPolicy_;
+  optical_power::Policy opticalPowerPolicyRead_; // reader thread snapshot
+  bool opticalPowerEnabled_ = false;
+  bool opticalPowerPolicyChanged_ = false;
   std::vector<uint8_t> frag_[kSlots];   // a frame split over several stream reports, per slot
   int packSeq_[kSlots]{};
   std::atomic<int> firmware_{0};        // the dongle's firmware version (info), 0 until it says
@@ -403,7 +432,8 @@ class DoormanDongle {
   std::deque<std::shared_ptr<FeatureWait>> featureWaits_;
   uint8_t nextTag_ = 0;
   std::array<double, kSlots> readsAfter_{};   // Pump thread
-  std::deque<std::pair<int, std::vector<uint8_t>>> downlinks_;
+  struct QueuedDownlink { int slot; DeviceId serial; std::vector<uint8_t> frame; };
+  std::deque<QueuedDownlink> downlinks_;
   std::optional<int> pairMs_;
   std::vector<std::pair<int, std::string>> nameWrites_;   // SetName, sent by Pump; under mutex_
   double nextNames_ = 0;

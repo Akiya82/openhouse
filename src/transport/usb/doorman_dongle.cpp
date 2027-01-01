@@ -411,6 +411,10 @@ void DoormanDongle::Drop() {
     s.identTries = 0;
     s.identSeq = -1;
     s.sensorType = -1;
+    s.hardwareId = 0;
+    s.lh2Seen = false;
+    s.opticalPowerDone = false;
+    s.opticalPowerRetry = 0;
     s.ringN = s.ringPos = 0;
     s.waiting = false;   // its wait for another dongle ends with this one
     s.lightOnLink = false;   // a reopened dongle's links restart: their light has to come again
@@ -490,6 +494,270 @@ void DoormanDongle::SetHopTuning(const DoormanChannelPolicy::HopTuning& tuning) 
   wantTuning_ = tuning;
 }
 
+void DoormanDongle::SetOpticalPowerPolicy(const optical_power::Policy& policy) {
+  std::lock_guard lock(mutex_);
+  if (opticalPowerEnabled_ && opticalPowerPolicy_ == policy) return;
+  opticalPowerEnabled_ = true;
+  opticalPowerPolicy_ = policy;
+  opticalPowerPolicyChanged_ = true;
+}
+
+// Optical power transactions are driven by Pump and never wait for the radio on the
+// reader thread. A job owns the console of one paired device until it completes.
+void DoormanDongle::PumpOpticalPower(double now) {
+  auto& job = opticalPower_;
+  bool changed = false;
+  {
+    std::lock_guard lock(mutex_);
+    if (!opticalPowerEnabled_) return;
+    changed = std::exchange(opticalPowerPolicyChanged_, false);
+    if (changed) {
+      for (auto& s : slots_)
+        if (opticalPowerPolicyRead_.IsAuto(s.serial) != opticalPowerPolicy_.IsAuto(s.serial))
+          s.opticalPowerDone = false;
+      opticalPowerPolicyRead_ = opticalPowerPolicy_;
+    }
+    if (job.slot >= 0)
+      for (const auto& pending : downlinks_)
+        if (pending.slot == job.slot && pending.serial == job.serial) job.cancelled = true;
+  }
+  const auto& policy = opticalPowerPolicyRead_;
+
+  auto pairOf = [](const Slot& s) {
+    uint64_t value = 0;
+    for (size_t i = 0; i < s.pairId.size(); ++i) value |= uint64_t(s.pairId[i]) << (8 * i);
+    return value;
+  };
+  auto finish = [&](bool success) {
+    if (job.slot >= 0 && job.slot < kSlots) {
+      auto& s = slots_[job.slot];
+      if (s.serial == job.serial && s.havePairId && pairOf(s) == job.pair) {
+        s.opticalPowerDone = success && (policy.IsAuto(s.serial) == job.automatic);
+        s.opticalPowerRetry = now + (success ? 0.0 : 10.0);
+      }
+    }
+    job = {};
+  };
+  if (job.slot < 0) {
+    for (int i = 0; i < slotCount_; ++i) {
+      auto& s = slots_[i];
+      if (!s.active || !s.attached || !s.havePairId || s.serial.empty() || s.opticalPowerDone || now < s.opticalPowerRetry)
+        continue;
+      bool busy = false;
+      {
+        std::lock_guard lock(mutex_);
+        for (auto& w : featureWaits_) if (w->slot == i && w->sent && !w->done) busy = true;
+        for (const auto& pending : downlinks_) if (pending.slot == i) busy = true;
+      }
+      if (busy) continue;
+      job.slot = i;
+      job.serial = s.serial;
+      job.pair = pairOf(s);
+      job.automatic = policy.IsAuto(s.serial);
+      job.attemptEnd = now + 20;
+      job.stage = 1;
+      job.journalRead = std::async(std::launch::async, [receiver = serial_, serial = s.serial] {
+        return std::make_pair(optical_power::OriginalExists(receiver, serial), optical_power::ReadOriginal(receiver, serial));
+      });
+      break;
+    }
+    return;
+  }
+  Slot& s = slots_[job.slot];
+  const bool valid = s.active && s.attached && s.serial == job.serial && s.havePairId && pairOf(s) == job.pair;
+  if (!valid || job.cancelled || policy.IsAuto(job.serial) != job.automatic) {
+    // Futures must finish before destruction. Their file operations run off-thread.
+    if (job.journal.valid() && job.journal.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+    if (job.journalRead.valid() && job.journalRead.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+    finish(false);
+    return;
+  }
+  if (now > job.attemptEnd) {
+    if (job.journal.valid() && job.journal.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+    if (job.journalRead.valid() && job.journalRead.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+    log_(LogLevel::Warn, job.serial + ": optical power transaction exceeded its time budget");
+    finish(false);
+    return;
+  }
+  if (job.stage != 1 && job.stage != 7 && job.stage != 11 && job.deadline && now > job.deadline) {
+    log_(LogLevel::Warn, job.serial + ": optical power transaction timed out; retrying");
+    finish(false);
+    return;
+  }
+  if (job.stage == 1) {
+    if (job.journalRead.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+    auto [exists, original] = job.journalRead.get();
+    if (exists && !original) {
+      log_(LogLevel::Warn, job.serial + ": optical power journal could not be read");
+      finish(false);
+      return;
+    }
+    if (original && original->pair != job.pair) {
+      log_(LogLevel::Warn, job.serial + ": optical power journal belongs to another pairing");
+      finish(false);
+      return;
+    }
+    if (!job.automatic && !original) { finish(true); return; }
+    if (original) { job.original = *original; job.recovering = true; }
+    const uint32_t hw = s.hardwareId;
+    const bool known = hw == 0x84020109u || ((hw >> 24) == 0x11u && (hw & 0xffu) == 9u);
+    if (!known || firmware_ < 0x0058 || (job.automatic && !s.lh2Seen)) { finish(false); return; }
+    const uint8_t read = 0xff;
+    Send(0x4B, &read, 1);
+    job.seq = seq_; job.stage = 2; job.deadline = now + 2;
+  } else if (job.stage == 4 && now >= job.next && job.tag < 0) {
+    uint8_t tag;
+    { std::lock_guard lock(mutex_); tag = nextTag_++; }
+    const uint8_t ask[] = {0xC5, tag, 0x21};
+    Downlink(job.slot, ask, sizeof ask);
+    job.tag = tag; job.deadline = now + 2;
+  } else if (job.stage == 5 && now >= job.next) {
+    job.stage = 4; job.tag = -1; job.deadline = now + 2;
+  } else if (job.stage == 7) {
+    if (job.journal.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+    if (!job.journal.get()) { finish(false); return; }
+    job.recovering = true;
+    job.stage = 6;
+  } else if (job.stage == 6) {
+    if (job.beams != job.targetBeams) {
+      const char* text = job.targetBeams == 1 ? "schedule beams on\r" : job.targetBeams == 2 ? "schedule beams test\r" : "schedule beams off\r";
+      std::vector<uint8_t> cmd{'P', 0x21, 0, uint8_t(std::strlen(text))};
+      cmd.insert(cmd.end(), text, text + std::strlen(text));
+      Downlink(job.slot, cmd.data(), cmd.size());
+      job.text.clear(); job.draining = true; job.statusForRestore = true;
+      job.stage = 5; job.next = now + 0.6; job.deadline = now + 4;
+    } else {
+      const uint8_t args[] = {uint8_t(job.slot), uint8_t(job.targetConverter)};
+      Send(0x4C, args, sizeof args);
+      job.seq = seq_; job.stage = 9; job.deadline = now + 2;
+    }
+  } else if (job.stage == 11) {
+    if (job.journal.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+    finish(job.journal.get());
+  } else if (job.stage == 12 && now >= job.next) {
+    const uint8_t read = 0xff;
+    Send(0x4B, &read, 1);
+    job.seq = seq_; job.stage = 10; job.deadline = now + 2;
+  }
+}
+
+bool DoormanDongle::OpticalPowerReply(double now, const uint8_t* r, int n) {
+  auto& job = opticalPower_;
+  if (job.slot < 0 || n < 3 || r[1] != job.seq) return false;
+  if (job.cancelled) return true;
+  const auto& device = slots_[job.slot];
+  uint64_t pair = 0;
+  for (size_t i = 0; i < device.pairId.size(); ++i) pair |= uint64_t(device.pairId[i]) << (8 * i);
+  if (!device.active || !device.attached || !device.havePairId || device.serial != job.serial || pair != job.pair) {
+    job.deadline = now - 1;
+    return true;
+  }
+  if ((job.stage == 2 || job.stage == 10) && r[0] == 0x4B) {
+    job.seq = -1;
+    if (r[2] || n < 3 + 1 + 2 * kSlots || r[3 + 1 + kSlots + job.slot] == 0xff ||
+        !(r[3 + 1 + kSlots + job.slot] & 0x10)) {
+      job.deadline = now - 1;
+      return true;
+    }
+    const uint8_t global = r[3];
+    if (job.stage == 10) {
+      const uint8_t expected = job.targetConverter == 2 || (job.targetConverter == 0 && (global & 0x10)) ? 0x10 : 0;
+      const uint8_t actual = r[3 + 1 + job.slot];
+      if (actual == 0xff || (actual & 0x10) != expected) { job.deadline = now - 1; return true; }
+      if (!job.automatic) {
+        job.stage = 11;
+        job.journal = std::async(std::launch::async, [receiver = serial_, serial = job.serial] {
+          return optical_power::RemoveOriginal(receiver, serial);
+        });
+      } else {
+        slots_[job.slot].opticalPowerDone = true;
+        log_(LogLevel::Info, job.serial + ": optical power saving enabled");
+        job = {};
+      }
+      return true;
+    }
+    const uint8_t read = 0xff;
+    Send(0x4C, &read, 1);
+    job.seq = seq_; job.stage = 3; job.deadline = now + 2;
+    return true;
+  }
+  if ((job.stage == 3 || job.stage == 9) && r[0] == 0x4C) {
+    job.seq = -1;
+    if (r[2] || n <= 3 + job.slot || r[3 + job.slot] > 2) { job.deadline = now - 1; return true; }
+    if (job.stage == 3) {
+      job.converter = r[3 + job.slot];
+      job.draining = true; job.stage = 4; job.tag = -1; job.deadline = now + 2; job.next = now;
+    } else {
+      if (r[3 + job.slot] != job.targetConverter) { job.deadline = now - 1; return true; }
+      job.stage = 12; job.next = now + 1; job.deadline = now + 4;
+    }
+    return true;
+  }
+  return false;
+}
+
+bool DoormanDongle::OpticalPowerFrame(int slot, double now, const uint8_t* f, int n) {
+  auto& job = opticalPower_;
+  if (slot != job.slot || job.stage != 4 || n < 2 || f[1] != job.tag) return false;
+  if (job.cancelled) return true;
+  const auto& device = slots_[slot];
+  uint64_t pair = 0;
+  for (size_t i = 0; i < device.pairId.size(); ++i) pair |= uint64_t(device.pairId[i]) << (8 * i);
+  if (!device.active || !device.attached || !device.havePairId || device.serial != job.serial || pair != job.pair) {
+    job.deadline = now - 1;
+    return true;
+  }
+  job.tag = -1;
+  if (n < 4 || f[3] > n - 4) { job.deadline = now - 1; return true; }
+  if (f[3]) {
+    job.consoleBytes += f[3];
+    if (job.consoleBytes > 8192) { job.deadline = now - 1; return true; }
+    if (!job.draining) job.text.append(reinterpret_cast<const char*>(f + 4), f[3]);
+    if (job.text.size() > 8192) job.deadline = now - 1;
+    job.next = now + 0.02;
+    return true;
+  }
+  if (job.draining) {
+    static constexpr char query[] = "schedule beams\r";
+    std::vector<uint8_t> cmd{'P', 0x21, 0, uint8_t(sizeof(query) - 1)};
+    cmd.insert(cmd.end(), query, query + sizeof(query) - 1);
+    Downlink(job.slot, cmd.data(), cmd.size());
+    job.draining = false; job.text.clear(); job.stage = 5; job.next = now + 0.6; job.deadline = now + 4;
+    return true;
+  }
+  const auto pos = job.text.find("SS-beams: ");
+  if (pos == std::string::npos || job.text.find("sensors awake") == std::string::npos ||
+      job.text.find("cannot put sensors to sleep") != std::string::npos) {
+    job.deadline = now - 1; return true;
+  }
+  const auto mode = job.text.substr(pos + 10);
+  const int beams = mode.starts_with("off,") ? 0 : mode.starts_with("on,") ? 1 : mode.starts_with("test,") ? 2 : -1;
+  const bool stateKnown = mode.find(", waiting,") != std::string::npos || mode.find(", running,") != std::string::npos;
+  const bool clockKnown = mode.find("clock good") != std::string::npos || mode.find("clock not known") != std::string::npos;
+  const bool sensorCount = job.text.find("of 20 sensors awake") != std::string::npos ||
+                           job.text.find("of 23 sensors awake") != std::string::npos;
+  if (beams < 0 || !stateKnown || !clockKnown || !sensorCount) { job.deadline = now - 1; return true; }
+  job.beams = beams;
+  if (job.statusForRestore) {
+    if (beams != job.targetBeams) { job.deadline = now - 1; return true; }
+    job.stage = 6;
+    return true;
+  }
+  if (!job.recovering) {
+    job.original = {job.pair, beams, job.converter};
+    job.targetBeams = 1; job.targetConverter = 2;
+    job.stage = 7;
+    job.journal = std::async(std::launch::async, [receiver = serial_, serial = job.serial, original = job.original] {
+      return optical_power::WriteOriginal(receiver, serial, original);
+    });
+  } else {
+    job.targetBeams = job.automatic ? 1 : job.original.beams;
+    job.targetConverter = job.automatic ? 2 : job.original.converter;
+    job.stage = 6;
+  }
+  return true;
+}
+
 void DoormanDongle::Pump(double now) {
   if (!dev_ && !TakeOpened()) return;   // the transport opens it again when it's listed again
   if (std::exchange(reopen_, false)) { Drop(); return; }
@@ -500,6 +768,7 @@ void DoormanDongle::Pump(double now) {
     return;
   }
   for (int i = 0; i < slotCount_; ++i) RunRadioUpdate(i, now);
+  PumpOpticalPower(now);
   if (watchChannels_ && firmware_ >= 0x002F && now >= nextChannels_) {
     nextChannels_ = now + 2.0;   // the dongle's own round
     Send(kCmdChannels, nullptr, 0);
@@ -662,7 +931,7 @@ void DoormanDongle::Pump(double now) {
   }
   std::optional<int> pair;
   int pairSlot = -1;
-  std::deque<std::pair<int, std::vector<uint8_t>>> downs;
+  std::deque<QueuedDownlink> downs;
   struct Request { int slot; uint8_t id, tag; };
   std::vector<Request> requests;
   {
@@ -676,13 +945,17 @@ void DoormanDongle::Pump(double now) {
     for (auto& w : featureWaits_)
       if (w->sent && !w->done && w->slot >= 0 && w->slot < kSlots) reading[w->slot] = true;
     for (auto it = downlinks_.begin(); it != downlinks_.end();) {
-      if (it->first >= 0 && it->first < kSlots && reading[it->first]) { ++it; continue; }
-      if (it->first >= 0 && it->first < kSlots) readsAfter_[it->first] = now + 0.05;
+      const bool stillAttached = std::any_of(eps_.begin(), eps_.end(), [&](const EndpointInfo& e) {
+        return e.kind == EndpointKind::Imu && e.iface == it->slot && e.serial == it->serial;
+      });
+      if (!stillAttached) { it = downlinks_.erase(it); continue; }
+      if (it->slot >= 0 && it->slot < kSlots && reading[it->slot]) { ++it; continue; }
+      if (it->slot >= 0 && it->slot < kSlots) readsAfter_[it->slot] = now + 0.05;
       downs.push_back(std::move(*it));
       it = downlinks_.erase(it);
     }
     for (auto& w : featureWaits_)
-      if (!w->sent && !(w->slot >= 0 && w->slot < kSlots && now < readsAfter_[w->slot])) {
+      if (!w->sent && w->slot != opticalPower_.slot && !(w->slot >= 0 && w->slot < kSlots && now < readsAfter_[w->slot])) {
         w->sent = true;
         w->tag = nextTag_++;
         requests.push_back({w->slot, w->id, w->tag});
@@ -694,9 +967,9 @@ void DoormanDongle::Pump(double now) {
     const uint8_t args[4] = {uint8_t(std::clamp((*pair + 999) / 1000, 0, 255)), uint8_t(pairSlot + 1), 0, 1};
     Send(kCmdPair, args, sizeof args);
   }
-  for (auto& [slot, frame] : downs) {
-    Downlink(slot, frame.data(), frame.size());
-    if (slot >= 0 && slot < kSlots) slots_[slot].hostBusyT = now;
+  for (auto& down : downs) {
+    Downlink(down.slot, down.frame.data(), down.frame.size());
+    if (down.slot >= 0 && down.slot < kSlots) slots_[down.slot].hostBusyT = now;
   }
   for (const auto& r : requests) {
     const uint8_t f[3] = {0xC5, r.tag, r.id};   // the radio answers [0xC4][tag][reply]
@@ -717,6 +990,9 @@ void DoormanDongle::Pump(double now) {
         s.accel = s.fetchedAccel;
       }
       if (s.sensorType < 0) s.sensorType = s.fetchedSensorType;
+      const DeviceId& fetchedFor = s.workerSerial.empty() ? s.fetchedSerial : s.workerSerial;
+      if (!fetchedFor.empty() && fetchedFor == s.serial && s.fetchedHardwareId)
+        s.hardwareId = s.fetchedHardwareId;
       if (s.active && !s.serial.empty() && !s.attached) {
         const DeviceId& whose = s.workerSerial.empty() ? s.fetchedSerial : s.workerSerial;
         if (!whose.empty() && whose != s.serial) StartConfigFetch(i);   // another device took the slot meanwhile
@@ -826,6 +1102,7 @@ void DoormanDongle::OnReport(double t, const uint8_t* r, int n, bool last) {
     return;
   }
   const uint8_t* d = r + 3;
+  if (OpticalPowerReply(t, r, n)) return;
   const int livePage = r[1] == liveSeq_[0] ? 0 : r[1] == liveSeq_[1] ? 1 : -1;
   if (r[0] == kCmdLive && r[2] == 0 && n >= 63 && livePage >= 0) {
     liveSeq_[livePage] = -1;
@@ -1309,6 +1586,7 @@ void DoormanDongle::OnSyncStatus(double now, const uint8_t* d) {
 void DoormanDongle::OnFrame(int slot, double t, const uint8_t* f, int n, bool last) {
   Slot& s = slots_[slot];
   if (f[0] == 'p' || f[0] == 'q' || f[0] == 's') {
+    if (f[0] == 's') s.lh2Seen = true;
     if (s.silentStage)
       log_(LogLevel::Warn, "Doorman Dongle " + serial_ + " slot " + std::to_string(slot) + ": data back after " +
                                   std::to_string(int(t - s.lastDataT)) + " s");
@@ -1326,6 +1604,7 @@ void DoormanDongle::OnFrame(int slot, double t, const uint8_t* f, int n, bool la
   switch (f[0]) {
     case 0xC4: {
       if (n < 2) return;
+      if (OpticalPowerFrame(slot, t, f, n)) return;
       std::lock_guard lock(mutex_);
       for (auto& w : featureWaits_) {
         if (w->slot != slot || !w->sent || w->done || w->tag != f[1]) continue;
@@ -1442,14 +1721,18 @@ void DoormanDongle::OnIdent(int slot, const uint8_t* f, int n) {
   Slot& s = slots_[slot];
   char serial[16];
   std::snprintf(serial, sizeof serial, "LHR-%08X", unsigned(Rd32(f + 2)));
-  if (s.serial == serial && (s.attached || s.waiting)) return;   // waiting: on another dongle for now
+  const uint32_t hw = Rd32(f + 8);
+  if (s.serial == serial && (s.attached || s.waiting)) {
+    if (hw) s.hardwareId = hw;
+    return;   // waiting: on another dongle for now
+  }
   if (s.attached) Detach(slot);
   s.waiting = false;
   s.waitConfig.clear();
   s.serial = serial;
   s.gyro = int8_t(f[6]);
   s.accel = int8_t(f[7]);
-  const uint32_t hw = Rd32(f + 8);
+  s.hardwareId = hw;
   s.sensorType = (hw & 0xff) <= 11 && hw ? int(hw & 0xff) : -1;
   StartLookup(slot);
 }
@@ -1478,9 +1761,11 @@ void DoormanDongle::StartConfigFetch(int slot) {
   s.fetchedSerial.clear();
   const std::string serial = s.serial;
   s.workerSerial = serial;
+  const bool needHardwareId = !s.hardwareId;
+  const bool needSensorType = s.sensorType < 0;
   const std::string who = serial.empty() ? serial_ + " slot " + std::to_string(slot) : serial;
   log_(LogLevel::Info, who + ": reading device config over the radio");
-  s.worker = std::thread([this, slot, serial, who] {
+  s.worker = std::thread([this, slot, serial, who, needHardwareId, needSensorType] {
     Slot& w = slots_[slot];
     std::string json, error;
     const auto t0 = std::chrono::steady_clock::now();
@@ -1500,13 +1785,15 @@ void DoormanDongle::StartConfigFetch(int slot) {
       }
     }
     w.fetchedSensorType = -1;
-    if (w.sensorType < 0) {        // sensor type: hardware id low byte in feature 0x05 at [41] (as wired:
+    w.fetchedHardwareId = 0;
+    if (needSensorType || needHardwareId) { // hardware id in feature 0x05 at [41] (as wired:
       for (int a = 0; a < 5 && w.fetchedSensorType < 0; ++a) {   // without it, OOTX decoding guesses)
         if (a) std::this_thread::sleep_for(std::chrono::milliseconds(100));
         uint8_t r[64] = {0x05};
         if (read(r, sizeof r) >= 45 && r[0] == 0x05) {
           const uint32_t build = Rd32(r + 1), hw = Rd32(r + 41);
           if (build && hw && (hw & 0xff) <= 11) w.fetchedSensorType = int(hw & 0xff);
+          if (build && hw) w.fetchedHardwareId = hw;
           break;
         }
       }
@@ -1794,6 +2081,10 @@ void DoormanDongle::OnRadioStatus(int slot, const uint8_t* f, int n) {
 
 void DoormanDongle::ResetSlot(int slot) {
   Slot& s = slots_[slot];
+  s.hardwareId = 0;
+  s.lh2Seen = false;
+  s.opticalPowerDone = false;
+  s.opticalPowerRetry = 0;
   s.radio = 0; s.radioTries = 0; s.radioAskT = -1e9;
   s.haveImuTicks = false;
   s.garbledImu = 0;
@@ -1862,7 +2153,7 @@ bool DoormanDongle::Command(const DeviceId& serial, const std::array<uint8_t, 64
       const size_t n = std::min<size_t>(std::max<size_t>(size, 2), 60);
       frame.insert(frame.end(), report.begin(), report.begin() + long(n));
     }
-    downlinks_.emplace_back(slot, std::move(frame));
+    downlinks_.push_back({slot, serial, std::move(frame)});
   }
   *status = "written";
   return true;

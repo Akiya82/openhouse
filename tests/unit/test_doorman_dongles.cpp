@@ -11,6 +11,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <deque>
 #include <filesystem>
@@ -201,6 +202,59 @@ int HID_API_CALL hid_write(hid_device* d, const unsigned char* data, size_t n) {
 }
 
 namespace lh::usb {
+struct OpticalPowerTestAccess {
+  static void Configure(DoormanDongle& d, hid_device* handle, uint32_t hardware) {
+    d.dev_ = handle;
+    d.firmware_ = 0x0066;
+    auto& s = d.slots_[0];
+    s.used = s.active = s.attached = s.havePairId = s.lh2Seen = true;
+    s.pairId[0] = 0x42;
+    s.serial = "LHR-0000A001";
+    s.hardwareId = hardware;
+    s.opticalPowerRetry = 0;
+    s.opticalPowerDone = false;
+  }
+  static void Close(DoormanDongle& d) {
+    d.slots_[0].attached = false;
+    d.dev_ = nullptr;
+  }
+  static void Reconnect(DoormanDongle& d, hid_device* handle) {
+    d.slots_[0].attached = false;
+    d.ResetSlot(0);
+    Configure(d, handle, 0x84020109);
+  }
+  static void Pump(DoormanDongle& d, double now) { d.PumpOpticalPower(now); }
+  static int Stage(const DoormanDongle& d) { return d.opticalPower_.stage; }
+  static int Tag(const DoormanDongle& d) { return d.opticalPower_.tag; }
+  static int Seq(const DoormanDongle& d) { return d.opticalPower_.seq; }
+  static bool Draining(const DoormanDongle& d) { return d.opticalPower_.draining; }
+  static bool Verifying(const DoormanDongle& d) { return d.opticalPower_.statusForRestore; }
+  static int TargetBeams(const DoormanDongle& d) { return d.opticalPower_.targetBeams; }
+  static int TargetConverter(const DoormanDongle& d) { return d.opticalPower_.targetConverter; }
+  static bool Done(const DoormanDongle& d) { return d.slots_[0].opticalPowerDone; }
+  static void Reply(DoormanDongle& d, double now, std::vector<uint8_t>& reply) {
+    d.OpticalPowerReply(now, reply.data(), int(reply.size()));
+  }
+  static void Frame(DoormanDongle& d, double now, const std::vector<uint8_t>& frame) {
+    d.OpticalPowerFrame(0, now, frame.data(), int(frame.size()));
+  }
+  static void QueueHaptic(DoormanDongle& d) {
+    EndpointInfo endpoint;
+    endpoint.kind = EndpointKind::Imu;
+    endpoint.iface = 0;
+    endpoint.serial = "LHR-0000A001";
+    d.eps_.push_back(endpoint);
+    d.downlinks_.push_back({0, endpoint.serial, {'P', 0x8f, 0}});
+  }
+  static void QueueStaleHaptic(DoormanDongle& d) {
+    EndpointInfo endpoint;
+    endpoint.kind = EndpointKind::Imu;
+    endpoint.iface = 0;
+    endpoint.serial = "LHR-0000A001";
+    d.eps_.push_back(endpoint);
+    d.downlinks_.push_back({0, "LHR-0000B001", {'P', 0x8f, 0}});
+  }
+};
 struct UsbTransportTestAccess {
   static void Scan(UsbTransport& t) { t.ScanDoorman(); }
   static void Pump(UsbTransport& t, double now) { t.PumpDoorman(now); }
@@ -459,6 +513,163 @@ TEST(DoormanFind, InterfacesAreGroupedBySerialWhateverTheOrder) {
   EXPECT_EQ(found[1].paths, (std::array<std::string, 5>{"B0", "B1", "B2", "B3", ""}));
   EXPECT_TRUE(shared.empty());
   fake::Reset();
+}
+
+TEST(DoormanOpticalPower, AppliesAndRestoresOriginalModes) {
+  namespace op = lh::optical_power;
+  using Power = lh::usb::OpticalPowerTestAccess;
+#ifdef _WIN32
+  const char* variable = "APPDATA";
+#else
+  const char* variable = "XDG_CONFIG_HOME";
+#endif
+  const char* prior = std::getenv(variable);
+  const std::string saved = prior ? prior : "";
+  const auto dir = fs::temp_directory_path() / ("lh-optical-power-test-" + std::to_string(uint64_t(Now() * 1e6)));
+  fs::create_directories(dir);
+#ifdef _WIN32
+  _putenv_s(variable, dir.string().c_str());
+#else
+  setenv(variable, dir.string().c_str(), 1);
+#endif
+  fake::Reset();
+  fake::plugged.push_back({"power", L"A1", 0});
+  auto* handle = hid_open_path("power");
+  ASSERT_NE(handle, nullptr);
+  lh::usb::DoormanDongle d("OHDG-A1", nullptr, nullptr, nullptr, nullptr, "", [](auto, const auto&) {});
+  Power::Configure(d, handle, 0x84020109);
+  EXPECT_TRUE(op::WriteOriginal("OHDG-A1", "LHR-0000A001", {0x42, 0, 0}));
+  for (int step = 0; step < 20; ++step) Power::Pump(d, 90 + step * 0.1);
+  EXPECT_EQ(Power::Stage(d), 0);
+  EXPECT_TRUE(op::OriginalExists("OHDG-A1", "LHR-0000A001"));
+  EXPECT_EQ(Sent("power", 0x4b), 0u);
+  EXPECT_EQ(Sent("power", 0x4c), 0u);
+  EXPECT_TRUE(op::RemoveOriginal("OHDG-A1", "LHR-0000A001"));
+  Power::QueueStaleHaptic(d);
+  d.Pump(99);
+  EXPECT_EQ(Downlinks("power", 0), 0u);
+  op::Policy policy;
+  policy.global = op::Mode::Auto;
+  d.SetOpticalPowerPolicy(policy);
+  double now = 100;
+  Power::Configure(d, handle, 0x12345609);
+  for (int step = 0; step < 30; ++step) {
+    Power::Pump(d, now += 0.1);
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+  }
+  EXPECT_EQ(Sent("power", 0x4b), 0u);
+  EXPECT_EQ(Sent("power", 0x4c), 0u);
+  EXPECT_FALSE(op::OriginalExists("OHDG-A1", "LHR-0000A001"));
+  Power::Configure(d, handle, 0x84020109);
+  for (int step = 0; step < 100 && Power::Stage(d) != 2; ++step) {
+    Power::Pump(d, now += 0.1);
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+  }
+  ASSERT_EQ(Power::Stage(d), 2);
+  {
+    std::vector<uint8_t> reply(64, 0);
+    reply[0] = 0x4b; reply[1] = uint8_t(Power::Seq(d)); reply[14] = 0x17;
+    Power::Reply(d, now, reply);
+    reply[0] = 0x4c; reply[1] = uint8_t(Power::Seq(d));
+    Power::Reply(d, now, reply);
+  }
+  for (int step = 0; step < 200 && Power::Stage(d) == 4; ++step) {
+    Power::Pump(d, now += 0.1);
+    if (Power::Stage(d) != 4 || Power::Tag(d) < 0) continue;
+    std::vector<uint8_t> frame{0xc4, uint8_t(Power::Tag(d)), 0x21, 48};
+    frame.resize(52, 'x');
+    Power::Frame(d, now, frame);
+  }
+  EXPECT_EQ(Power::Stage(d), 0); // a constantly noisy console cannot monopolize the receiver
+  Power::Configure(d, handle, 0x84020109);
+  for (int step = 0; step < 100 && Power::Stage(d) != 2; ++step) {
+    Power::Pump(d, now += 0.1);
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+  }
+  EXPECT_EQ(Power::Stage(d), 2);
+  Power::QueueHaptic(d);
+  Power::Pump(d, now += 0.1);
+  EXPECT_EQ(Power::Stage(d), 0);
+  d.Pump(now += 0.1);
+  EXPECT_EQ(Downlinks("power", 0), 1u);
+  Power::Configure(d, handle, 0x84020109);
+  bool textSent = false;
+  int converter = 0, currentBeams = 0;
+  auto run = [&] {
+    for (int step = 0; step < 1000 && !Power::Done(d); ++step) {
+      now += 0.1;
+      Power::Pump(d, now);
+      const int stage = Power::Stage(d);
+      if (stage == 2 || stage == 10) {
+        std::vector<uint8_t> reply(64, 0);
+        reply[0] = 0x4b; reply[1] = uint8_t(Power::Seq(d));
+        reply[4] = converter == 2 ? 0x10 : 0;
+        reply[14] = 0x17;
+        Power::Reply(d, now, reply);
+      } else if (stage == 3 || stage == 9) {
+        std::vector<uint8_t> reply(64, 0);
+        reply[0] = 0x4c; reply[1] = uint8_t(Power::Seq(d));
+        if (stage == 9) converter = Power::TargetConverter(d);
+        reply[3] = uint8_t(converter);
+        Power::Reply(d, now, reply);
+      } else if (stage == 4 && Power::Tag(d) >= 0) {
+        std::string text;
+        if (!Power::Draining(d) && !textSent) {
+          if (Power::Verifying(d)) currentBeams = Power::TargetBeams(d);
+          const int beams = currentBeams;
+          text = std::string("SS-beams: ") + (beams ? "on" : "off") +
+                 ", running, still, clock good\nSS-beams: 4 sweeps followed, 2.8 of 20 sensors awake\n";
+          textSent = true;
+        } else if (!Power::Draining(d)) {
+          textSent = false;
+        }
+        std::vector<uint8_t> frame{0xc4, uint8_t(Power::Tag(d)), 0x21, uint8_t(text.size())};
+        frame.insert(frame.end(), text.begin(), text.end());
+        Power::Frame(d, now, frame);
+      }
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    return Power::Done(d);
+  };
+  EXPECT_TRUE(run());
+  EXPECT_EQ(converter, 2);
+  auto original = op::ReadOriginal("OHDG-A1", "LHR-0000A001");
+  EXPECT_TRUE(original.has_value());
+  if (original) {
+    EXPECT_EQ(original->pair, 0x42u);
+    EXPECT_EQ(original->beams, 0);
+    EXPECT_EQ(original->converter, 0);
+  }
+  Power::Reconnect(d, handle);
+  currentBeams = 0;
+  converter = 0;
+  EXPECT_TRUE(run());
+  EXPECT_EQ(currentBeams, 1);
+  EXPECT_EQ(converter, 2);
+  original = op::ReadOriginal("OHDG-A1", "LHR-0000A001");
+  EXPECT_TRUE(original.has_value());
+  if (original) {
+    EXPECT_EQ(original->pair, 0x42u);
+    EXPECT_EQ(original->beams, 0);
+    EXPECT_EQ(original->converter, 0);
+  }
+  policy.global = op::Mode::Stock;
+  d.SetOpticalPowerPolicy(policy);
+  Power::Pump(d, now += 0.1);
+  EXPECT_TRUE(run());
+  EXPECT_EQ(converter, 0);
+  EXPECT_EQ(currentBeams, 0);
+  EXPECT_FALSE(op::OriginalExists("OHDG-A1", "LHR-0000A001"));
+  Power::Close(d);
+  hid_close(handle);
+  fake::Reset();
+#ifdef _WIN32
+  _putenv_s(variable, saved.c_str());
+#else
+  if (prior) setenv(variable, saved.c_str(), 1); else unsetenv(variable);
+#endif
+  std::error_code ec;
+  fs::remove_all(dir, ec);
 }
 
 TEST(DoormanFind, FiveInterfacesFromFirmware002B) {

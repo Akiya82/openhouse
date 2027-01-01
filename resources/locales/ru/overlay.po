@@ -1096,6 +1096,44 @@ msgstr "Используйте «Настройку комнаты» в SteamVR"
 msgid "Put your controllers on the floor"
 msgstr "Положите контроллеры на пол"
 
+#: apps/openhouse-overlay/ui.cpp:1799
+msgid "Auto"
+msgstr "Авто"
+
+#: apps/openhouse-overlay/ui.cpp:1800
+#: apps/openhouse-overlay/ui.cpp:1803
+msgid "Stock"
+msgstr "Штатный"
+
+#: apps/openhouse-overlay/ui.cpp:1801
+msgid "Inherit"
+msgstr "Наследовать"
+
+#: apps/openhouse-overlay/ui.cpp:1806
+#, c-format
+msgid "Inherit (%s)"
+msgstr "Наследовать (%s)"
+
+#: apps/openhouse-overlay/ui.cpp:1808
+msgid "Optical power saving"
+msgstr "Оптическое энергосбережение"
+
+#: apps/openhouse-overlay/ui.cpp:1816
+msgid "Couldn't save optical power settings"
+msgstr "Не удалось сохранить настройки оптического энергосбережения"
+
+#: apps/openhouse-overlay/ui.cpp:1828
+msgid "At rest, the optical sensors periodically sleep to reduce battery drain."
+msgstr "В покое оптические сенсоры периодически засыпают, чтобы снизить расход батареи."
+
+#: apps/openhouse-overlay/ui.cpp:1841
+msgid "While the sensors sleep, tracking accuracy may decrease slightly, and the first movement may have a small delay."
+msgstr "Пока сенсоры спят, точность отслеживания может немного снизиться, а при первом движении возможна небольшая задержка."
+
+#: apps/openhouse-overlay/ui.cpp:1842
+msgid "With Lighthouse 2.0, Auto enables DC/DC on compatible Doorman devices. The radio polling interval stays the same."
+msgstr "При работе с Lighthouse 2.0 режим «Авто» включает DC/DC на совместимых устройствах Doorman. Интервал радиоопроса остаётся штатным."
+
 #: apps/openhouse-overlay/ui.cpp:1803
 #, c-format
 msgid "%.0f ms"

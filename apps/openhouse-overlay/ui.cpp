@@ -18,6 +18,7 @@
 #include <set>
 
 #include "common/nordic_dfu.hpp"
+#include "common/optical_power_settings.hpp"
 #include "common/standing_height.hpp"
 #include "common/tracker_names.hpp"
 #include "common/ui_fonts.hpp"
@@ -867,6 +868,14 @@ void Ui::Devices() {
     Tip(TR("Off: it's lost when covered"));
     ImGui::EndDisabled();
   }
+  const auto& opticalPolicy = OpticalPowerPolicy();
+  const bool doorman = std::any_of(s.receivers.begin(), s.receivers.end(), [&](const Receiver& r) {
+    return r.kind == "openhouse" && r.connected == d->serial;
+  });
+  const bool compatibleModel = d->model.find("VIVE Tracker 3.0") != std::string::npos ||
+                               d->model.find("Knuckles") != std::string::npos;
+  if ((doorman && compatibleModel) || (!d->connected && compatibleModel) || opticalPolicy.devices.count(d->serial))
+    OpticalPowerControl(d->serial);
   ImGui::SeparatorText(TR("Light"));
   if (d->coverage.empty()) ImGui::TextDisabled(TR("None"));
   for (const auto& c : d->coverage) {
@@ -1782,6 +1791,61 @@ void Ui::FloorCalibration() {
   }
 }
 
+const lh::optical_power::Policy& Ui::OpticalPowerPolicy() {
+  if (opticalPowerReadAt_ < 0 || now_ - opticalPowerReadAt_ >= 1) {
+    opticalPowerPolicy_ = lh::optical_power::Load();
+    opticalPowerReadAt_ = now_;
+  }
+  return opticalPowerPolicy_;
+}
+
+void Ui::OpticalPowerControl(const std::string& serial) {
+  using lh::optical_power::Mode;
+  const auto& policy = OpticalPowerPolicy();
+  const bool global = serial.empty();
+  const auto found = policy.devices.find(serial);
+  const Mode selected = global ? policy.global : found == policy.devices.end() ? Mode::Inherit : found->second;
+  const auto label = [](Mode value) {
+    switch (value) {
+      case Mode::Auto: return TR("Auto");
+      case Mode::Stock: return TR("Stock");
+      case Mode::Inherit: return TR("Inherit");
+    }
+    return TR("Stock");
+  };
+  std::string preview = selected == Mode::Inherit
+      ? lh::i18n::Fmt(TR("Inherit (%s)"), label(policy.global)) : label(selected);
+  ImGui::PushID(global ? "optical-power-global" : serial.c_str());
+  if (global) ImGui::SeparatorText(TR("Optical power saving"));
+  else ImGui::TextUnformatted(TR("Optical power saving"));
+  ImGui::SetNextItemWidth(std::min(ImGui::GetContentRegionAvail().x, ImGui::GetFontSize() * 14));
+  if (ImGui::BeginCombo("##optical-power", preview.c_str())) {
+    const auto choose = [&](Mode mode) {
+      if (auto saved = lh::optical_power::SetMode(serial, mode)) opticalPowerPolicy_ = std::move(*saved);
+      else Toast(TR("Couldn't save optical power settings"), true);
+      opticalPowerReadAt_ = now_;
+    };
+    const auto item = [&](Mode mode) {
+      const bool active = selected == mode;
+      if (ImGui::Selectable(label(mode), active)) choose(mode);
+      if (active) ImGui::SetItemDefaultFocus();
+    };
+    if (!global) item(Mode::Inherit);
+    item(Mode::Stock);
+    item(Mode::Auto);
+    ImGui::EndCombo();
+  }
+  if (ImGui::BeginItemTooltip()) {
+    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ImGui::GetFontSize() * 32);
+    ImGui::TextUnformatted(TR("At rest, the optical sensors periodically sleep to reduce battery drain."));
+    ImGui::TextUnformatted(TR("While the sensors sleep, tracking accuracy may decrease slightly, and the first movement may have a small delay."));
+    ImGui::TextUnformatted(TR("With Lighthouse 2.0, Auto enables DC/DC on compatible Doorman devices. The radio polling interval stays the same."));
+    ImGui::PopTextWrapPos();
+    ImGui::EndTooltip();
+  }
+  ImGui::PopID();
+}
+
 void Ui::SettingsPage() {
   Title(TR("Settings"), lh::ui::Icon::Settings);
   if (!client_.Connected() || !client_.HaveState()) { ImGui::TextDisabled(TR("Not connected")); return; }
@@ -1817,6 +1881,8 @@ void Ui::SettingsPage() {
   ImGui::EndDisabled();
   ImGui::SeparatorText(TR("Index controllers"));
   toggle("experimentalIndexFingers", TR("Experimental Index finger tracking"), TR("Smoother fingers that spread apart"));
+  ImGui::Spacing();
+  OpticalPowerControl();
   ImGui::SeparatorText(TR("Mixed basestations (experimental)"));
   toggle("mixedLight", TR("Enabled"));
   ImGui::BeginDisabled(!st.value("mixedLight", false));

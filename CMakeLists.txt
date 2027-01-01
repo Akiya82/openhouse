@@ -53,6 +53,7 @@ option(LH_BUILD_TOOLS "Build lhtool (requires USB transport)" ON)
 option(LH_BUILD_VIEWER "Build GLFW/OpenGL diagnostic viewer if available" ON)
 option(LH_BUILD_TESTS "Build tests" ON)
 option(LH_BUILD_ORACLE_TESTS "Build tests that dlopen the original driver_lighthouse.so" ON)
+option(LH_MANUAL_FIRMWARE_UPDATE_ONLY "Keep firmware updates manual in this build" OFF)
 
 set(LIGHTHOUSE_INCLUDE_DIR "$ENV{LIGHTHOUSE_INCLUDE_DIR}" CACHE PATH
     "Optional ShayBox Lighthouse include directory for checking the BLE ABI")
@@ -285,6 +286,9 @@ if(LH_BUILD_OPENVR_DRIVER AND LH_BUILD_USB AND OPENVR_INCLUDE_DIR)
   add_library(lh_driver_objs OBJECT "${LH_REPEATER_ICONS_HPP}" src/openvr/driver_lighthouse.cpp src/openvr/hand_skeleton.cpp src/openvr/raw_alignment.cpp src/openvr/steam_rooms.cpp src/openvr/room_publisher.cpp src/openvr/host_frame.cpp src/openvr/stock_hmd.cpp src/openvr/pairing_mailbox.cpp src/openvr/telemetry_server.cpp src/openvr/base_station_service.cpp src/openvr/watchdog.cpp)
   set_target_properties(lh_driver_objs PROPERTIES CXX_VISIBILITY_PRESET hidden POSITION_INDEPENDENT_CODE ON)
   target_include_directories(lh_driver_objs PRIVATE include src ${OPENVR_INCLUDE_DIR} "${CMAKE_BINARY_DIR}/generated")
+  if(LH_MANUAL_FIRMWARE_UPDATE_ONLY)
+    target_compile_definitions(lh_driver_objs PRIVATE LH_MANUAL_FIRMWARE_UPDATE_ONLY)
+  endif()
   target_link_libraries(lh_driver_objs PRIVATE lh_report lh_tracking lh_usb Ceres::ceres Eigen3::Eigen nlohmann_json::nlohmann_json)
   add_library(driver_lighthouse MODULE $<TARGET_OBJECTS:lh_driver_objs> $<TARGET_OBJECTS:lh_runtime>)
   if(WIN32)
@@ -541,6 +545,7 @@ if(LH_BUILD_TESTS)
   enable_testing()
   find_package(GTest REQUIRED)
   add_executable(lh_unit_tests
+    tests/unit/test_optical_power_settings.cpp
     tests/unit/test_platform.cpp
     tests/unit/test_version.cpp
     tests/unit/test_tracker_names.cpp

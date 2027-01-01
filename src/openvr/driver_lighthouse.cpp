@@ -1456,6 +1456,7 @@ class Provider : public IServerTrackedDeviceProvider {
     // LH_HOST_FRAME=steamvr pins the host frame to lighthousedb.json's anchor in any room.
     const bool steamvrHost = HostName().rfind("vrserver", 0) == 0;
     steamvrHost_ = steamvrHost;
+    options.opticalPowerSettings = steamvrHost;
     const char* hostFrame = std::getenv("LH_HOST_FRAME");
     const std::string hostFrameMode = hostFrame ? hostFrame : "";
     steamFrame_ = hostFrameMode == "steamvr";
@@ -1516,7 +1517,9 @@ class Provider : public IServerTrackedDeviceProvider {
     // be used until it is, and nobody is at a desk to start it. LH_NO_AUTO_RADIO_UPDATE=1: off.
     if (options.replayPath.empty()) {
       options.radioImageDir = lh::platform::DataDirectory() + "/package/firmwares/radio";
+#ifndef LH_MANUAL_FIRMWARE_UPDATE_ONLY
       options.autoRadioUpdate = !std::getenv("LH_NO_AUTO_RADIO_UPDATE");
+#endif
       options.saveSteamConfig = true;   // SteamVR's device config cache, as the stock driver keeps it
     }
     // Keep the host's chaperone frame separate from our optimizable room frame.
@@ -1986,7 +1989,7 @@ class Provider : public IServerTrackedDeviceProvider {
           const std::string dongle = r.serial.substr(0, r.serial.find('/'));
           if (r.firmware > 0 && r.firmware != int(DONGLE_FW_VERSION) && dongle.rfind("OHDG-", 0) == 0 && !updaterFor_.count(dongle)) {
             char b[160];
-            std::snprintf(b, sizeof b, "Doorman Dongle %s: firmware 0x%04X isn't this openhouse's; updating it",
+            std::snprintf(b, sizeof b, "Doorman Dongle %s: firmware 0x%04X differs from the package",
                           dongle.c_str(), unsigned(r.firmware));
             Log(lh::LogLevel::Warn, b);
             updaterFor_.insert(dongle);   // (logged once, with the window off too)
@@ -2007,11 +2010,12 @@ class Provider : public IServerTrackedDeviceProvider {
               continue;
             updaterFor_.insert("repeater " + rep.serial);
             char b[160];
-            std::snprintf(b, sizeof b, "Doorman repeater %s: firmware 0x%04X, updating it over the air", rep.serial.c_str(), unsigned(rep.firmware));
+            std::snprintf(b, sizeof b, "Doorman repeater %s: firmware 0x%04X differs from the package", rep.serial.c_str(), unsigned(rep.firmware));
             Log(lh::LogLevel::Info, b);
             if (autoUpdating.empty()) autoUpdating = "repeater " + rep.serial;
           }
         }
+#ifndef LH_MANUAL_FIRMWARE_UPDATE_ONLY
         // Its window: the update's progress, and the devices to turn on. Once per receiver: a device turned on
         // later starts it again, which hands over to the window if it's still open (one window at a time).
         if (!autoUpdating.empty() && !std::getenv("LH_NO_UPDATER_WINDOW")) {
@@ -2022,6 +2026,7 @@ class Provider : public IServerTrackedDeviceProvider {
                         : "the Doorman Firmware Updater isn't installed: the radio update runs without its window");
           updaterStarted_ = true;
         }
+#endif
         for (auto& [serial, d] : devices_) {
           const auto r = dongles.find(serial);
           if (r != dongles.end()) d->SetDongle(r->second);

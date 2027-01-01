@@ -1093,6 +1093,44 @@ msgstr ""
 msgid "Put your controllers on the floor"
 msgstr ""
 
+#: apps/openhouse-overlay/ui.cpp:1799
+msgid "Auto"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1800
+#: apps/openhouse-overlay/ui.cpp:1803
+msgid "Stock"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1801
+msgid "Inherit"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1806
+#, c-format
+msgid "Inherit (%s)"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1808
+msgid "Optical power saving"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1816
+msgid "Couldn't save optical power settings"
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1828
+msgid "At rest, the optical sensors periodically sleep to reduce battery drain."
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1841
+msgid "While the sensors sleep, tracking accuracy may decrease slightly, and the first movement may have a small delay."
+msgstr ""
+
+#: apps/openhouse-overlay/ui.cpp:1842
+msgid "With Lighthouse 2.0, Auto enables DC/DC on compatible Doorman devices. The radio polling interval stays the same."
+msgstr ""
+
 #: apps/openhouse-overlay/ui.cpp:1803
 #, c-format
 msgid "%.0f ms"

@@ -752,19 +752,28 @@ void UsbTransport::ScanDoorman() {
       Log(LogLevel::Warn, "%d Doorman Dongles share the name %s (the same USB serial): their interfaces can't be told "
                           "apart, so none of them is used\n", count, serial.c_str());
   std::erase_if(doormanShared_, [&](const std::string& serial) { return !shared.count(serial); });
+  std::optional<optical_power::Policy> opticalPolicy;
+  if (opts_.opticalPowerSettings) opticalPolicy = optical_power::Load();
   std::lock_guard lock(doormanMutex_);
   doormanFound_ = std::move(found);
+  doormanNewOpticalPolicy_ = std::move(opticalPolicy);
 }
 
 void UsbTransport::PumpDoorman(double now) {
   std::optional<std::vector<DoormanDongleFound>> found;
   std::vector<std::shared_ptr<DoormanDongle>> dongles;
   std::map<std::string, double> holds;
+  std::optional<optical_power::Policy> opticalPolicy;
   {
     std::lock_guard lock(doormanMutex_);
     found.swap(doormanFound_);
     dongles = doorman_;
     holds.swap(doormanHoldReq_);
+    opticalPolicy.swap(doormanNewOpticalPolicy_);
+  }
+  if (opticalPolicy && *opticalPolicy != opticalPowerPolicy_) {
+    opticalPowerPolicy_ = std::move(*opticalPolicy);
+    for (const auto& dongle : dongles) dongle->SetOpticalPowerPolicy(opticalPowerPolicy_);
   }
   for (const auto& [serial, seconds] : holds) {
     if (seconds <= 0) { doormanHeld_.erase(serial); Log(LogLevel::Info, "Doorman Dongle %s: taken back\n", serial.c_str()); continue; }
@@ -786,6 +795,7 @@ void UsbTransport::PumpDoorman(double now) {
             [this](LogLevel level, const std::string& text) { Log(level, "%s\n", text.c_str()); }, &doormanCarriers_);
         dongle->SetAutoRadioUpdate(opts_.autoRadioUpdate);
         dongle->SetSaveSteamConfig(opts_.saveSteamConfig);
+        if (opts_.opticalPowerSettings) dongle->SetOpticalPowerPolicy(opticalPowerPolicy_);
         const auto bySerial = [](const auto& a, const auto& b) { return a->Serial() < b->Serial(); };
         dongles.insert(std::upper_bound(dongles.begin(), dongles.end(), dongle, bySerial), dongle);
         std::lock_guard lock(doormanMutex_);

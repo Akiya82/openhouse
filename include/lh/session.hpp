@@ -295,6 +295,7 @@ struct SessionOptions {
   // Live USB: keep SteamVR's device config cache (steamConfigDir) for devices whose config was read, as the
   // stock driver does: saved when missing, updated (old copy kept) when it differs.
   bool saveSteamConfig = false;
+  bool opticalPowerSettings = false;  // Apply the user's Doorman policy in the OpenVR driver.
   // 1.0 and 2.0 base stations together, from the start (SetMixedLight changes it). In a replay
   // it sorts the recorded LH1 pulses; the light modes are the recording's.
   MixedLightOptions mixedLight;
